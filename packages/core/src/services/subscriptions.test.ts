@@ -1,4 +1,4 @@
-import type { TemplateBody } from "@cactusdeck/pulso-shared";
+import type { TemplateBody } from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

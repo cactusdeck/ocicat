@@ -33,13 +33,13 @@ const IDLE_EXIT_MS = 15_000;
 const SESSION_END_MS = 3_000;
 
 const STORED_REJECTED =
-	"The stored authorization was rejected and has been removed. Set PULSO_TOKEN with a token from Settings > Agents, or run again where a browser can open to sign in.";
+	"The stored authorization was rejected and has been removed. Set OCICAT_TOKEN with a token from Settings > Agents, or run again where a browser can open to sign in.";
 
 /** Credentials are definitively unusable: the bridge reports and exits 1. */
 class Fatal extends Error {}
 
 const REJECTED =
-	"Pulso rejected the credentials (401). The token is wrong, expired or revoked: create a new one in Settings > Agents.";
+	"Ocicat rejected the credentials (401). The token is wrong, expired or revoked: create a new one in Settings > Agents.";
 
 /**
  * Relays JSON-RPC between the client (stdio) and the installation (Streamable HTTP). Messages are
@@ -85,7 +85,7 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 				? err instanceof Fatal
 					? err.message
 					: REJECTED
-				: `Could not reach Pulso: ${redact(err instanceof Error ? err.message : String(err))}`;
+				: `Could not reach Ocicat: ${redact(err instanceof Error ? err.message : String(err))}`;
 			log(text);
 			if (isRequest(message))
 				await stdio
@@ -134,7 +134,7 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 				}
 				if (err instanceof UnauthorizedError || oauth.lockProblem)
 					throw new Fatal(
-						`Could not renew the stored authorization${oauth.lockProblem ? ` (${oauth.lockProblem})` : ""}. Nothing was removed: try again, or set PULSO_TOKEN.`,
+						`Could not renew the stored authorization${oauth.lockProblem ? ` (${oauth.lockProblem})` : ""}. Nothing was removed: try again, or set OCICAT_TOKEN.`,
 					);
 				throw err;
 			}
@@ -164,7 +164,7 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 				answered(message.id);
 			stdio.send(message).catch((err) => log(`stdout: ${redact(String(err))}`));
 		};
-		http.onerror = (err) => log(redact(`Pulso: ${err.message}`));
+		http.onerror = (err) => log(redact(`Ocicat: ${err.message}`));
 		stdio.onerror = (err) => log(redact(`stdin: ${err.message}`));
 		stdio.onclose = () => void finish(0);
 		opts.stdin.once("end", () => {

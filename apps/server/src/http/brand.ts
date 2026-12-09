@@ -2,8 +2,8 @@ import {
 	getBrandAsset,
 	getInstanceAppearance,
 	getInstanceTheme,
-} from "@cactusdeck/pulso-core";
-import { PulsoError, themeToCss } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { OcicatError, themeToCss } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "./app";
 import { createBytesCache } from "./brandCache";
@@ -31,7 +31,7 @@ export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 	routes.get("/theme.css", async (c) => {
 		const theme = await getInstanceTheme(ctx);
 		const own = themeToCss(theme.colors);
-		// After Pulso's, so that it wins; as a stylesheet, whatever it holds is only CSS.
+		// After Ocicat's, so that it wins; as a stylesheet, whatever it holds is only CSS.
 		const added = (await extensions?.brandCss()) ?? "";
 		const css = added === "" ? own : `${own}\n${added}`;
 		const etag = `"t${theme.version}-${digest(css)}"`;
@@ -58,7 +58,7 @@ export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 			? await getBrandAsset(ctx, id, bytes.load)
 			: null;
 		if (!asset)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos esa imagen",
 				en: "We could not find that image",
 			});

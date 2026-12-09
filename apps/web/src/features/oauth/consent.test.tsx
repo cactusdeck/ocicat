@@ -22,7 +22,7 @@ const consent = (over: Partial<FakeConsent> = {}): FakeConsent => ({
 				role: "admin",
 				canWrite: true,
 				projects: [
-					{ id: "p1", name: "Pulso", key: "PUL" },
+					{ id: "p1", name: "Ocicat", key: "PUL" },
 					{ id: "p2", name: "Operations", key: "OPS" },
 				],
 			},
@@ -82,7 +82,7 @@ describe("the consent page", () => {
 		await user.click(
 			screen.getByRole("button", { name: "Proyectos permitidos" }),
 		);
-		await user.click(await screen.findByRole("checkbox", { name: /Pulso/ }));
+		await user.click(await screen.findByRole("checkbox", { name: /Ocicat/ }));
 		await user.keyboard("{Escape}");
 		await user.click(screen.getByRole("button", { name: "Permitir" }));
 		await waitFor(() =>

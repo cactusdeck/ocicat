@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -131,18 +131,18 @@ describe("'Mis tareas'", () => {
 		}
 		// Two project groups, each with the project's name and its count.
 		expect(await group("Operations 1")).toBeInTheDocument();
-		expect(await group("Pulso 1")).toBeInTheDocument();
+		expect(await group("Ocicat 1")).toBeInTheDocument();
 	});
 
 	it("shows the project badge on every row and lists the person's own tasks", async () => {
 		await renderApp("/w/acme/my", { db: withPeople });
-		const pulso = await group("Pulso 1");
+		const ocicat = await group("Ocicat 1");
 		const row = (
-			await within(pulso as HTMLElement).findByRole("link", {
+			await within(ocicat as HTMLElement).findByRole("link", {
 				name: "Prepare the launch",
 			})
 		).closest("li") as HTMLElement;
-		expect(within(row).getByText("Pulso")).toBeInTheDocument();
+		expect(within(row).getByText("Ocicat")).toBeInTheDocument();
 		const ops = await group("Operations 1");
 		const opsRow = (
 			await within(ops as HTMLElement).findByRole("link", {
@@ -158,9 +158,9 @@ describe("'Mis tareas'", () => {
 
 	it("the group header names the project and leads to it", async () => {
 		await renderApp("/w/acme/my", { db: withPeople });
-		await group("Pulso 1");
+		await group("Ocicat 1");
 		expect(
-			screen.getByRole("link", { name: "Abrir el proyecto Pulso" }),
+			screen.getByRole("link", { name: "Abrir el proyecto Ocicat" }),
 		).toHaveAttribute("href", "/w/acme/p/PUL");
 	});
 
@@ -188,7 +188,7 @@ describe("'Mis tareas'", () => {
 	it("'Todas las tareas' for a guest does not show groups of projects they cannot read", async () => {
 		await renderApp("/w/acme/tasks?group=project", { db: asCarla });
 		await screen.findByText("Mostrando 4 de 4");
-		expect(await group("Pulso 4")).toBeInTheDocument();
+		expect(await group("Ocicat 4")).toBeInTheDocument();
 		expect(screen.queryByRole("heading", { name: /Operations/ })).toBeNull();
 	});
 
@@ -355,7 +355,7 @@ describe("'Mis tareas'", () => {
 	it("has no accessibility violations", async () => {
 		await renderApp("/w/acme/my", { db: withPeople });
 		await screen.findByText("Mostrando 2 de 7");
-		await group("Pulso 1");
+		await group("Ocicat 1");
 		await expectNoA11yViolations();
 	});
 });
@@ -376,7 +376,7 @@ describe("'Todas las tareas'", () => {
 			expect(body.sort).toEqual({ field: "updatedAt", dir: "desc" });
 		}
 		expect(pageCounts(db)[0]?.groupBy).toBe("project");
-		expect(await group("Pulso 4")).toBeInTheDocument();
+		expect(await group("Ocicat 4")).toBeInTheDocument();
 		expect(await group("Operations 3")).toBeInTheDocument();
 	});
 
@@ -395,7 +395,7 @@ describe("'Todas las tareas'", () => {
 
 	it("the list has no 'Mover' menu; its Tablero tab leads to the board of the page", async () => {
 		await renderApp("/w/acme/tasks", { db: withPeople });
-		await group("Pulso 4");
+		await group("Ocicat 4");
 		expect(screen.getByRole("link", { name: "Tablero" })).toHaveAttribute(
 			"href",
 			"/w/acme/tasks/board",
@@ -413,7 +413,7 @@ describe("'Todas las tareas'", () => {
 	it("has no accessibility violations", async () => {
 		await renderApp("/w/acme/tasks", { db: withPeople });
 		await screen.findByText("Mostrando 7 de 7");
-		await group("Pulso 4");
+		await group("Ocicat 4");
 		await expectNoA11yViolations();
 	});
 });
@@ -421,8 +421,8 @@ describe("'Todas las tareas'", () => {
 describe("round 1", () => {
 	it("a project group shows the project's icon next to its colour", async () => {
 		await renderApp("/w/acme/tasks", { db: withPeople });
-		const section = (await group("Pulso 4")) as HTMLElement;
-		const toggle = within(section).getByRole("button", { name: "Pulso 4" });
+		const section = (await group("Ocicat 4")) as HTMLElement;
+		const toggle = within(section).getByRole("button", { name: "Ocicat 4" });
 		// The chevron and the project's icon.
 		expect(toggle.querySelectorAll("svg")).toHaveLength(2);
 	});
@@ -469,7 +469,7 @@ describe("round 1", () => {
 				],
 			},
 		});
-		await group("Pulso 4");
+		await group("Ocicat 4");
 		await new Promise((r) => setTimeout(r, 300));
 		expect(db.reads.filter((r) => r.endsWith("/people"))).toEqual([]);
 	});
@@ -578,7 +578,7 @@ describe("round 1", () => {
 			name: "Filtro: proyecto",
 		});
 		expect(
-			within(picker).getByRole("checkbox", { name: "Pulso" }),
+			within(picker).getByRole("checkbox", { name: "Ocicat" }),
 		).toBeInTheDocument();
 		expect(
 			within(picker).queryByRole("checkbox", { name: "Operations" }),
@@ -623,8 +623,8 @@ describe("grouped by epic", () => {
 			.getAllByRole("heading", { level: 2 })
 			.map((h) => h.textContent);
 		expect(names.map((n) => n?.replace(/\s*\d+$/, ""))).toEqual([
-			"OPS-10 Purchasing",
 			"PUL-10 Payments",
+			"OPS-10 Purchasing",
 			"Sin épica",
 		]);
 		// The epics of each project the person reads (at most 200 each), asked once per project.

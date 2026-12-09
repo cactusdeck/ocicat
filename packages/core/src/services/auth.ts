@@ -3,11 +3,11 @@ import {
 	LoginInput as LoginInputSchema,
 	type MeDTO,
 	normalizeEmail,
-	PulsoError,
+	OcicatError,
 	type Role,
 	type UserDTO,
 	unauthenticated,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, sessions, users, workspaces } from "../db/schema";
@@ -24,7 +24,7 @@ const SESSION_EXTEND_BELOW_MS = 15 * DAY;
 const LAST_SEEN_GRANULARITY_MS = 60 * 1000;
 
 const badCredentials = () =>
-	new PulsoError("unauthenticated", {
+	new OcicatError("unauthenticated", {
 		es: "Correo o contraseña incorrectos",
 		en: "Wrong email or password",
 	});
@@ -73,7 +73,7 @@ export async function signInPerson(
 			.where(eq(users.id, userId))
 			.limit(1);
 		if (who?.kind !== "person" || who.disabledAt !== null)
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: "Esa cuenta no puede iniciar sesión",
 				en: "That account cannot sign in",
 			});

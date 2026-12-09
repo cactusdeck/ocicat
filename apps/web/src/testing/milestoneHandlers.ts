@@ -4,7 +4,7 @@ import {
 	type MilestoneDTO,
 	normalizeSearch,
 	UpdateMilestoneInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { progressOfTasks } from "./cycleHandlers";
 import type { FakeDb } from "./handlers";

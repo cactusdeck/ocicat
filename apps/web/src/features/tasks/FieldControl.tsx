@@ -1,9 +1,5 @@
-import type {
-	CustomFieldDTO,
-	FieldValue,
-	PersonDTO,
-} from "@cactusdeck/pulso-shared";
-import { FIELD_NUMBER_ABS_MAX, FIELD_TEXT_MAX } from "@cactusdeck/pulso-shared";
+import type { CustomFieldDTO, FieldValue, PersonDTO } from "@ocicat/shared";
+import { FIELD_NUMBER_ABS_MAX, FIELD_TEXT_MAX } from "@ocicat/shared";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Avatar, colorVars, Field, Input, Select } from "../../ui";

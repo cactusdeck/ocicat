@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { labels, memberships, users } from "../db/schema";
@@ -93,7 +93,7 @@ export async function assertAssignable(
 ) {
 	const invalid = await unassignable(ctx, db, project, userIds, known);
 	if (invalid.length > 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Alguna de las personas no puede recibir tareas de este proyecto",
@@ -117,7 +117,7 @@ export async function assertLabelsInWorkspace(
 			and(eq(labels.workspaceId, workspaceId), inArray(labels.id, labelIds)),
 		);
 	if (found.length !== labelIds.length)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Alguna de las etiquetas no existe en este espacio",

@@ -1,4 +1,4 @@
-import type { TemplateDTO } from "@cactusdeck/pulso-shared";
+import type { TemplateDTO } from "@ocicat/shared";
 import { useState } from "react";
 import { useDeleteTemplate, useTemplates } from "../../../api/templates";
 import { useT } from "../../../i18n";

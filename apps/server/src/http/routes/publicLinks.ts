@@ -3,8 +3,8 @@ import {
 	getPublicLink,
 	readPublicBoard,
 	revokePublicLink,
-} from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { OcicatError } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { clientIp } from "../clientIp";
@@ -70,7 +70,7 @@ export function publicLinkRoutes({
 				}),
 			);
 		} catch (e) {
-			if (!(e instanceof PulsoError) || e.code !== "not_found") throw e;
+			if (!(e instanceof OcicatError) || e.code !== "not_found") throw e;
 			limits.publicLinkMiss.hit(ip);
 			return notFound(c);
 		}

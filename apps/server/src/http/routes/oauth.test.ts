@@ -192,7 +192,7 @@ describe("GET /auth/oauth/:provider/start", () => {
 		const url = new URL(loc(res) ?? "");
 		expect(url.origin).toBe("https://accounts.google.com");
 		expect(url.searchParams.get("redirect_uri")).toBe(
-			"https://pulso.test/api/v1/auth/oauth/google/callback",
+			"https://ocicat.test/api/v1/auth/oauth/google/callback",
 		);
 		expect(url.searchParams.get("scope")).toBe("openid email profile");
 		expect(url.searchParams.get("code_challenge_method")).toBe("S256");
@@ -222,7 +222,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { c, state } = await begin(t, "?next=/board/1");
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(res.status).toBe(302);
-		expect(loc(res)).toBe("https://pulso.test/board/1");
+		expect(loc(res)).toBe("https://ocicat.test/board/1");
 		expect(provider.exchanged).toHaveLength(1);
 		expect(provider.exchanged[0]?.code).toBe("abc");
 		expect(c.cookies.has(OAUTH)).toBe(false);
@@ -251,13 +251,13 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}x`);
 		expect(res.status).toBe(302);
-		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=expired");
 		expect(provider.exchanged).toHaveLength(0);
 		expect(c.cookies.has(OAUTH)).toBe(false);
 		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 		// the right state no longer works: single use
 		const retry = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(retry)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(retry)).toBe("https://ocicat.test/login?error=expired");
 		expect(provider.exchanged).toHaveLength(0);
 	});
 
@@ -265,13 +265,13 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { t } = await setup();
 		const { c } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=expired");
 	});
 
 	it("without the cookie (or with a garbage one) the attempt expired", async () => {
 		const { t } = await setup();
 		const none = await t.client().get(`${CALLBACK}?code=abc&state=s`);
-		expect(loc(none)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(none)).toBe("https://ocicat.test/login?error=expired");
 		const badInvite = await t.client().get(`${CALLBACK}?code=abc&state=s`, {
 			cookie: `${OAUTH}=${encodeURIComponent(
 				JSON.stringify({
@@ -283,15 +283,15 @@ describe("GET /auth/oauth/:provider/callback", () => {
 				}),
 			)}`,
 		});
-		expect(loc(badInvite)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(badInvite)).toBe("https://ocicat.test/login?error=expired");
 		const bad = await t
 			.client()
 			.get(`${CALLBACK}?code=abc&state=s`, { cookie: `${OAUTH}=%7Bnope` });
-		expect(loc(bad)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(bad)).toBe("https://ocicat.test/login?error=expired");
 		const wrongShape = await t.client().get(`${CALLBACK}?code=abc&state=s`, {
 			cookie: `${OAUTH}=${encodeURIComponent(JSON.stringify({ state: 5 }))}`,
 		});
-		expect(loc(wrongShape)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(wrongShape)).toBe("https://ocicat.test/login?error=expired");
 	});
 
 	it("a cookie started for another provider is not accepted", async () => {
@@ -305,7 +305,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const res = await c.get(
 			`/auth/oauth/github/callback?code=a&state=${state}`,
 		);
-		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=expired");
 		expect(provider.exchanged).toHaveLength(0);
 	});
 
@@ -315,7 +315,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const res = await c.get(
 			`${CALLBACK}?error=access_denied&error_description=secret+words&state=${state}`,
 		);
-		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=unavailable");
 		expect(loc(res)).not.toContain("secret");
 		expect(provider.exchanged).toHaveLength(0);
 		expect(c.cookies.has(OAUTH)).toBe(false);
@@ -326,7 +326,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { t } = await setup(new Error("invalid_grant: SECRET"));
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=unavailable");
 		expect(res.text).not.toContain("SECRET");
 		expect(spy.mock.calls.flat().join(" ")).not.toContain("SECRET");
 		expect(spy.mock.calls.flat().join(" ")).toContain("Error");
@@ -338,14 +338,14 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { t } = await setup();
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=unavailable");
 	});
 
 	it("an unverified provider email is forbidden and creates no session", async () => {
 		const { t } = await setup({ ...IDENTITY, emailVerified: false });
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=forbidden");
 		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 	});
 
@@ -357,7 +357,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		});
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=forbidden");
 		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 	});
 
@@ -386,7 +386,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 
 		const { c, state } = await begin(t, `?invite=${token}`);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/");
+		expect(loc(res)).toBe("https://ocicat.test/");
 		const me = await c.get<{ user: { email: string } }>("/auth/me");
 		expect(me.body.user.email).toBe("newcomer@example.com");
 	});
@@ -453,14 +453,14 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		});
 		const { c, state } = await begin(t, "?invite=not-a-real-token");
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+		expect(loc(res)).toBe("https://ocicat.test/login?error=expired");
 	});
 
 	it("an open-redirect next ends at /", async () => {
 		const { t } = await setup();
 		const { c, state } = await begin(t, "?next=//evil.example");
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
-		expect(loc(res)).toBe("https://pulso.test/");
+		expect(loc(res)).toBe("https://ocicat.test/");
 	});
 
 	it("callback shares the 30 per 15 minutes limit and redirects when exceeded", async () => {
@@ -469,7 +469,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		for (let i = 0; i < 30; i++) await c.get(`${CALLBACK}?code=a&state=b`);
 		const over = await c.get(`${CALLBACK}?code=a&state=b`);
 		expect(over.status).toBe(302);
-		expect(loc(over)).toBe("https://pulso.test/login?error=unavailable");
+		expect(loc(over)).toBe("https://ocicat.test/login?error=unavailable");
 	});
 
 	describe("a state cookie planted by a sibling subdomain (review I1)", () => {
@@ -533,7 +533,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			const before = ana.cookies.get(session);
 			ana.cookies.set("ocicat_oauth", planted);
 			const res = await ana.get(`${CALLBACK}?code=abc&state=${state}`);
-			expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+			expect(loc(res)).toBe("https://ocicat.test/login?error=expired");
 			expect(
 				res.res.headers.getSetCookie().some((l) => l.startsWith(`${session}=`)),
 				"no session cookie is set",
@@ -551,7 +551,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			const nobody = t.client();
 			nobody.cookies.set("ocicat_oauth", planted);
 			const res = await nobody.get(`${CALLBACK}?code=abc&state=${state}`);
-			expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+			expect(loc(res)).toBe("https://ocicat.test/login?error=expired");
 			expect(nobody.cookies.has(session)).toBe(false);
 			expect((await nobody.get("/auth/me")).status).toBe(401);
 		});
@@ -599,7 +599,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			const { c, state } = await begin(t, `?invite=${token}&next=/board/1`);
 			const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 			expect(loc(res)).toBe(
-				`https://pulso.test/invite/${encodeURIComponent(token)}`,
+				`https://ocicat.test/invite/${encodeURIComponent(token)}`,
 			);
 			expect(c.cookies.get(TEST_SESSION_COOKIE)).toBeTruthy();
 		});
@@ -610,7 +610,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			const { c, state } = await begin(t, `?invite=${token}&next=/board/1`);
 			const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 			expect(loc(res)).toBe(
-				`https://pulso.test/invite/${encodeURIComponent(token)}`,
+				`https://ocicat.test/invite/${encodeURIComponent(token)}`,
 			);
 			expect(c.cookies.get(TEST_SESSION_COOKIE)).toBeTruthy();
 		});

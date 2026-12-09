@@ -1,6 +1,6 @@
-import { type Ctx, tokenStillValid } from "@cactusdeck/pulso-core";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { type Ctx, tokenStillValid } from "@ocicat/core";
 import type { Latch } from "./settle";
 
 /** Idle for this long and a session is closed. */

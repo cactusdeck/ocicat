@@ -1,5 +1,5 @@
-import type { Policy } from "@cactusdeck/pulso-core";
-import { type LiveEvent, UNREADABLE } from "@cactusdeck/pulso-shared";
+import type { Policy } from "@ocicat/core";
+import { type LiveEvent, UNREADABLE } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { sampleExtension } from "../extensions/testing/sampleExtension";
 import {
@@ -72,7 +72,7 @@ describe("event delivery and filtering", () => {
 
 	it("never carries content: titles, descriptions and names do not appear in any frame", async () => {
 		const r = await bootRealtime();
-		const task = await (await import("@cactusdeck/pulso-core")).createTask(
+		const task = await (await import("@ocicat/core")).createTask(
 			r.t.ctx,
 			r.admin,
 			{
@@ -126,7 +126,7 @@ describe("event delivery and filtering", () => {
 	});
 
 	it("does not deliver events of another workspace", async () => {
-		const { createWorkspace } = await import("@cactusdeck/pulso-core");
+		const { createWorkspace } = await import("@ocicat/core");
 		const r = await bootRealtime();
 		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Other" });
 		const bea = await r.connect(r.bea.client);

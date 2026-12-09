@@ -1,4 +1,4 @@
-import type { Dialect, Migration } from "@cactusdeck/pulso-core";
+import type { Dialect, Migration } from "@ocicat/core";
 import type { ExtEnv, Extension, ExtensionParts, HostApi } from "../types";
 
 // A neutral extension that brings one piece of every kind, for the host's

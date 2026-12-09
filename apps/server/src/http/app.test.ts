@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { login, setup } from "@cactusdeck/pulso-core";
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
-import { PulsoError, SetupInput, z } from "@cactusdeck/pulso-shared";
+import { login, setup } from "@ocicat/core";
+import { createTestCtx } from "@ocicat/core/testing";
+import { OcicatError, SetupInput, z } from "@ocicat/shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,10 +65,10 @@ describe("createApp", () => {
 		});
 	});
 
-	it("maps a PulsoError to its status and the standard body", async () => {
+	it("maps an OcicatError to its status and the standard body", async () => {
 		const { app } = await makeApp();
 		app.get("/api/v1/boom", () => {
-			throw new PulsoError("expired", "Expired", { field: "token" });
+			throw new OcicatError("expired", "Expired", { field: "token" });
 		});
 		const res = await app.request("/api/v1/boom");
 		expect(res.status).toBe(410);
@@ -130,10 +130,10 @@ describe("errors in the request's language", () => {
 			throw new Error("secret");
 		});
 		app.get("/api/v1/plain", () => {
-			throw new PulsoError("conflict", "Plain text");
+			throw new OcicatError("conflict", "Plain text");
 		});
 		app.get("/api/v1/both", () => {
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Ya existe",
 				en: "Already there",
 			});
@@ -226,7 +226,7 @@ describe("errors in the request's language", () => {
 		);
 	});
 
-	it("a PulsoError: both sides of its text, a plain string in both", async () => {
+	it("an OcicatError: both sides of its text, a plain string in both", async () => {
 		const { en, es } = await world();
 		expect(messageOf(await en.get("/both"))).toBe("Already there");
 		expect(messageOf(await es.get("/both"))).toBe("Ya existe");
@@ -269,7 +269,7 @@ describe("a route that asked for the language and then throws", () => {
 			c.header("Vary", "Cookie");
 			languageOf(c);
 			languageOf(c);
-			throw new PulsoError("conflict", { es: "No", en: "No" });
+			throw new OcicatError("conflict", { es: "No", en: "No" });
 		});
 		app.onError(handleError);
 		const res = await app.request("/x");
@@ -296,7 +296,7 @@ describe("an error that fails while it is answered", () => {
 			const app = new Hono();
 			app.onError(handleError);
 			app.get("/odd", () => {
-				throw new PulsoError(
+				throw new OcicatError(
 					"conflict",
 					"Another one already exists",
 					details(),
@@ -428,7 +428,7 @@ describe("unexpected SyntaxError", () => {
 		});
 		const res = await app.request("/api/v1/syntax", {
 			method: "POST",
-			headers: { origin: "https://pulso.test" },
+			headers: { origin: "https://ocicat.test" },
 		});
 		expect(res.status).toBe(500);
 		expect(log).toHaveBeenCalledTimes(1);

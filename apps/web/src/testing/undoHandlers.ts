@@ -2,11 +2,8 @@ import type {
 	AgentSessionDTO,
 	TaskEventDTO,
 	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
-import {
-	UNDO_SESSION_MAX,
-	UNDOABLE_EVENT_KINDS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
+import { UNDO_SESSION_MAX, UNDOABLE_EVENT_KINDS } from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import type { TaskHandlerHelpers } from "./taskHandlers";

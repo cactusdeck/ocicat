@@ -1,5 +1,5 @@
-import { mailOutbox, projects, runTx, tasks } from "@cactusdeck/pulso-core";
-import { TEST_EPOCH } from "@cactusdeck/pulso-core/testing";
+import { mailOutbox, projects, runTx, tasks } from "@ocicat/core";
+import { TEST_EPOCH } from "@ocicat/core/testing";
 import { sql } from "drizzle-orm";
 import {
 	afterEach,

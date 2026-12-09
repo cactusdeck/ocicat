@@ -1,4 +1,4 @@
-import { addDays, daysBetween, startOfWeek } from "@cactusdeck/pulso-shared";
+import { addDays, daysBetween, startOfWeek } from "@ocicat/shared";
 import type { Locale } from "../../i18n";
 
 /** The roadmap's scales. */

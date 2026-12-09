@@ -1,4 +1,4 @@
-import type { LiveEvent, ViewConfig } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, ViewConfig } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -775,7 +775,7 @@ describe("people, teams, invitations and admin announce access changes", () => {
 		});
 		w.ctx.published.splice(0);
 		const inv = await createInvitation(w.ctx, w.actor, w.ws.id, {
-			email: "new@pulso.test",
+			email: "new@ocicat.test",
 			role: "member",
 			teamIds: [team.id],
 		});
@@ -813,22 +813,22 @@ describe("people, teams, invitations and admin announce access changes", () => {
 					teamIds: [],
 				})
 			).url.split("/invite/")[1] ?? "";
-		const carlos = await seedMemberless(w, "carlos@pulso.test");
+		const carlos = await seedMemberless(w, "carlos@ocicat.test");
 		w.ctx.published.splice(0);
 		await acceptInvitation(
 			w.ctx,
 			as(carlos.id),
-			await mk("carlos@pulso.test"),
+			await mk("carlos@ocicat.test"),
 			{},
 		);
 		expect(w.ctx.published).toEqual([publicMembers(w), members(w, carlos.id)]);
 		w.ctx.published.splice(0);
-		const token = await mk("luz@pulso.test");
+		const token = await mk("luz@ocicat.test");
 		w.ctx.published.splice(0);
 		const login = await loginWithProvider(w.ctx, {
 			provider: "google",
 			providerUserId: "g-9",
-			email: "luz@pulso.test",
+			email: "luz@ocicat.test",
 			emailVerified: true,
 			name: `${SECRET} Luz`,
 			inviteToken: token,
@@ -842,7 +842,7 @@ describe("people, teams, invitations and admin announce access changes", () => {
 		await loginWithProvider(w.ctx, {
 			provider: "google",
 			providerUserId: "g-9",
-			email: "luz@pulso.test",
+			email: "luz@ocicat.test",
 			emailVerified: true,
 			name: "Luz",
 		} as Parameters<typeof loginWithProvider>[1]);

@@ -38,7 +38,7 @@ test("imageBytes adds up the layer sizes of docker history", () => {
 	assert.throws(() => imageBytes("12\nabc\n"), /layer size/);
 });
 
-test("backupDirOf finds the folder in the output of `pulso backup`", () => {
+test("backupDirOf finds the folder in the output of `ocicat backup`", () => {
 	const out =
 		"Backup created in /data/backups/20261115-211753 (492 KB).\nIncludes the database.\n";
 	assert.equal(backupDirOf(out), "/data/backups/20261115-211753");
@@ -97,18 +97,18 @@ test("waitForHealthy stops at once when the container exits or turns unhealthy",
 
 test("isCheckName matches only what the check creates, never a look-alike", () => {
 	for (const name of [
-		"pulso-check-solo",
-		"pulso-check-s3-pulso",
-		"pulso-check_pulso-data",
-		"pulso-check_default",
-		"pulso-check-pulso-1",
+		"ocicat-check-solo",
+		"ocicat-check-s3-ocicat",
+		"ocicat-check_ocicat-data",
+		"ocicat-check_default",
+		"ocicat-check-ocicat-1",
 	])
 		assert.equal(isCheckName(name), true, name);
 	for (const name of [
-		"pulso-checklist",
-		"pulso-check",
-		"my-pulso-check-solo",
-		"pulso-checks_data",
+		"ocicat-checklist",
+		"ocicat-check",
+		"my-ocicat-check-solo",
+		"ocicat-checks_data",
 		"",
 	])
 		assert.equal(isCheckName(name), false, name);
@@ -135,7 +135,7 @@ test("the image build drops the development packages that ride in through option
 		"utf8",
 	);
 	const deploy =
-		/^RUN pnpm --filter @cactusdeck\/pulso-server deploy[\s\S]*?[^\\]\n/m.exec(
+		/^RUN pnpm --filter @ocicat\/server deploy[\s\S]*?[^\\]\n/m.exec(
 			dockerfile,
 		)?.[0];
 	assert.ok(deploy, "no `pnpm … deploy` step in the Dockerfile");
@@ -149,10 +149,29 @@ test("the image build drops the development packages that ride in through option
 	}
 });
 
+test("the image build drops the workspace's own packages: dist/ has them inlined", () => {
+	const dockerfile = readFileSync(
+		fileURLToPath(new URL("../Dockerfile", import.meta.url)),
+		"utf8",
+	);
+	const { name } = JSON.parse(
+		readFileSync(
+			fileURLToPath(new URL("../packages/core/package.json", import.meta.url)),
+			"utf8",
+		),
+	);
+	const [scope] = name.split("/");
+	assert.match(
+		dockerfile,
+		new RegExp(`rm -rf ${scope} \\.pnpm/${scope}\\+\\* `),
+		`${scope} is left in the image`,
+	);
+});
+
 test("--postgres brings up docker-compose.postgres.yml as a check project of its own", () => {
 	const args = composeArgs("/tmp/x/check.env", "postgres");
-	assert.deepEqual(args.slice(0, 3), ["compose", "-p", "pulso-check-pg"]);
-	assert.equal(isCheckName("pulso-check-pg_pulso-pg"), true);
+	assert.deepEqual(args.slice(0, 3), ["compose", "-p", "ocicat-check-pg"]);
+	assert.equal(isCheckName("ocicat-check-pg_ocicat-pg"), true);
 	const files = args.filter((_, i) => args[i - 1] === "-f");
 	assert.equal(files.length, 2);
 	assert.match(files[0], /deploy\/docker-compose\.postgres\.yml$/);
@@ -160,6 +179,6 @@ test("--postgres brings up docker-compose.postgres.yml as a check project of its
 	assert.deepEqual(args.slice(-2), ["--env-file", "/tmp/x/check.env"]);
 	// The SQLite compose is unchanged.
 	const sqlite = composeArgs("/tmp/x/check.env");
-	assert.deepEqual(sqlite.slice(0, 3), ["compose", "-p", "pulso-check"]);
+	assert.deepEqual(sqlite.slice(0, 3), ["compose", "-p", "ocicat-check"]);
 	assert.match(sqlite[4], /deploy\/docker-compose\.yml$/);
 });

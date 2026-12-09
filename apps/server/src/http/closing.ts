@@ -1,11 +1,11 @@
 import type { ServerResponse } from "node:http";
-import { appNameOf, type Ctx } from "@cactusdeck/pulso-core";
+import { appNameOf, type Ctx } from "@ocicat/core";
 import type { Context, MiddlewareHandler } from "hono";
 import type { Intake } from "../intake";
 import { errorIn } from "./errors";
 
 /**
- * What a request gets once Pulso takes none: never healthy, never cached, and
+ * What a request gets once Ocicat takes none: never healthy, never cached, and
  * its connection closes so that it does not hold `server.close()`. `app` is
  * what the app is called (`appNameOf`).
  */

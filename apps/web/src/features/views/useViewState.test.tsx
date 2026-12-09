@@ -1,4 +1,4 @@
-import type { ViewConfig } from "@cactusdeck/pulso-shared";
+import type { ViewConfig } from "@ocicat/shared";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import {

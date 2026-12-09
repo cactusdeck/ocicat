@@ -1,4 +1,4 @@
-import { JIRA_ENGLISH_COLUMNS } from "@cactusdeck/pulso-shared";
+import { JIRA_ENGLISH_COLUMNS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { chunked, importFixture } from "../testing/importFixtures";
 import { rejection } from "../testing/taskFixtures";
@@ -245,8 +245,8 @@ describe("readJira", () => {
 			});
 		}
 		expect(JIRA_ENGLISH_COLUMNS).toEqual({
-			es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
-			en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export “Excel CSV (all fields)” again.",
+			es: "No reconocemos las columnas. Ocicat lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
+			en: "We don't recognise the columns. Ocicat reads the Jira export with English column names: switch your Jira profile language to English and export “Excel CSV (all fields)” again.",
 		});
 	});
 

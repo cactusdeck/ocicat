@@ -1,4 +1,4 @@
-import type { SearchTasksDTO } from "@cactusdeck/pulso-shared";
+import type { SearchTasksDTO } from "@ocicat/shared";
 import type { InfiniteData } from "@tanstack/react-query";
 
 type Pages = InfiniteData<SearchTasksDTO, string | null>;

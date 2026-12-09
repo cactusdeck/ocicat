@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@cactusdeck/pulso-shared";
+import type { ErrorCode } from "@ocicat/shared";
 import { currentLocale, t } from "../i18n";
 
 /** Codes the server sends (shared ErrorCode + its catch-all `internal`) and the two client-only ones. */

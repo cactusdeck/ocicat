@@ -1,4 +1,4 @@
-import { CreatedTokenDTO, TokenDTO } from "@cactusdeck/pulso-shared";
+import { CreatedTokenDTO, TokenDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";

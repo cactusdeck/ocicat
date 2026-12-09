@@ -1,8 +1,3 @@
-import type {
-	StatusDTO,
-	TaskSort,
-	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
 import {
 	type Active,
 	type Announcements,
@@ -28,6 +23,7 @@ import {
 	useSortable,
 } from "@dnd-kit/sortable";
 import { getEventCoordinates } from "@dnd-kit/utilities";
+import type { StatusDTO, TaskSort, TaskSummaryDTO } from "@ocicat/shared";
 import {
 	createContext,
 	type DragEvent,

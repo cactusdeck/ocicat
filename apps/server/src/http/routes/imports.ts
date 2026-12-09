@@ -5,8 +5,8 @@ import {
 	listImports,
 	startImport,
 	uploadImport,
-} from "@cactusdeck/pulso-core";
-import { IMPORT_MAX_BYTES } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { IMPORT_MAX_BYTES } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

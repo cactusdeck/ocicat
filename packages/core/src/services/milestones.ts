@@ -4,10 +4,10 @@ import {
 	MAX_OPEN_MILESTONES,
 	type MilestoneDTO,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type UpdateMilestoneInput,
 	UpdateMilestoneInput as UpdateMilestoneInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, isNull, ne } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -64,7 +64,7 @@ const zeroProgress = (): MilestoneDTO["progress"] => {
 };
 
 const duplicateName = () =>
-	new PulsoError(
+	new OcicatError(
 		"conflict",
 		{
 			es: "Ya hay un hito con ese nombre",
@@ -91,7 +91,7 @@ async function assertRoomForOpen(
 			),
 		);
 	if ((row?.n ?? 0) >= MAX_OPEN_MILESTONES)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: `Un espacio puede tener como máximo ${MAX_OPEN_MILESTONES} hitos abiertos`,
@@ -167,7 +167,7 @@ export async function getMilestone(
 		milestone,
 	]);
 	if (!dto)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos ese hito",
 			en: "We could not find that milestone",
 		});
@@ -273,7 +273,7 @@ export async function updateMilestone(
 	});
 	const [dto] = await withProgress(ctx, actor, changed.workspaceId, [changed]);
 	if (!dto)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos ese hito",
 			en: "We could not find that milestone",
 		});

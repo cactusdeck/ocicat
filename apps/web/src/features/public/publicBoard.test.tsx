@@ -98,7 +98,7 @@ describe("the public board", () => {
 			},
 		});
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Pulso" }),
+			await screen.findByRole("heading", { level: 1, name: "Ocicat" }),
 		).toBeInTheDocument();
 		expect(screen.getByText("PUL")).toBeInTheDocument();
 		const region = await boardRegion();
@@ -127,7 +127,7 @@ describe("the public board", () => {
 		expect(doing.getAttribute("style")).toContain("var(--color-amber)");
 		expect(within(doing).getByRole("img", { name: /Bug/ })).toBeInTheDocument();
 		// Nothing of the workspace's theme, the shell, a module or the live channel.
-		expect(document.getElementById("pulso-workspace-theme")).toBeNull();
+		expect(document.getElementById("ocicat-workspace-theme")).toBeNull();
 		expect(seen.some((p) => /\/workspaces\//.test(p))).toBe(false);
 		expect(seen.some((p) => p.startsWith("/ext/"))).toBe(false);
 		expect(seen.some((p) => p.includes("/ext/"))).toBe(false);
@@ -152,7 +152,7 @@ describe("the public board", () => {
 		);
 		expect(boardCalls.map(([, init]) => init?.credentials)).toEqual(["omit"]);
 		// The project's name and the installation's, never the token.
-		expect(document.title).toMatch(/^Pulso · /);
+		expect(document.title).toMatch(/^Ocicat · /);
 		expect(document.title.includes(link.token)).toBe(false);
 		const stored = Object.keys(localStorage).map(
 			(k) => `${k}=${localStorage.getItem(k)}`,
@@ -256,7 +256,7 @@ describe("a link that opens nothing", () => {
 		expect(
 			await screen.findByRole("heading", { level: 1, name: NOT_FOUND }),
 		).toBeInTheDocument();
-		expect(screen.queryByText("Pulso")).not.toBeInTheDocument();
+		expect(screen.queryByText("Ocicat")).not.toBeInTheDocument();
 		expect(screen.queryByText("Old archive")).not.toBeInTheDocument();
 		expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
 		await expectNoA11yViolations();
@@ -408,7 +408,7 @@ describe("refreshing", () => {
 		db.failures["GET /public/boards"] = {
 			status: 503,
 			code: "unavailable",
-			message: "Pulso se está cerrando",
+			message: "Ocicat se está cerrando",
 		};
 		await act(async () => {
 			vi.advanceTimersByTime(PUBLIC_BOARD_REFRESH_MS);
@@ -432,7 +432,7 @@ describe("refreshing", () => {
 				"GET /public/boards": {
 					status: 503,
 					code: "unavailable",
-					message: "Pulso se está cerrando",
+					message: "Ocicat se está cerrando",
 				},
 			},
 		});

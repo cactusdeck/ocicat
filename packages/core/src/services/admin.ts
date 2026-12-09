@@ -1,10 +1,10 @@
 import {
 	type AdminUserDTO,
 	type AdminWorkspaceDTO,
-	PulsoError,
+	OcicatError,
 	type SetInstanceAdminInput,
 	SetInstanceAdminInput as SetInstanceAdminInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, isNull, max } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -79,12 +79,12 @@ export async function setInstanceAdmin(
 			.where(eq(users.id, userId))
 			.limit(1);
 		if (!target)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos a esa persona",
 				en: "We could not find that person",
 			});
 		if (isInstanceAdmin && target.kind !== "person")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Un agente no puede administrar la instalación",
@@ -93,7 +93,7 @@ export async function setInstanceAdmin(
 				{ field: "userId" },
 			);
 		if (isInstanceAdmin && target.disabledAt !== null)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Una cuenta desactivada no puede administrar la instalación",
@@ -115,7 +115,7 @@ export async function setInstanceAdmin(
 						),
 					);
 				if ((row?.n ?? 0) <= 1)
-					throw new PulsoError("conflict", {
+					throw new OcicatError("conflict", {
 						es: "La instalación necesita al menos un administrador",
 						en: "The installation needs at least one administrator",
 					});
@@ -205,7 +205,7 @@ export async function claimWorkspaceAdmin(
 		await assertCan(ctx, actor, "instance.manage", INSTANCE, tx);
 		const me = await requireUser(tx, actor);
 		if (me.kind !== "person")
-			throw new PulsoError("validation", {
+			throw new OcicatError("validation", {
 				es: "Un agente no puede administrar el espacio",
 				en: "An agent cannot administer the workspace",
 			});

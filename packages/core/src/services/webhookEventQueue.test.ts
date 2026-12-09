@@ -1,4 +1,4 @@
-import { WEBHOOK_HISTORY } from "@cactusdeck/pulso-shared";
+import { WEBHOOK_HISTORY } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -31,7 +31,7 @@ async function world() {
 		sessionId: "sess",
 	};
 	const made = await createWebhook(w.ctx, admin, w.ws.id, {
-		url: "https://hooks.example.com/pulso",
+		url: "https://hooks.example.com/ocicat",
 		events: ["task.created"],
 	});
 	const task = (title = "Task") =>
@@ -50,7 +50,7 @@ describe("the workspace webhook queue", () => {
 		expect(due).toHaveLength(1);
 		expect(due[0]).toMatchObject({
 			delivery: { webhookId: w.made.webhook.id, attempt: 0 },
-			url: "https://hooks.example.com/pulso",
+			url: "https://hooks.example.com/ocicat",
 			allowPrivate: false,
 		});
 		expect(due[0]?.secretEnc).not.toContain(w.made.secret);

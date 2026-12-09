@@ -115,7 +115,7 @@ test("release.yml builds both platforms, labeled with the commit, with provenanc
 		"platforms: linux/amd64,linux/arm64",
 		"push: true",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
-		"build-args: PULSO_VERSION=${{ steps.meta.outputs.version }}",
+		"build-args: OCICAT_VERSION=${{ steps.meta.outputs.version }}",
 		"provenance: true",
 		"sbom: true",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
@@ -151,7 +151,7 @@ test("no workflow expands a value of the event inside a script", () => {
 test("the docker job builds the canonical image, checks it and measures it", () => {
 	const docker = job(ci, "docker");
 	const at = [
-		"run: docker build -t pulso:check --build-arg PULSO_VERSION=0.0.0-ci .\n",
+		"run: docker build -t ocicat:check --build-arg OCICAT_VERSION=0.0.0-ci .\n",
 		"run: pnpm check:docker --postgres\n",
 		"run: pnpm check:rss --docker\n",
 	].map((step) => docker.indexOf(step));
@@ -169,17 +169,17 @@ test("core also runs on PostgreSQL 14 and 17, and the Spanish check stays", () =
 	const versions = job(ci, "postgres-versions");
 	assert.match(versions, /postgres: \[14, 17\]/);
 	assert.match(versions, /image: postgres:\$\{\{ matrix\.postgres \}\}/);
-	assert.match(versions, /PULSO_TEST_PG_URL: postgres:/);
+	assert.match(versions, /OCICAT_TEST_PG_URL: postgres:/);
 	assert.deepEqual(
 		[...versions.matchAll(/run: pnpm (?!install)(.+)/g)].map((m) => m[1]),
-		["--filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%"],
+		["--filter @ocicat/core test:postgres --maxWorkers=50%"],
 	);
 	assert.match(job(ci, "ci"), /run: pnpm check:spanish\n/);
 });
 
 test("the image cannot be built without a version, and carries the notices", () => {
-	assert.match(dockerfile, /\nARG PULSO_VERSION\n/);
-	assert.match(dockerfile, /RUN test -n "\$\{PULSO_VERSION\}" \|\|/);
+	assert.match(dockerfile, /\nARG OCICAT_VERSION\n/);
+	assert.match(dockerfile, /RUN test -n "\$\{OCICAT_VERSION\}" \|\|/);
 	assert.match(
 		dockerfile,
 		/RUN node scripts\/third-party\.mjs --web apps\/web\/dist --server apps\/server\/node_modules\n/,
@@ -227,7 +227,8 @@ test("every documented or scripted docker build passes the version", () => {
 			continue;
 		}
 		for (const command of dockerBuilds(text))
-			if (!command.includes("PULSO_VERSION=")) bare.push(`${file}: ${command}`);
+			if (!command.includes("OCICAT_VERSION="))
+				bare.push(`${file}: ${command}`);
 	}
 	assert.deepEqual(bare, []);
 });

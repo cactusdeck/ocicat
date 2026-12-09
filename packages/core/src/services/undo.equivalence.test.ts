@@ -1,4 +1,4 @@
-import { PulsoError, UNDOABLE_EVENT_KINDS } from "@cactusdeck/pulso-shared";
+import { OcicatError, UNDOABLE_EVENT_KINDS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { taskClaims } from "../db/schema";
 import {
@@ -31,7 +31,7 @@ type Settled =
 	| { ok: true; value: unknown }
 	| { ok: false; error: { code: string; message: string; details: unknown } };
 
-/** What a call gave back, or the `PulsoError` it threw, with event ids normalized. */
+/** What a call gave back, or the `OcicatError` it threw, with event ids normalized. */
 async function settle(call: Promise<unknown>): Promise<Settled> {
 	try {
 		const value = await call;
@@ -42,7 +42,7 @@ async function settle(call: Promise<unknown>): Promise<Settled> {
 			),
 		};
 	} catch (e) {
-		if (!(e instanceof PulsoError)) throw e;
+		if (!(e instanceof OcicatError)) throw e;
 		return {
 			ok: false,
 			// The frozen copy words its errors in Spanish only: that side is compared.

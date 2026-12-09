@@ -1,8 +1,4 @@
-import type {
-	InstanceDTO,
-	LiveEvent,
-	ViewConfig,
-} from "@cactusdeck/pulso-shared";
+import type { InstanceDTO, LiveEvent, ViewConfig } from "@ocicat/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -340,11 +336,11 @@ describe("with an extension's chunk", () => {
 		if (!host) throw new Error("not registered");
 		expect(host.t("ext.sample.hello", { name: "Ana" })).toBe("Hola, Ana");
 		expect(host.t("ext.sample.onlyEnglish")).toBe("Only in English");
-		expect(host.t("ext.sample.app")).toBe("Con Pulso");
+		expect(host.t("ext.sample.app")).toBe("Con Ocicat");
 		expect(host.t("ext.sample.missing")).toBe("ext.sample.missing");
 		await act(() => activateLocale("en"));
 		expect(host.t("ext.sample.hello", { name: "Ana" })).toBe("Hello, Ana");
-		expect(host.t("ext.sample.app")).toBe("Con Pulso");
+		expect(host.t("ext.sample.app")).toBe("Con Ocicat");
 	});
 
 	it("words outside `ext.<id>.` and pieces that are not well formed are left out, with a warning", async () => {
@@ -369,7 +365,7 @@ describe("with an extension's chunk", () => {
 		await screen.findByText("Module route");
 		expect(hosts[0]?.t("ext.other.x")).toBe("ext.other.x");
 		go("/w/acme/p/PUL/board");
-		// Pulso's own words stay its own.
+		// Ocicat's own words stay its own.
 		expect(await screen.findByRole("link", { name: "Lista" })).toBeTruthy();
 		expect(warn).toHaveBeenCalled();
 		expect(activeExtension()?.parts.adminTabs ?? []).toHaveLength(0);
@@ -652,9 +648,9 @@ describe("a brand changed while the extension is active", () => {
 		const reads = (db: FakeDb) =>
 			db.reads.filter((r) => r === "/instance").length;
 		const realtime = installRealtime();
-		// Control: with Pulso's brand the sign-in screens say it.
+		// Control: with Ocicat's brand the sign-in screens say it.
 		const { db, go } = await renderApp("/unsubscribe/a-link", {});
-		expect(await screen.findByText("Funciona con Pulso")).toBeInTheDocument();
+		expect(await screen.findByText("Funciona con Ocicat")).toBeInTheDocument();
 		await go("/w/acme/p/PUL/board");
 		await screen.findByRole("navigation", { name: "Secciones del proyecto" });
 		await waitFor(() => expect(realtime.open).toBe(1));
@@ -669,7 +665,7 @@ describe("a brand changed while the extension is active", () => {
 		await waitFor(() => expect(reads(db)).toBeGreaterThan(before));
 		await go("/unsubscribe/a-link");
 		await screen.findByRole("heading", { level: 1 });
-		expect(screen.queryByText("Funciona con Pulso")).toBeNull();
+		expect(screen.queryByText("Funciona con Ocicat")).toBeNull();
 	});
 });
 

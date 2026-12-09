@@ -1,4 +1,4 @@
-import { SetupInput } from "@cactusdeck/pulso-shared";
+import { SetupInput } from "@ocicat/shared";
 import { type FormEvent, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";

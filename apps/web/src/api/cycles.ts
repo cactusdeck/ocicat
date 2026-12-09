@@ -3,7 +3,7 @@ import type {
 	CycleDetailDTO,
 	CycleDTO,
 	UpdateCycleInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

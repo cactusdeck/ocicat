@@ -15,7 +15,7 @@ import {
 	type StatusCategory,
 	storedText,
 	type Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { type Dialect, dialectOf } from "../db/dialect";
@@ -358,7 +358,7 @@ export async function removeImportFile(ctx: Ctx, key: string): Promise<void> {
 		.delete(key)
 		.catch((e: unknown) =>
 			ctx.log.warn(
-				`[pulso] could not remove import file ${key}: ${e instanceof Error ? e.message : String(e)}`,
+				`[ocicat] could not remove import file ${key}: ${e instanceof Error ? e.message : String(e)}`,
 			),
 		);
 }
@@ -1015,7 +1015,7 @@ const ADJUSTMENTS = {
 } satisfies Record<string, (n: number) => Text>;
 
 /**
- * What the writer will have to adjust to fit Pulso's limits (C12 e), counted
+ * What the writer will have to adjust to fit Ocicat's limits (C12 e), counted
  * over the whole file for the review step, in both languages. `locale` is the
  * language the import writes in (the footer's length depends on it).
  */

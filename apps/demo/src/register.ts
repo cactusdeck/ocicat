@@ -1,7 +1,7 @@
 // The demo page's start-up: the Service Worker that serves the API must control
 // the page before the web app makes its first request. Then the app mounts,
 // unchanged. One tab at a time: a second one says so instead.
-import type { Text } from "@cactusdeck/pulso-shared";
+import type { Text } from "@ocicat/shared";
 import { PRODUCT } from "../../../scripts/product.mjs";
 import { demoLanguage as language } from "./lang";
 import { type FromWorker, isFromWorker, type ToWorker } from "./messages";
@@ -178,7 +178,7 @@ async function start(): Promise<void> {
 	const persistent = await askStatus(container);
 	linkTheme();
 	downloadThroughWorker();
-	await import("@cactusdeck/pulso-web/src/main");
+	await import("@ocicat/web/src/main");
 	const { mountDemoUi } = await import("./ui/mount");
 	mountDemoUi({ persistent });
 }

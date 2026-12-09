@@ -1,4 +1,4 @@
-import type { ProjectDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDTO } from "@ocicat/shared";
 import { useNavigate } from "react-router";
 import {
 	useCreateProject,

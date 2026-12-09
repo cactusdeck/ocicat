@@ -1,4 +1,4 @@
-import { BOARD_BACKGROUND_MAX_BYTES } from "@cactusdeck/pulso-shared";
+import { BOARD_BACKGROUND_MAX_BYTES } from "@ocicat/shared";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { expectNoA11yViolations, renderApp } from "../../../testing/render";

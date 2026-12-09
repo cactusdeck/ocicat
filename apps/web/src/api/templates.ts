@@ -2,7 +2,7 @@ import type {
 	CreateTemplateInput,
 	TemplateDTO,
 	UpdateTemplateInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked, get } from "./queries";

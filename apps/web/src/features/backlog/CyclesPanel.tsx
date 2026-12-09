@@ -1,5 +1,5 @@
-import type { CycleDTO } from "@cactusdeck/pulso-shared";
 import { useDroppable } from "@dnd-kit/core";
+import type { CycleDTO } from "@ocicat/shared";
 import { Link } from "react-router";
 import { useCycle } from "../../api/cycles";
 import { useLocale, useT } from "../../i18n";

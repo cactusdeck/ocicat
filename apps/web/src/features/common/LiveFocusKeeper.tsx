@@ -1,4 +1,4 @@
-import type { LiveEvent, StatusDTO } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, StatusDTO } from "@ocicat/shared";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError } from "../../api/client";

@@ -10,7 +10,7 @@ afterEach(() => {
 	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const provider = () => {
-	const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+	const d = mkdtempSync(join(tmpdir(), "ocicat-oauth-"));
 	dirs.push(d);
 	const file = join(d, "cfg", "h.json");
 	return { file, p: new FileOAuthProvider(file, () => {}, {}, "darwin") };
@@ -21,7 +21,9 @@ describe("canOpenBrowser", () => {
 		expect(canOpenBrowser({}, "darwin")).toBe(true);
 		expect(canOpenBrowser({ SSH_CONNECTION: "1" }, "darwin")).toBe(false);
 		expect(canOpenBrowser({ CI: "true" }, "darwin")).toBe(false);
-		expect(canOpenBrowser({ PULSO_MCP_NO_BROWSER: "1" }, "darwin")).toBe(false);
+		expect(canOpenBrowser({ OCICAT_MCP_NO_BROWSER: "1" }, "darwin")).toBe(
+			false,
+		);
 		expect(canOpenBrowser({}, "linux")).toBe(false);
 		expect(canOpenBrowser({ DISPLAY: ":0" }, "linux")).toBe(true);
 	});
@@ -65,7 +67,7 @@ describe("FileOAuthProvider", () => {
 
 describe("refresh serialisation (I3)", () => {
 	it("two providers on one file refresh once; the second reuses the first result and the family survives", async () => {
-		const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+		const d = mkdtempSync(join(tmpdir(), "ocicat-oauth-"));
 		dirs.push(d);
 		const file = join(d, "h.json");
 		const { writeStore } = await import("./store");
@@ -121,7 +123,7 @@ describe("refresh serialisation (I3)", () => {
 	});
 
 	it("clears a stale lock left by a dead process", async () => {
-		const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+		const d = mkdtempSync(join(tmpdir(), "ocicat-oauth-"));
 		dirs.push(d);
 		const file = join(d, "h.json");
 		const { writeFileSync, utimesSync } = await import("node:fs");
@@ -161,7 +163,7 @@ describe("sign-in details", () => {
 const AUTHED = { headers: { authorization: "Bearer x" } };
 const FAST = { waitMs: 400, staleMs: 2_000, refreshMs: 500 };
 const mkFile = () => {
-	const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+	const d = mkdtempSync(join(tmpdir(), "ocicat-oauth-"));
 	dirs.push(d);
 	return join(d, "h.json");
 };

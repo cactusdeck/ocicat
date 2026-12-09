@@ -1,4 +1,4 @@
-import { ViewConfig } from "@cactusdeck/pulso-shared";
+import { ViewConfig } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { makeView, seedUser, seedWorkspace } from "./fixtures";
 import { createTestCtx } from "./harness";

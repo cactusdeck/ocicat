@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, TaskDetailDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { makeMember, makeTask, makeUser } from "../testing/fixtures";
 import { installFakeApi } from "../testing/server";
@@ -31,7 +31,7 @@ const seed = () =>
 				id: "p1",
 				workspaceId: "w1",
 				key: "PUL",
-				name: "Pulso",
+				name: "Ocicat",
 				color: "green",
 				icon: "rocket",
 				description: "",

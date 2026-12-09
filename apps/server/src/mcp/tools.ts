@@ -1,3 +1,7 @@
+import type {
+	McpServer,
+	RegisteredTool,
+} from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
 	type Actor,
 	addAttachment,
@@ -50,7 +54,7 @@ import {
 	updateTask,
 	updateTasks,
 	withClaims,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type AddCommentInput,
 	type AttachFileInput,
@@ -88,7 +92,7 @@ import {
 	type NewLabelInput,
 	type NewMilestoneInput,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type ReactInput,
 	type ReleaseIssueInput,
 	type RestoreIssueInput,
@@ -103,11 +107,7 @@ import {
 	type UpdateTaskInput,
 	unauthenticated,
 	withDetails,
-} from "@cactusdeck/pulso-shared";
-import type {
-	McpServer,
-	RegisteredTool,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
+} from "@ocicat/shared";
 import { todayIn } from "../cycleJobs";
 import type { ExtensionCall } from "../extensions/host";
 import type { Intake } from "../intake";
@@ -157,7 +157,7 @@ export interface Call {
 	/** The workspace of the token. */
 	ws: string;
 	locale: McpLocale;
-	/** `PULSO_TIMEZONE`: the zone whose calendar day is "today". */
+	/** `OCICAT_TIMEZONE`: the zone whose calendar day is "today". */
 	timeZone: string;
 }
 
@@ -201,7 +201,7 @@ type Handler<N extends McpToolName> = (
 ) => Promise<ToolReply>;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
-/** The caller's day: the server's `PULSO_TIMEZONE` calendar day, not plain UTC. */
+/** The caller's day: the server's `OCICAT_TIMEZONE` calendar day, not plain UTC. */
 const today = (c: Call): string => todayIn(c.timeZone, c.ctx.now());
 const refOf = (r: { project?: { key: string }; task?: { number: number } }) =>
 	`${r.project?.key ?? "?"}-${r.task?.number ?? 0}`;
@@ -211,7 +211,7 @@ async function atItem<T>(index: number, fn: () => Promise<T>): Promise<T> {
 	try {
 		return await fn();
 	} catch (e) {
-		if (e instanceof PulsoError) throw withDetails(e, { index });
+		if (e instanceof OcicatError) throw withDetails(e, { index });
 		throw e;
 	}
 }
@@ -298,7 +298,7 @@ async function fieldConditions(
 	fields: NonNullable<SearchIssuesInput["fields"]>,
 ): Promise<FilterCondition[]> {
 	if (!projectId)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -315,7 +315,7 @@ async function fieldConditions(
 			(d) => d.id === name || normalizeSearch(d.name) === wantedName,
 		);
 		if (known && known.kind !== "select" && known.kind !== "person")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				pick(
 					c.locale,
@@ -367,7 +367,7 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 	);
 	if (input.status !== undefined && !byCategory) {
 		if (input.project === undefined)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				pick(
 					c.locale,
@@ -494,7 +494,7 @@ async function findTemplate(c: Call, projectId: string, name: string) {
 	const wanted = normalizeSearch(name);
 	const hit = all.find((t) => normalizeSearch(t.name) === wanted);
 	if (hit) return hit;
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		pick(
 			c.locale,
@@ -691,7 +691,7 @@ async function fieldsPerProject(
 			const r = await resolve(c, { task: ref, fields });
 			if (r.fields) out[task.projectId] = r.fields;
 		} catch (e) {
-			if (e instanceof PulsoError) throw withDetails(e, { task: ref });
+			if (e instanceof OcicatError) throw withDetails(e, { task: ref });
 			throw e;
 		}
 	}
@@ -795,12 +795,12 @@ async function linkIssues(input: LinkIssuesInput, c: Call) {
 			});
 		} catch (e) {
 			if (
-				e instanceof PulsoError &&
+				e instanceof OcicatError &&
 				e.code === "conflict" &&
 				e.details?.limit === MAX_CYCLE_EDGES
 			)
 				// The chain is too long to be sure the link closes no cycle.
-				throw new PulsoError(
+				throw new OcicatError(
 					"conflict",
 					pick(
 						c.locale,
@@ -809,12 +809,12 @@ async function linkIssues(input: LinkIssuesInput, c: Call) {
 					),
 					{ ...e.details, field: "target" },
 				);
-			const path = e instanceof PulsoError ? e.details?.path : undefined;
-			if (!(e instanceof PulsoError) || !Array.isArray(path)) throw e;
+			const path = e instanceof OcicatError ? e.details?.path : undefined;
+			if (!(e instanceof OcicatError) || !Array.isArray(path)) throw e;
 			// A blocking cycle: say which links form it and how to break it.
 			const chain = (hidden: string) =>
 				path.map((n) => (n === null ? hidden : String(n))).join(" → ");
-			throw new PulsoError(
+			throw new OcicatError(
 				"conflict",
 				pick(
 					c.locale,
@@ -834,7 +834,7 @@ async function linkIssues(input: LinkIssuesInput, c: Call) {
 			(x.direction === "outgoing" || input.type === "relates"),
 	);
 	if (!rel)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -993,7 +993,7 @@ async function getContextTool(input: GetContextInput, c: Call) {
 		c.actor.kind === "user" ? (c.actor.token?.scope ?? "write") : "write";
 	// A guest does not see milestones: the key is left out, not empty.
 	const open = await listMilestones(c.ctx, c.actor, c.ws).catch((e) => {
-		if (e instanceof PulsoError && e.code === "not_found") return null;
+		if (e instanceof OcicatError && e.code === "not_found") return null;
 		throw e;
 	});
 	return respond(
@@ -1038,7 +1038,7 @@ async function moveIssue(input: MoveIssueInput, c: Call) {
 	const places = ["before", "after", "position"] as const;
 	const given = places.filter((k) => input[k] !== undefined);
 	if (given.length > 1)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -1048,7 +1048,7 @@ async function moveIssue(input: MoveIssueInput, c: Call) {
 			{ field: given.join(", "), valid: [...places] },
 		);
 	if (input.status === undefined && given.length === 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -1180,7 +1180,7 @@ async function listInbox(input: ListInboxInput, c: Call) {
 async function markRead(input: MarkReadInput, c: Call) {
 	const given = (["ids", "all"] as const).filter((k) => input[k] !== undefined);
 	if (given.length !== 1)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -1249,7 +1249,7 @@ const typeOfName = (name: string): string | undefined =>
 /** The bytes of `text` or `base64` (exactly one), at most 1 MiB; the server decodes, core never sees base64. */
 function bytesOf(input: AttachFileInput): Uint8Array {
 	const bad = (message: Text, field: string, valid?: string[]) =>
-		new PulsoError("validation", message, {
+		new OcicatError("validation", message, {
 			field,
 			...(valid ? { valid } : {}),
 		});
@@ -1424,7 +1424,7 @@ const milestoneLine = (m: MilestoneDTO) => ({
 async function cycleIdOf(c: Call, project: string, ref: string) {
 	const r = await resolve(c, { project, cycle: ref });
 	if (!r.cycleId)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -1495,7 +1495,7 @@ async function updateCycleTool(input: EditCycleInput, c: Call) {
 		...(input.end !== undefined ? { endDate: input.end } : {}),
 	};
 	if (Object.keys(patch).length === 0 && !input.close)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -1534,7 +1534,7 @@ async function createMilestoneTool(input: NewMilestoneInput, c: Call) {
 async function updateMilestoneTool(input: EditMilestoneInput, c: Call) {
 	const r = await resolve(c, { milestone: input.milestone });
 	if (!r.milestoneId)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			pick(
 				c.locale,
@@ -1785,7 +1785,7 @@ function failed(
 ): ToolReply {
 	try {
 		// A module's failure is already in the log, under its own id.
-		if (!(err instanceof PulsoError || err instanceof ModuleFailed))
+		if (!(err instanceof OcicatError || err instanceof ModuleFailed))
 			ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
 		return failure(errorText(err, locale, appNameOf(ctx)));
 	} catch {
@@ -1849,7 +1849,7 @@ export function registerTools(
 		ctx: Ctx;
 		limiter: RateLimiter;
 		sessionKey: string;
-		/** `PULSO_TIMEZONE`: the zone whose day is "today". */
+		/** `OCICAT_TIMEZONE`: the zone whose day is "today". */
 		timeZone: string;
 		/** Told the name of every tool a client calls (for "Probar conexión"). */
 		onCall?: (tool: string) => void;

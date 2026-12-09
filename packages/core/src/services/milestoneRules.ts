@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { milestones } from "../db/schema";
 import type { DbOrTx } from "../db/types";
@@ -43,7 +43,7 @@ export async function assertValidMilestone(
 		)
 		.orderBy(asc(milestones.name), asc(milestones.id))
 		.limit(VALID_LIST_MAX);
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		{
 			es: "Ese hito no existe en este espacio o ya está cerrado",

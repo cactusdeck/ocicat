@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PulsoError } from "./errors";
+import { OcicatError } from "./errors";
 import {
 	readableError,
 	thrownMessage,
@@ -52,12 +52,12 @@ describe("thrownStack", () => {
 });
 
 describe("readableError", () => {
-	it("keeps a PulsoError's code, message and plain details", () => {
-		const original = new PulsoError("validation", "The title is missing", {
+	it("keeps an OcicatError's code, message and plain details", () => {
+		const original = new OcicatError("validation", "The title is missing", {
 			field: "title",
 		});
 		const out = readableError(original);
-		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).toBeInstanceOf(OcicatError);
 		expect(out).toMatchObject({
 			code: "validation",
 			message: "The title is missing",
@@ -65,14 +65,14 @@ describe("readableError", () => {
 		});
 	});
 
-	it("keeps both languages of a PulsoError", () => {
-		const original = new PulsoError(
+	it("keeps both languages of an OcicatError", () => {
+		const original = new OcicatError(
 			"validation",
 			{ es: "Falta el título", en: "The title is missing" },
 			{ field: "title" },
 		);
-		const out = readableError(original) as PulsoError;
-		expect(out).toBeInstanceOf(PulsoError);
+		const out = readableError(original) as OcicatError;
+		expect(out).toBeInstanceOf(OcicatError);
 		expect(out).not.toBe(original);
 		expect(out.text).toEqual({
 			es: "Falta el título",
@@ -96,10 +96,10 @@ describe("readableError", () => {
 				},
 			),
 		]) {
-			const odd = new PulsoError("conflict", "Already there");
+			const odd = new OcicatError("conflict", "Already there");
 			Object.defineProperty(odd, "text", { value: text });
-			const out = readableError(odd) as PulsoError;
-			expect(out).toBeInstanceOf(PulsoError);
+			const out = readableError(odd) as OcicatError;
+			expect(out).toBeInstanceOf(OcicatError);
 			expect(out.text).toEqual({
 				es: "Already there",
 				en: "Already there",
@@ -107,33 +107,33 @@ describe("readableError", () => {
 		}
 	});
 
-	it("never throws on a PulsoError whose text getter throws", () => {
-		const bad = new PulsoError("conflict", "Already there");
+	it("never throws on an OcicatError whose text getter throws", () => {
+		const bad = new OcicatError("conflict", "Already there");
 		Object.defineProperty(bad, "text", {
 			get() {
 				throw Object.create(null);
 			},
 		});
 		const out = readableError(bad);
-		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).toBeInstanceOf(OcicatError);
 		expect(out.message).toBe("Already there");
 	});
 
 	it("drops details that cannot be copied, never the code", () => {
-		const original = new PulsoError("conflict", "Ya existe", {
+		const original = new OcicatError("conflict", "Ya existe", {
 			fn: () => 1,
 		});
 		const out = readableError(original);
-		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).toBeInstanceOf(OcicatError);
 		expect(out).toMatchObject({ code: "conflict", message: "Ya existe" });
-		expect((out as PulsoError).details).toBeUndefined();
+		expect((out as OcicatError).details).toBeUndefined();
 	});
 
-	it("turns a PulsoError with an unknown code into a plain Error", () => {
-		const odd = new PulsoError("validation", "odd");
+	it("turns an OcicatError with an unknown code into a plain Error", () => {
+		const odd = new OcicatError("validation", "odd");
 		Object.defineProperty(odd, "code", { value: "teapot" });
 		const out = readableError(odd);
-		expect(out).not.toBeInstanceOf(PulsoError);
+		expect(out).not.toBeInstanceOf(OcicatError);
 		expect(out.message).toBe("odd");
 	});
 
@@ -160,14 +160,14 @@ describe("readableError", () => {
 		}
 	});
 
-	it("never throws, even on a PulsoError whose fields throw", () => {
-		const bad = new PulsoError("validation", "x");
+	it("never throws, even on an OcicatError whose fields throw", () => {
+		const bad = new OcicatError("validation", "x");
 		Object.defineProperty(bad, "code", {
 			get() {
 				throw Object.create(null);
 			},
 		});
 		const out = readableError(bad);
-		expect(out).not.toBeInstanceOf(PulsoError);
+		expect(out).not.toBeInstanceOf(OcicatError);
 	});
 });

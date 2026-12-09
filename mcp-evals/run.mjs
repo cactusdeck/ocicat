@@ -1,7 +1,7 @@
 // MCP evaluation harness. Two uses of the same scenario file (`scenarios.json`):
 //  - the scripted run in `apps/server/src/mcp/scenarios.test.ts` (no model, part of `pnpm test`);
 //  - this file as a command: it plays the scenarios against REAL models and writes a report.
-//    It needs a key (ANTHROPIC_API_KEY or PULSO_EVAL_API_KEY) and does nothing without one.
+//    It needs a key (ANTHROPIC_API_KEY or OCICAT_EVAL_API_KEY) and does nothing without one.
 //    It never runs in CI. See mcp-evals/README.md.
 import { createHmac } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ const root = join(here, "..");
 
 /**
  * A function that blanks every secret in a text: the given literals (keys, tokens) and anything
- * shaped like a Pulso token (`ocicat_pat_`, `ocicat_oat_`, `ocicat_ort_`) or an Anthropic key.
+ * shaped like an Ocicat token (`ocicat_pat_`, `ocicat_oat_`, `ocicat_ort_`) or an Anthropic key.
  * Every message that is logged or stored goes through one.
  */
 export function makeRedactor(secrets = []) {
@@ -101,7 +101,7 @@ export const tagOf = (scenario, run = "") =>
 /**
  * What a `github_pr` setup step sends: a signed `pull_request` event, as GitHub would, to the
  * events address of a GitHub integration of the instance (`hook = { url, secret }`). The pull
- * request's title names the tasks (`refs`), so Pulso links it to them.
+ * request's title names the tasks (`refs`), so Ocicat links it to them.
  */
 export async function sendGithubPr(hook, pr, delivery) {
 	const repo = pr.repo ?? "acme/web";
@@ -368,7 +368,7 @@ export async function checkFinalState(
 
 const SYSTEM = (scenario, run) =>
 	[
-		"You are an agent working on a project board (Pulso) using only the MCP tools you are given.",
+		"You are an agent working on a project board (Ocicat) using only the MCP tools you are given.",
 		"Do what the person asks without asking for confirmation; when you finish, answer with one short sentence.",
 		`The tasks of this exercise start their title with "${tagOf(scenario, run).trim()}": ignore the ones that do not, and start the title of every new task with that mark.`,
 		"Use references such as OPN-12 when the tools ask for them.",
@@ -654,7 +654,7 @@ export async function runAll({
 }
 
 export const SKIP_MESSAGE =
-	"MCP evals skipped: no API key. Set ANTHROPIC_API_KEY (or PULSO_EVAL_API_KEY) to run them against a real model. They cost money and never run in CI; see mcp-evals/README.md.";
+	"MCP evals skipped: no API key. Set ANTHROPIC_API_KEY (or OCICAT_EVAL_API_KEY) to run them against a real model. They cost money and never run in CI; see mcp-evals/README.md.";
 
 /**
  * The command. Returns the exit code: 0 done or skipped (no key), 1 some scenario failed,
@@ -666,8 +666,8 @@ export async function main(
 	rawIo = console,
 	deps = {},
 ) {
-	const apiKey = env.ANTHROPIC_API_KEY || env.PULSO_EVAL_API_KEY;
-	const redact = makeRedactor([apiKey, env.PULSO_EVAL_TOKEN]);
+	const apiKey = env.ANTHROPIC_API_KEY || env.OCICAT_EVAL_API_KEY;
+	const redact = makeRedactor([apiKey, env.OCICAT_EVAL_TOKEN]);
 	const io = {
 		log: (m) => rawIo.log(redact(m)),
 		error: (m) => rawIo.error(redact(m)),
@@ -676,30 +676,33 @@ export async function main(
 		io.log(SKIP_MESSAGE);
 		return 0;
 	}
-	const url = env.PULSO_EVAL_URL;
-	const token = env.PULSO_EVAL_TOKEN;
+	const url = env.OCICAT_EVAL_URL;
+	const token = env.OCICAT_EVAL_TOKEN;
 	if (!url || !token) {
 		io.error(
-			"Set PULSO_EVAL_URL (the origin of a THROWAWAY Pulso, e.g. http://127.0.0.1:8790) and PULSO_EVAL_TOKEN (a write token of that instance).",
+			"Set OCICAT_EVAL_URL (the origin of a THROWAWAY Ocicat, e.g. http://127.0.0.1:8790) and OCICAT_EVAL_TOKEN (a write token of that instance).",
 		);
 		return 2;
 	}
 	const only = argv.includes("--only")
 		? argv[argv.indexOf("--only") + 1]?.split(",")
 		: null;
-	const models = (env.PULSO_EVAL_MODELS || "claude-sonnet-5-5")
+	const models = (env.OCICAT_EVAL_MODELS || "claude-sonnet-5-5")
 		.split(",")
 		.map((m) => m.trim());
 	const file = loadScenarios();
 	const githubHook =
-		env.PULSO_EVAL_GITHUB_URL && env.PULSO_EVAL_GITHUB_SECRET
-			? { url: env.PULSO_EVAL_GITHUB_URL, secret: env.PULSO_EVAL_GITHUB_SECRET }
+		env.OCICAT_EVAL_GITHUB_URL && env.OCICAT_EVAL_GITHUB_SECRET
+			? {
+					url: env.OCICAT_EVAL_GITHUB_URL,
+					secret: env.OCICAT_EVAL_GITHUB_SECRET,
+				}
 			: null;
 	const scenarios = file.scenarios.filter((s) => {
 		if (only && !only.includes(s.id)) return false;
 		if (needsGithub(s) && !githubHook) {
 			io.log(
-				`Skipped ${s.id}: it needs PULSO_EVAL_GITHUB_URL and PULSO_EVAL_GITHUB_SECRET (a GitHub integration of the throwaway Pulso).`,
+				`Skipped ${s.id}: it needs OCICAT_EVAL_GITHUB_URL and OCICAT_EVAL_GITHUB_SECRET (a GitHub integration of the throwaway Ocicat).`,
 			);
 			return false;
 		}
@@ -723,7 +726,7 @@ export async function main(
 		);
 		return { port: portFromClient(client), close: () => client.close() };
 	};
-	const maxTokens = Number(env.PULSO_EVAL_MAX_TOKENS) || DEFAULT_MAX_TOKENS;
+	const maxTokens = Number(env.OCICAT_EVAL_MAX_TOKENS) || DEFAULT_MAX_TOKENS;
 	const runs = await runAll({
 		models: models.map((name) => ({
 			name,
@@ -731,7 +734,9 @@ export async function main(
 				apiKey,
 				model: name,
 				...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}),
-				...(env.PULSO_EVAL_API_URL ? { baseUrl: env.PULSO_EVAL_API_URL } : {}),
+				...(env.OCICAT_EVAL_API_URL
+					? { baseUrl: env.OCICAT_EVAL_API_URL }
+					: {}),
 			}),
 		})),
 		scenarios,
@@ -740,7 +745,7 @@ export async function main(
 		githubHook,
 		maxTokens,
 		io,
-		secrets: [apiKey, token, env.PULSO_EVAL_GITHUB_SECRET],
+		secrets: [apiKey, token, env.OCICAT_EVAL_GITHUB_SECRET],
 	});
 
 	const dir = deps.reportDir ?? join(here, "reports");
@@ -761,8 +766,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		(err) => {
 			const redact = makeRedactor([
 				process.env.ANTHROPIC_API_KEY,
-				process.env.PULSO_EVAL_API_KEY,
-				process.env.PULSO_EVAL_TOKEN,
+				process.env.OCICAT_EVAL_API_KEY,
+				process.env.OCICAT_EVAL_TOKEN,
 			]);
 			console.error(redact(err instanceof Error ? err.message : String(err)));
 			process.exit(2);

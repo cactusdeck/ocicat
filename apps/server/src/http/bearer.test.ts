@@ -1,11 +1,11 @@
-import { taskEvents } from "@cactusdeck/pulso-core";
+import { taskEvents } from "@ocicat/core";
 import type {
 	CreatedTokenDTO,
 	ProjectDetailDTO,
 	SearchTasksDTO,
 	TaskDetailDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../testing/bearer";

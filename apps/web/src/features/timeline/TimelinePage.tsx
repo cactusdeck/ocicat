@@ -3,7 +3,7 @@ import type {
 	ProjectDetailDTO,
 	TaskSummaryDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useCallback, useMemo, useState } from "react";
 import {
 	dependencyError,

@@ -3,7 +3,7 @@ import {
 	type SearchTasksDTO,
 	type TaskCountsDTO,
 	TaskCountsDTO as TaskCountsSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

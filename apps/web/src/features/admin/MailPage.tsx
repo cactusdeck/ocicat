@@ -3,7 +3,7 @@ import {
 	SMTP_SECURITIES,
 	type SmtpSecurity,
 	type SmtpSettingsDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import {
 	useMailSettings,
@@ -33,8 +33,8 @@ const SECURITY_KEY: Record<SmtpSecurity, MessageKey> = {
 };
 
 /**
- * Administration → Email: the SMTP server Pulso sends with. Saved from here, or set by
- * `PULSO_SMTP_URL` (then read only: the environment wins). The password is write-only.
+ * Administration → Email: the SMTP server Ocicat sends with. Saved from here, or set by
+ * `OCICAT_SMTP_URL` (then read only: the environment wins). The password is write-only.
  */
 export default function MailPage() {
 	const t = useT();

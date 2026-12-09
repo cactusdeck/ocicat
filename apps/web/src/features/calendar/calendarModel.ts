@@ -6,7 +6,7 @@ import {
 	type TaskFilter,
 	type TaskSummaryDTO,
 	type WeekStart,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 
 // Pure calendar math on `YYYY-MM` and `YYYY-MM-DD` strings: a day never becomes an instant, so the
 // grid is the same in every time zone and near midnight.

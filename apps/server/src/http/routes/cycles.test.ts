@@ -3,7 +3,7 @@ import type {
 	CycleDetailDTO,
 	CycleDTO,
 	ProjectDetailDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";

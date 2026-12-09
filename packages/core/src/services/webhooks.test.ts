@@ -1,7 +1,4 @@
-import {
-	WEBHOOK_HISTORY,
-	WEBHOOKS_PER_WORKSPACE,
-} from "@cactusdeck/pulso-shared";
+import { WEBHOOK_HISTORY, WEBHOOKS_PER_WORKSPACE } from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -50,7 +47,7 @@ async function world() {
 	const admin = session(w.ana.id);
 	const hook = (input: Partial<Parameters<typeof createWebhook>[3]> = {}) =>
 		createWebhook(w.ctx, admin, w.ws.id, {
-			url: "https://hooks.example.com/pulso",
+			url: "https://hooks.example.com/ocicat",
 			events: [
 				"task.created",
 				"task.updated",
@@ -77,7 +74,7 @@ describe("webhook management", () => {
 		const made = await w.hook();
 		expect(made.secret).toMatch(/^whsec_[A-Za-z0-9]{40}$/);
 		expect(made.webhook).toMatchObject({
-			url: "https://hooks.example.com/pulso",
+			url: "https://hooks.example.com/ocicat",
 			projectIds: null,
 			active: true,
 			pausedReason: null,
@@ -565,7 +562,7 @@ describe("the body, built when it is sent", () => {
 				id: t.id,
 				ref: "PUL-1",
 				title: "Visible",
-				url: `https://pulso.test/w/${w.ws.slug}/t/PUL-1`,
+				url: `https://ocicat.test/w/${w.ws.slug}/t/PUL-1`,
 				status: {
 					id: t.statusId,
 					name: "Por hacer",
@@ -576,7 +573,7 @@ describe("the body, built when it is sent", () => {
 			},
 			comment: {
 				id: c.id,
-				url: `https://pulso.test/w/${w.ws.slug}/t/PUL-1#comment-${c.id}`,
+				url: `https://ocicat.test/w/${w.ws.slug}/t/PUL-1#comment-${c.id}`,
 			},
 		});
 		expect(JSON.stringify(body)).not.toContain("Private");

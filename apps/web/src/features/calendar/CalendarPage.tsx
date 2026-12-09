@@ -3,7 +3,7 @@ import type {
 	TaskSummaryDTO,
 	WeekStart,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	useCallback,
 	useId,
@@ -54,7 +54,7 @@ import {
 import { DueDialog } from "./DueDialog";
 
 /** Read by `scripts/check-bundle.mjs`: this string must be in the page's chunk and never in the initial JavaScript. */
-const CHUNK_MARKER = "pulso-calendar-page";
+const CHUNK_MARKER = "ocicat-calendar-page";
 
 /** The most tasks the calendar draws at once, as the timeline; past it the person is told to filter. */
 const MAX_TASKS = 2000;

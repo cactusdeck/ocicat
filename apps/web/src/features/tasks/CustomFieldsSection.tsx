@@ -1,4 +1,4 @@
-import type { PersonDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { PersonDTO, TaskDetailDTO } from "@ocicat/shared";
 import { useCustomFields } from "../../api/customFields";
 import type { TaskPatch } from "../../api/tasks";
 import { FieldControl } from "./FieldControl";

@@ -1,4 +1,4 @@
-import { ConsentDecisionInput } from "@cactusdeck/pulso-shared";
+import { ConsentDecisionInput } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { migrateExtension } from "../db/migrate";
 import { createTestCtx } from "../testing/harness";

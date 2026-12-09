@@ -4,7 +4,7 @@ import { TEST_SESSION_COOKIE } from "../testing/client";
 import { bootMcp, call, INITIALIZE } from "../testing/mcp";
 
 const METADATA =
-	'Bearer resource_metadata="https://pulso.test/.well-known/oauth-protected-resource/mcp"';
+	'Bearer resource_metadata="https://ocicat.test/.well-known/oauth-protected-resource/mcp"';
 
 describe("/mcp authentication", () => {
 	it("answers 401 with WWW-Authenticate that points to the OAuth metadata when there is no token", async () => {
@@ -280,7 +280,7 @@ describe("refusals before a tool runs", () => {
 		expect(es.text).toBe(
 			"Sin permiso: Tu token es de solo lectura y esta herramienta modifica datos.",
 		);
-		const { updateProfile } = await import("@cactusdeck/pulso-core");
+		const { updateProfile } = await import("@ocicat/core");
 		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
 		const en = await call(c, "create_issue", args);
 		expect(en.isError).toBe(true);

@@ -6,7 +6,7 @@ import {
 	STATUS_CATEGORIES,
 	TASK_TYPES,
 	type TaskCountsDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Within } from "../../api/search";
 import type { useT } from "../../i18n";
 import type { Scope } from "../views/TaskScope";

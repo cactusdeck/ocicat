@@ -11,7 +11,7 @@ import {
 	STATUS_CATEGORIES,
 	TASK_TYPES,
 	type TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { delay, HttpResponse, http } from "msw";
 import { cycleStateOf } from "./cycleHandlers";
 import type { FakeDb } from "./handlers";

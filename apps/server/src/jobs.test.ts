@@ -1,5 +1,5 @@
-import { mailOutbox, runTx, users } from "@cactusdeck/pulso-core";
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { mailOutbox, runTx, users } from "@ocicat/core";
+import { createTestCtx } from "@ocicat/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type JobStep,

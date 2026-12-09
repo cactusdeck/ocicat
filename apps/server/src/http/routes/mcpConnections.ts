@@ -1,4 +1,4 @@
-import { getManagedAgent, getWorkspace } from "@cactusdeck/pulso-core";
+import { getManagedAgent, getWorkspace } from "@ocicat/core";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { type AppEnv, requireActor } from "../session";

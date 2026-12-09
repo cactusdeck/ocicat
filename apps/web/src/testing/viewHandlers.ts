@@ -1,11 +1,11 @@
-import type { ProjectDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDTO } from "@ocicat/shared";
 import {
 	CreateViewInput,
 	EMPTY_FILTER,
 	UpdateViewInput,
 	ViewConfig,
 	type ViewDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import type { TaskHandlerHelpers } from "./taskHandlers";

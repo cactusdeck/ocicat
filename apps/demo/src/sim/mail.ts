@@ -8,7 +8,7 @@ import {
 	projects,
 	tasks,
 	users,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { desc, eq, inArray } from "drizzle-orm";
 
 export type SentMail = {

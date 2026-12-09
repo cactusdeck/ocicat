@@ -1,4 +1,4 @@
-import { afterCommitIdle, type Ctx, runTx } from "@cactusdeck/pulso-core";
+import { afterCommitIdle, type Ctx, runTx } from "@ocicat/core";
 import { type CookieJar, createCookieJar } from "./cookieJar";
 import { daysBetween, openDemoDb, shiftDates } from "./db";
 import { createDemoApp, type DemoApp, type LivePeer } from "./demoApp";

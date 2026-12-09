@@ -2,7 +2,7 @@ import {
 	type CustomFieldDTO,
 	FILTER_FIELDS,
 	type FilterField,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { forwardRef, useRef } from "react";
 import { useT } from "../../i18n";
 import { Button, Menu } from "../../ui";

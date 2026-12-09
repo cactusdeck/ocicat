@@ -12,7 +12,7 @@ export const IN_FLIGHT_WAIT_MS = 5_000;
  */
 export const ANSWERS_MARGIN_MS = 1_000;
 
-/** The one switch of "Pulso takes no new work", and the count of what it took. */
+/** The one switch of "Ocicat takes no new work", and the count of what it took. */
 export interface Intake {
 	/**
 	 * From now on every new request (REST, the extension's, MCP, OAuth, files)

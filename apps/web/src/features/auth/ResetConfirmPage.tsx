@@ -1,4 +1,4 @@
-import { ResetConfirmInput } from "@cactusdeck/pulso-shared";
+import { ResetConfirmInput } from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../../api/client";

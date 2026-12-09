@@ -659,7 +659,7 @@ test("d. the workspace exported as JSON and CSV, with what the admin sees", asyn
 			page.getByRole("link", { name: t("export.json") }),
 		);
 		expect(json.name).toMatch(
-			new RegExp(`^pulso-${escapeRegExp(slug)}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
+			new RegExp(`^ocicat-${escapeRegExp(slug)}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
 		);
 		const doc = JSON.parse(json.text) as {
 			format: string;
@@ -696,7 +696,7 @@ test("d. the workspace exported as JSON and CSV, with what the admin sees", asyn
 			page.getByRole("link", { name: t("export.csv") }),
 		);
 		expect(csv.name).toMatch(
-			new RegExp(`^pulso-${escapeRegExp(slug)}-\\d{4}-\\d{2}-\\d{2}\\.csv$`),
+			new RegExp(`^ocicat-${escapeRegExp(slug)}-\\d{4}-\\d{2}-\\d{2}\\.csv$`),
 		);
 		expect(csv.text.startsWith(BOM)).toBe(true);
 		const lines = csv.text.slice(1).split("\r\n");
@@ -775,7 +775,7 @@ test("e. a guest exports the project they were given: no milestones, no e-mails"
 			page.getByRole("menuitem", { name: t("export.json") }),
 		);
 		expect(json.name).toMatch(
-			new RegExp(`^pulso-${SHARED.key}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
+			new RegExp(`^ocicat-${SHARED.key}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
 		);
 		const doc = JSON.parse(json.text) as Record<string, unknown> & {
 			tasks: { title: string }[];

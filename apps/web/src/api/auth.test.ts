@@ -1,4 +1,4 @@
-import { DEFAULT_NOTIFY_PREFS } from "@cactusdeck/pulso-shared";
+import { DEFAULT_NOTIFY_PREFS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { makeUser } from "../testing/fixtures";
 import { installFakeApi } from "../testing/server";

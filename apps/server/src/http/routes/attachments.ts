@@ -3,13 +3,13 @@ import {
 	assertCanAttach,
 	deleteAttachment,
 	getAttachmentContent,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	ATTACHMENT_MAX_BYTES,
 	INLINE_IMAGE_TYPES,
-	PulsoError,
+	OcicatError,
 	type Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { type AppEnv, requireActor } from "../session";
@@ -22,7 +22,7 @@ const THAT_ATTACHMENT: Text = { es: "ese adjunto", en: "that attachment" };
 /** Ids in URLs are plain ids; anything else cannot exist, so it is a 404 at the door. */
 function plainId(raw: string, what: Text): string {
 	if (!PLAIN_ID.test(raw))
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: `No encontramos ${what.es}`,
 			en: `We could not find ${what.en}`,
 		});

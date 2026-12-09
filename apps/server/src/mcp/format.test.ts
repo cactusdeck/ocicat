@@ -1,5 +1,5 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
+import { OcicatError } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	approxTokens,
@@ -57,13 +57,13 @@ describe("errorText", () => {
 		{ id: "s1", name: "To do", hint: "unstarted" },
 		{ id: "s2", name: "Done", hint: "done" },
 	];
-	const err = new PulsoError("validation", "No encontramos el estado «Foo»", {
+	const err = new OcicatError("validation", "No encontramos el estado «Foo»", {
 		field: "status",
 		valid,
 	});
 
 	it("names the field and lists the valid values in Spanish", () => {
-		const t = errorText(err, "es", "Pulso");
+		const t = errorText(err, "es", "Ocicat");
 		expect(t).toContain("No encontramos el estado «Foo»");
 		expect(t).toContain("Campo: status");
 		expect(t).toContain("Valores válidos");
@@ -72,48 +72,48 @@ describe("errorText", () => {
 	});
 
 	it("uses English labels for an English owner", () => {
-		const t = errorText(err, "en", "Pulso");
+		const t = errorText(err, "en", "Ocicat");
 		expect(t).toContain("Field: status");
 		expect(t).toContain("Valid values");
 		expect(t).not.toContain("Valores");
 	});
 
 	it("tells when to retry on rate limits and where a bulk item failed", () => {
-		const slow = new PulsoError("rate_limited", "Demasiadas llamadas", {
+		const slow = new OcicatError("rate_limited", "Demasiadas llamadas", {
 			retryAfterSeconds: 42,
 		});
-		expect(errorText(slow, "es", "Pulso")).toContain("42");
-		expect(errorText(slow, "en", "Pulso")).toContain("42");
-		const item = new PulsoError("validation", "bad", {
+		expect(errorText(slow, "es", "Ocicat")).toContain("42");
+		expect(errorText(slow, "en", "Ocicat")).toContain("42");
+		const item = new OcicatError("validation", "bad", {
 			index: 2,
 			task: "OPN-4",
 		});
-		expect(errorText(item, "en", "Pulso")).toContain("OPN-4");
+		expect(errorText(item, "en", "Ocicat")).toContain("OPN-4");
 	});
 
 	it.each([
 		["too_large", "Demasiado grande", "Too large"],
 		["timeout", "Tiempo agotado", "Timed out"],
 	] as const)("has a headline for %s in both languages", (code, es, en) => {
-		const e = new PulsoError(code, "El archivo supera el máximo de 25 MB");
-		expect(errorText(e, "es", "Pulso")).toMatch(new RegExp(`^${es}: `));
-		expect(errorText(e, "en", "Pulso")).toMatch(new RegExp(`^${en}: `));
+		const e = new OcicatError(code, "El archivo supera el máximo de 25 MB");
+		expect(errorText(e, "es", "Ocicat")).toMatch(new RegExp(`^${es}: `));
+		expect(errorText(e, "en", "Ocicat")).toMatch(new RegExp(`^${en}: `));
 	});
 
 	it("says a bilingual error's headline and body in the same language", () => {
-		const both = new PulsoError("conflict", {
+		const both = new OcicatError("conflict", {
 			es: "Ya existe",
 			en: "Already there",
 		});
-		expect(errorText(both, "es", "Pulso")).toBe("Conflicto: Ya existe");
-		expect(errorText(both, "en", "Pulso")).toBe("Conflict: Already there");
+		expect(errorText(both, "es", "Ocicat")).toBe("Conflicto: Ya existe");
+		expect(errorText(both, "en", "Ocicat")).toBe("Conflict: Already there");
 	});
 
 	it("never leaks the message of an unexpected error", () => {
 		const t = errorText(
 			new Error("SQLITE_BUSY: secret path /data/x"),
 			"en",
-			"Pulso",
+			"Ocicat",
 		);
 		expect(t).not.toContain("SQLITE");
 		expect(t.toLowerCase()).toContain("unexpected");

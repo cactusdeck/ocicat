@@ -1,9 +1,9 @@
 import {
 	type CreateRelationInput,
 	CreateRelationInput as CreateRelationInputSchema,
-	PulsoError,
+	OcicatError,
 	type RelationDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -22,7 +22,7 @@ import {
 import { parseInput } from "./validate";
 
 const relationNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa relación",
 		en: "We could not find that relation",
 	});
@@ -32,9 +32,9 @@ const SAME_TASK = {
 	en: "A task cannot be related to itself: choose another task",
 };
 
-function conflictFor(type: string, inverse: boolean): PulsoError {
+function conflictFor(type: string, inverse: boolean): OcicatError {
 	if (!inverse)
-		return new PulsoError(
+		return new OcicatError(
 			"conflict",
 			{
 				es: "Esas dos tareas ya tienen esa relación",
@@ -44,7 +44,7 @@ function conflictFor(type: string, inverse: boolean): PulsoError {
 				field: "taskId",
 			},
 		);
-	return new PulsoError(
+	return new OcicatError(
 		"conflict",
 		type === "blocks"
 			? {
@@ -76,7 +76,7 @@ async function assertNoBlockCycle(
 	const found = await findBlockPath(tx, otherId, taskId);
 	if (found.kind === "none") return;
 	if (found.kind === "too_large")
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: `Hay demasiadas dependencias encadenadas (más de 5.000) para comprobar que no se cierre un ciclo: quita alguna antes de añadir esta`,
@@ -108,7 +108,7 @@ async function assertNoBlockCycle(
 		es: shown.map((n) => n ?? hidden.es).join(" → "),
 		en: shown.map((n) => n ?? hidden.en).join(" → "),
 	};
-	throw new PulsoError(
+	throw new OcicatError(
 		"conflict",
 		{
 			es: `Eso crearía un ciclo de bloqueos: ${path.es}. Quita uno de los bloqueos que sí ves o pide a alguien con acceso que revise los demás`,
@@ -136,7 +136,7 @@ export async function addRelation(
 		);
 		const found = await resolveTask(tx, project.workspaceId, data.taskId);
 		if (found.id === task.id)
-			throw new PulsoError("validation", SAME_TASK, { field: "taskId" });
+			throw new OcicatError("validation", SAME_TASK, { field: "taskId" });
 		// Whoever cannot read the other task gets the same answer as for a missing one.
 		const { task: other } = await loadTaskFor(
 			ctx,
@@ -222,14 +222,14 @@ export async function removeRelation(
 			.limit(1);
 		if (!rel) throw relationNotFound();
 		let allowed = false;
-		let failure: PulsoError | null = null;
+		let failure: OcicatError | null = null;
 		for (const id of [rel.fromTaskId, rel.toTaskId]) {
 			try {
 				await loadTaskFor(ctx, actor, id, "project.write", tx);
 				allowed = true;
 				break;
 			} catch (e) {
-				if (!(e instanceof PulsoError)) throw e;
+				if (!(e instanceof OcicatError)) throw e;
 				if (e.code !== "not_found" && !failure) failure = e;
 			}
 		}

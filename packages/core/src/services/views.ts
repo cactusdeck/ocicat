@@ -2,12 +2,12 @@ import {
 	type CreateViewInput,
 	CreateViewInput as CreateViewInputSchema,
 	EMPTY_FILTER,
-	PulsoError,
+	OcicatError,
 	type UpdateViewInput,
 	UpdateViewInput as UpdateViewInputSchema,
 	ViewConfig,
 	type ViewDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, count, eq, isNull, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { views } from "../db/schema";
@@ -31,7 +31,7 @@ type ViewRow = typeof views.$inferSelect;
 const MAX_PER_SCOPE = 100;
 
 const viewNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa vista",
 		en: "We could not find that view",
 	});
@@ -176,13 +176,13 @@ const canManageShared = (
 	);
 
 const forbidden = () =>
-	new PulsoError("forbidden", {
+	new OcicatError("forbidden", {
 		es: "No tienes permiso para hacer esto",
 		en: "You don't have permission to do this",
 	});
 
 const archived = () =>
-	new PulsoError("conflict", {
+	new OcicatError("conflict", {
 		es: "El proyecto está archivado",
 		en: "The project is archived",
 	});
@@ -205,7 +205,7 @@ async function assertRoomForShared(
 		.from(views)
 		.where(and(inScope(workspaceId, projectId), eq(views.shared, true)));
 	if ((row?.n ?? 0) >= MAX_PER_SCOPE)
-		throw new PulsoError("conflict", {
+		throw new OcicatError("conflict", {
 			es: `Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas compartidas en este ámbito`,
 			en: `The limit of ${MAX_PER_SCOPE} shared views here has been reached`,
 		});
@@ -228,7 +228,7 @@ async function assertRoomForPersonal(
 			),
 		);
 	if ((row?.n ?? 0) >= MAX_PER_SCOPE)
-		throw new PulsoError("conflict", {
+		throw new OcicatError("conflict", {
 			es: `Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas personales en este ámbito`,
 			en: `The limit of ${MAX_PER_SCOPE} personal views here has been reached`,
 		});
@@ -246,7 +246,8 @@ async function loadViewFor(ctx: Ctx, actor: Actor, id: string, db: DbOrTx) {
 	try {
 		project = await loadScope(ctx, actor, db, row.workspaceId, row.projectId);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found") throw viewNotFound();
+		if (e instanceof OcicatError && e.code === "not_found")
+			throw viewNotFound();
 		throw e;
 	}
 	const isOwner = row.ownerId !== null && row.ownerId === userIdOf(actor);

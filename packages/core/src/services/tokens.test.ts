@@ -1,4 +1,4 @@
-import { parseToken, tokensEqual } from "@cactusdeck/pulso-shared";
+import { parseToken, tokensEqual } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../ctx";
@@ -26,8 +26,8 @@ import {
 	touchToken,
 } from "./tokens";
 
-vi.mock("@cactusdeck/pulso-shared", async (orig) => {
-	const real = await orig<typeof import("@cactusdeck/pulso-shared")>();
+vi.mock("@ocicat/shared", async (orig) => {
+	const real = await orig<typeof import("@ocicat/shared")>();
 	return { ...real, tokensEqual: vi.fn(real.tokensEqual) };
 });
 

@@ -1,4 +1,4 @@
-import type { ProjectBriefDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectBriefDTO } from "@ocicat/shared";
 import { colorVars } from "../../ui";
 import { PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import styles from "./Projects.module.css";

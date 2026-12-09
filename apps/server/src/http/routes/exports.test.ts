@@ -2,14 +2,10 @@ import { once } from "node:events";
 import { type ClientRequest, type IncomingMessage, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { EXPORT_PAGE, schema } from "@cactusdeck/pulso-core";
-import { statementProbe } from "@cactusdeck/pulso-core/testing";
-import {
-	CSV_COLUMNS,
-	normalizeSearch,
-	PulsoExport,
-} from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
+import { EXPORT_PAGE, schema } from "@ocicat/core";
+import { statementProbe } from "@ocicat/core/testing";
+import { CSV_COLUMNS, normalizeSearch, OcicatExport } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { todayIn } from "../../cycleJobs";
 import { bearer, mintToken } from "../../testing/bearer";
@@ -83,10 +79,10 @@ describe("export routes", () => {
 			"application/json; charset=utf-8",
 		);
 		expect(json.res.headers.get("content-disposition")).toBe(
-			`attachment; filename="pulso-${w.ws.slug}-${day}.json"`,
+			`attachment; filename="ocicat-${w.ws.slug}-${day}.json"`,
 		);
 		expect(json.res.headers.get("cache-control")).toBe("no-store");
-		const doc = PulsoExport.parse(json.body);
+		const doc = OcicatExport.parse(json.body);
 		expect(doc.scope).toBe("workspace");
 		expect(doc.members?.map((m) => m.email).sort()).toEqual([
 			"ana@example.com",
@@ -100,7 +96,7 @@ describe("export routes", () => {
 		expect(csv.status).toBe(200);
 		expect(csv.res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
 		expect(csv.res.headers.get("content-disposition")).toBe(
-			`attachment; filename="pulso-${w.ws.slug}-${day}.csv"`,
+			`attachment; filename="ocicat-${w.ws.slug}-${day}.csv"`,
 		);
 		expect(csv.res.headers.get("cache-control")).toBe("no-store");
 		expect(csv.text.split("\r\n")[0]).toBe(CSV_COLUMNS.join(","));
@@ -131,9 +127,9 @@ describe("export routes", () => {
 		const json = await w.bea.client.get(`/projects/${w.open.id}/export.json`);
 		expect(json.status).toBe(200);
 		expect(json.res.headers.get("content-disposition")).toBe(
-			`attachment; filename="pulso-OPN-${day}.json"`,
+			`attachment; filename="ocicat-OPN-${day}.json"`,
 		);
-		const doc = PulsoExport.parse(json.body);
+		const doc = OcicatExport.parse(json.body);
 		expect(doc.scope).toBe("project");
 		expect(doc.members).toBeUndefined();
 		expect(json.text).not.toContain("@example.com");
@@ -146,11 +142,11 @@ describe("export routes", () => {
 		});
 		const guest = await w.gus.client.get(`/projects/${w.open.id}/export.json`);
 		expect(guest.status).toBe(200);
-		expect("milestones" in PulsoExport.parse(guest.body)).toBe(false);
+		expect("milestones" in OcicatExport.parse(guest.body)).toBe(false);
 		const csv = await w.gus.client.get(`/projects/${w.open.id}/export.csv`);
 		expect(csv.status).toBe(200);
 		expect(csv.res.headers.get("content-disposition")).toBe(
-			`attachment; filename="pulso-OPN-${day}.csv"`,
+			`attachment; filename="ocicat-OPN-${day}.csv"`,
 		);
 		expect(csv.text.split("\r\n")[0]).toBe(
 			CSV_COLUMNS.filter((c) => c !== "Hito").join(","),

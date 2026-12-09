@@ -1,12 +1,12 @@
 import {
 	type CreateWorkspaceInput,
 	CreateWorkspaceInput as CreateWorkspaceInputSchema,
-	PulsoError,
+	OcicatError,
 	slugify,
 	type UpdateWorkspaceInput,
 	UpdateWorkspaceInput as UpdateWorkspaceInputSchema,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, workspaces } from "../db/schema";
@@ -24,7 +24,7 @@ import { parseInput } from "./validate";
 const SLUG_MAX = 40;
 
 export const workspaceNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese espacio de trabajo",
 		en: "We could not find that workspace",
 	});
@@ -61,7 +61,7 @@ async function slugTaken(db: DbOrTx, slug: string): Promise<boolean> {
 	return row !== undefined;
 }
 
-async function slugConflict(db: DbOrTx, slug: string): Promise<PulsoError> {
+async function slugConflict(db: DbOrTx, slug: string): Promise<OcicatError> {
 	let suggestion = "";
 	for (let n = 2; ; n++) {
 		const suffix = `-${n}`;
@@ -69,7 +69,7 @@ async function slugConflict(db: DbOrTx, slug: string): Promise<PulsoError> {
 		suggestion = `${base}${suffix}`;
 		if (!(await slugTaken(db, suggestion))) break;
 	}
-	return new PulsoError(
+	return new OcicatError(
 		"conflict",
 		{
 			es: "Ya existe un espacio con esa dirección",
@@ -270,7 +270,7 @@ export async function liftTokenWriteGuard(
 		const guard = guardOf(ws);
 		if (guard === null) return;
 		if (!guardAway(guard, ctx.hooks))
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "La extensión que puso la pausa está activa: cámbialo en sus ajustes",
 				en: "The extension that set the pause is active: change it in its settings",
 			});

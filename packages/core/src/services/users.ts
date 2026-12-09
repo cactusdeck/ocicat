@@ -1,10 +1,10 @@
 import {
 	ChangePasswordInput,
 	type MeUserDTO,
-	PulsoError,
+	OcicatError,
 	UpdateProfileInput,
 	unauthenticated,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { users } from "../db/schema";
@@ -79,7 +79,7 @@ export async function changePassword(
 		? await ctx.hasher.verify(currentPassword, user.passwordHash)
 		: false;
 	if (!ok)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "La contraseña actual no es correcta",
@@ -106,7 +106,7 @@ export async function changePassword(
 			.limit(1);
 		if (!current || current.disabledAt !== null) throw unauthenticated();
 		if (current.passwordHash !== verifiedHash)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "La contraseña actual no es correcta",

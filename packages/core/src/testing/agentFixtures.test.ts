@@ -4,7 +4,7 @@ import {
 	TaskClaimDTO,
 	TokenDTO,
 	TokenScope,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	expectDefined,

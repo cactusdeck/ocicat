@@ -1,5 +1,5 @@
-import { createView } from "@cactusdeck/pulso-core";
-import { type ViewConfig, ViewDTO } from "@cactusdeck/pulso-shared";
+import { createView } from "@ocicat/core";
+import { type ViewConfig, ViewDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

@@ -3,14 +3,14 @@ import { writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { serve } from "@hono/node-server";
 import {
 	createAgent,
 	schema,
 	setInstanceAdmin,
 	setUserDisabled,
-} from "@cactusdeck/pulso-core";
-import { InstanceDTO, PulsoJson } from "@cactusdeck/pulso-shared";
-import { serve } from "@hono/node-server";
+} from "@ocicat/core";
+import { InstanceDTO, OcicatJson } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -236,14 +236,14 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 		expect((await w.ana.get(`${EXT}/hello`)).status).toBe(200);
 	});
 
-	it("turns what a route throws into Pulso's error body", async () => {
+	it("turns what a route throws into Ocicat's error body", async () => {
 		const ext = sampleExtension();
 		const w = await bootWork();
 		const setup = ext.setup.bind(ext);
 		ext.setup = async (host) => ({
 			...(await setup(host)),
 			routes: new host.lib.Hono<ExtEnv>().get("/no", () => {
-				throw new host.shared.PulsoError("conflict", "Ya existe");
+				throw new host.shared.OcicatError("conflict", "Ya existe");
 			}),
 		});
 		await w.t.extensions.activate(ext);
@@ -277,8 +277,8 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 		for (const origin of [
 			"https://evil.example",
 			"null",
-			"http://pulso.test",
-			"https://pulso.test.evil.example",
+			"http://ocicat.test",
+			"https://ocicat.test.evil.example",
 		]) {
 			const res = await w.ana.post(`${EXT}/write`, {}, { ...cookie, origin });
 			expect(res.status, origin).toBe(403);
@@ -308,7 +308,7 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 		expect(seen).toEqual([]);
 	});
 
-	it("a Response with fixed headers (a redirect) still gets Pulso's", async () => {
+	it("a Response with fixed headers (a redirect) still gets Ocicat's", async () => {
 		const routes = new Hono<ExtEnv>().get("/away", () =>
 			Response.redirect("https://idp.example/authorize", 302),
 		);
@@ -1093,7 +1093,7 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		const url = "/.well-known/ocicat.json";
 		const before = await anon.get<Record<string, unknown>>(url);
 		const etag = before.res.headers.get("etag") ?? "";
-		const without = PulsoJson.parse(before.body);
+		const without = OcicatJson.parse(before.body);
 		expect(without.auth.methods).toEqual([]);
 		expect("extension" in before.body).toBe(false);
 
@@ -1103,7 +1103,7 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		});
 		expect(on.status).toBe(200);
 		expect(on.res.headers.get("etag")).not.toBe(etag);
-		const doc = PulsoJson.parse(on.body);
+		const doc = OcicatJson.parse(on.body);
 		expect(doc.auth.methods).toEqual([METHOD]);
 		expect(on.body.extension).toEqual({ id: "sample", version: "1.0.0" });
 
@@ -1135,7 +1135,7 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		});
 		expect(on.status).toBe(200);
 		expect(on.res.headers.get("etag") === etag).toBe(false);
-		expect(PulsoJson.parse(on.body).auth.methods).toEqual(published);
+		expect(OcicatJson.parse(on.body).auth.methods).toEqual(published);
 	});
 });
 
@@ -1147,7 +1147,7 @@ describe("host.auth.signIn", { timeout: 30_000 }, () => {
 		const c = w.anon();
 		const res = await c.get(`${EXT}/login/start?next=%2Fw%2Facme`);
 		expect(res.status).toBe(302);
-		expect(res.res.headers.get("location")).toBe("https://pulso.test/w/acme");
+		expect(res.res.headers.get("location")).toBe("https://ocicat.test/w/acme");
 		expect(res.res.headers.get("cache-control")).toBe("no-store");
 		expect(await w.sessions(w.bea.user.id)).toBe(before + 1);
 
@@ -1235,17 +1235,19 @@ describe("host.auth.signIn", { timeout: 30_000 }, () => {
 				.anon()
 				.get(`${EXT}/login/start?next=${encodeURIComponent(next)}`);
 			expect(res.status, next).toBe(302);
-			expect(res.res.headers.get("location"), next).toBe("https://pulso.test/");
+			expect(res.res.headers.get("location"), next).toBe(
+				"https://ocicat.test/",
+			);
 		}
 		for (const next of ["/%2F%2Fevil.example", "/..//evil.example"]) {
 			const res = await w
 				.anon()
 				.get(`${EXT}/login/start?next=${encodeURIComponent(next)}`);
 			const to = new URL(res.res.headers.get("location") ?? "");
-			expect(to.origin, next).toBe("https://pulso.test");
+			expect(to.origin, next).toBe("https://ocicat.test");
 		}
 		const none = await w.anon().get(`${EXT}/login/start`);
-		expect(none.res.headers.get("location")).toBe("https://pulso.test/");
+		expect(none.res.headers.get("location")).toBe("https://ocicat.test/");
 	});
 });
 

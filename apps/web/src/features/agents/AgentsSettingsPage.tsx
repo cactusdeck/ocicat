@@ -1,4 +1,4 @@
-import type { CreatedTokenDTO } from "@cactusdeck/pulso-shared";
+import type { CreatedTokenDTO } from "@ocicat/shared";
 import { useId, useRef, useState } from "react";
 import { useProjects } from "../../api/projects";
 import { useResumeTokenWrites } from "../../api/tokenWritePause";

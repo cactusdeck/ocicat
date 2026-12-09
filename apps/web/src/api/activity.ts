@@ -3,7 +3,7 @@ import type {
 	ActivityPageDTO,
 	CommentDTO,
 	Reaction,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type InfiniteData,
 	type QueryClient,

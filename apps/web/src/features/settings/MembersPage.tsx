@@ -1,4 +1,4 @@
-import type { MemberDTO, Role } from "@cactusdeck/pulso-shared";
+import type { MemberDTO, Role } from "@ocicat/shared";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {

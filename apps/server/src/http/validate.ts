@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 
 interface Schema<T> {
 	safeParse(input: unknown):
@@ -11,7 +11,7 @@ interface Schema<T> {
 
 /**
  * Validates a query string or URL parameter with a shared schema; a failure is
- * a `validation` PulsoError naming the field (and the closed list, if any).
+ * a `validation` OcicatError naming the field (and the closed list, if any).
  */
 export function parseWith<T>(
 	schema: Schema<T>,
@@ -23,7 +23,7 @@ export function parseWith<T>(
 	const first = result.error.issues[0];
 	const field = opts.field ?? first?.path.map(String).join(".") ?? "";
 	const why = first?.message ?? "";
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		{
 			es: `Valor no válido${field ? ` en «${field}»` : ""}: ${why}`.trim(),

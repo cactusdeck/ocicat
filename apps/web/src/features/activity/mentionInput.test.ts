@@ -1,4 +1,4 @@
-import type { PersonDTO } from "@cactusdeck/pulso-shared";
+import type { PersonDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	activeMentionQuery,

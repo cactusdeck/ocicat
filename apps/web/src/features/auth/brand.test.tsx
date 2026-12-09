@@ -13,19 +13,19 @@ afterEach(() => {
 });
 
 describe("the entry screens carry the installation's brand", () => {
-	it("shows the logo and the name, and says it runs on Pulso", async () => {
+	it("shows the logo and the name, and says it runs on Ocicat", async () => {
 		await renderApp("/login", { db: { ...out, theme: withLogos } });
 		const logo = await screen.findByRole("img", { name: "Acme HQ" });
 		expect(logo).toHaveAttribute("src", "/brand/logo-light");
-		expect(screen.getByText("Funciona con Pulso")).toBeInTheDocument();
+		expect(screen.getByText("Funciona con Ocicat")).toBeInTheDocument();
 		await expectNoA11yViolations();
 	});
 
-	it("falls back to the Pulso mark with the installation's name when there is no logo", async () => {
+	it("falls back to the Ocicat mark with the installation's name when there is no logo", async () => {
 		await renderApp("/login", { db: out });
 		expect(await screen.findByText("Acme HQ")).toBeInTheDocument();
 		expect(screen.queryByRole("img", { name: "Acme HQ" })).toBeNull();
-		expect(screen.getByText("Funciona con Pulso")).toBeInTheDocument();
+		expect(screen.getByText("Funciona con Ocicat")).toBeInTheDocument();
 	});
 
 	it("uses the dark logo in dark mode", async () => {
@@ -56,7 +56,7 @@ describe("the entry screens carry the installation's brand", () => {
 		expect(
 			await screen.findByRole("img", { name: "Acme HQ" }),
 		).toBeInTheDocument();
-		expect(screen.getByText("Funciona con Pulso")).toBeInTheDocument();
+		expect(screen.getByText("Funciona con Ocicat")).toBeInTheDocument();
 	});
 
 	it("names the installation as the installation is named", async () => {
@@ -68,7 +68,7 @@ describe("the entry screens carry the installation's brand", () => {
 
 	it("says it in English too", async () => {
 		await renderApp("/login", { db: out, locale: "en" });
-		expect(await screen.findByText("Powered by Pulso")).toBeInTheDocument();
+		expect(await screen.findByText("Powered by Ocicat")).toBeInTheDocument();
 	});
 });
 

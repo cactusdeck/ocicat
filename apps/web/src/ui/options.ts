@@ -1,4 +1,4 @@
-import type { ColorName, ProjectIcon } from "@cactusdeck/pulso-shared";
+import type { ColorName, ProjectIcon } from "@ocicat/shared";
 
 /**
  * The palette and icon lists, copied here so the sidebar does not load the shared package's

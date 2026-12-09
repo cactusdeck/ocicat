@@ -5,7 +5,7 @@ import {
 	type CustomFieldDTO,
 	type CustomFieldKind,
 	type CustomFieldOptionDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateField,

@@ -11,7 +11,7 @@ import {
 	removeRelation,
 	restoreTask,
 	updateTask,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	ActivityQuery,
 	type CreateRelationInput,
@@ -19,7 +19,7 @@ import {
 	ListTasksQuery,
 	type MoveTaskInput,
 	type UpdateTaskInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

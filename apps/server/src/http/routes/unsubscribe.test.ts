@@ -1,5 +1,5 @@
-import { issueUnsubscribe } from "@cactusdeck/pulso-core";
-import { DEFAULT_NOTIFY_PREFS, type MeDTO } from "@cactusdeck/pulso-shared";
+import { issueUnsubscribe } from "@ocicat/core";
+import { DEFAULT_NOTIFY_PREFS, type MeDTO } from "@ocicat/shared";
 import { describe, expect, it, vi } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { makeTestApp, SETUP_BODY } from "../../testing/client";

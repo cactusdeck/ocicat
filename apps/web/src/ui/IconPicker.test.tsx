@@ -1,4 +1,4 @@
-import { PROJECT_ICONS, type ProjectIcon } from "@cactusdeck/pulso-shared";
+import { PROJECT_ICONS, type ProjectIcon } from "@ocicat/shared";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";

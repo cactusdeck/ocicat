@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { License, ModuleManifest } from "@cactusdeck/pulso-shared";
+import type { License, ModuleManifest } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { HOST_API_VERSION } from "../extensions/types";
 import { TRUSTED_KEYS, type TrustedKeys } from "./keys";
@@ -393,7 +393,7 @@ const license = (change: Partial<License> = {}): License => ({
 
 describe("eligibility", () => {
 	it.each(["1.3.0", "1.3.9", "1.3.12"])(
-		"a module for 1.3 runs on Pulso %s",
+		"a module for 1.3 runs on Ocicat %s",
 		(ocicatVersion) => {
 			expect(
 				eligibility({
@@ -406,7 +406,7 @@ describe("eligibility", () => {
 	);
 
 	it.each(["1.4.0", "1.2.9", "2.3.0", "11.3.0", "1.30.0", "0.0.0", "junk", ""])(
-		"a module for 1.3 is other_version on Pulso %j",
+		"a module for 1.3 is other_version on Ocicat %j",
 		(ocicatVersion) => {
 			expect(
 				eligibility({

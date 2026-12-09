@@ -1,4 +1,4 @@
-import { type LiveEventItem, thrownMessage } from "@cactusdeck/pulso-shared";
+import { type LiveEventItem, thrownMessage } from "@ocicat/shared";
 import type { Ctx } from "../ctx";
 import type { Tx } from "./types";
 

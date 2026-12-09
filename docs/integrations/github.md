@@ -11,7 +11,7 @@ There is nothing to install on GitHub and no access to your code to give: GitHub
 A workspace admin does it, from the browser.
 
 1. In Pulso, open Settings → Integrations → GitHub and press **Connect a repository**. Give it a name you will recognize, for example `acme/web`.
-2. Pulso shows you the **events address** and a **secret**. The secret is shown **only once**: copy both now. The address has this form, and starts with your Pulso's public address (`PULSO_PUBLIC_URL`):
+2. Pulso shows you the **events address** and a **secret**. The secret is shown **only once**: copy both now. The address has this form, and starts with your Pulso's public address (`OCICAT_PUBLIC_URL`):
 
    ```
    https://board.example.com/api/v1/integrations/github/<id>/events
@@ -78,5 +78,5 @@ Details worth knowing:
 ## Troubleshooting
 
 - **GitHub shows a red error under “Recent Deliveries”.** Open the delivery and look at the response. `404` is almost always a wrong secret or a deleted integration: rotate the secret and paste it again. `400` with “The body is not JSON” means the content type is not `application/json`.
-- **The “last event received” does not appear.** GitHub is not reaching your Pulso: check that the public address is reachable from the internet and that `PULSO_PUBLIC_URL` is the one you use in the browser.
+- **The “last event received” does not appear.** GitHub is not reaching your Pulso: check that the public address is reachable from the internet and that `OCICAT_PUBLIC_URL` is the one you use in the browser.
 - **The pull request was not linked.** Check that the key is written correctly and belongs to an active project of the workspace. Changes to the text of an already open pull request are read when GitHub sends a new event (editing it, pushing a commit, and so on).

@@ -9,14 +9,14 @@ This guide is for whoever administers the installation and for whoever writes th
 ## The key
 
 - Paste it whole, exactly as it arrived. Pulso checks its signature and shows the buyer, the edition, until when it has updates and the **last 6 characters**. The whole key is never shown again: it does not appear on screen, in API responses, in the log (not even when saving it fails: the error only says it could not be saved), in administration events or in exports.
-- It is stored **encrypted** with the installation's key (`secret.key`, like the mail password) in the installation settings, inside the database: it goes with the database in backups (`pulso backup` on SQLite; `pg_dump` on PostgreSQL), and neither the database nor its backup holds it in the clear. A key stored in the clear by an earlier version is encrypted by itself at startup.
-- Reading it takes **the same `secret.key`**: keep it with your backups (`pulso backup` and `pulso backup --files-only` include it). If you restore the database without its own, Pulso starts without a key (it says so in the log and the module stays inactive): paste it again in Administration → License.
+- It is stored **encrypted** with the installation's key (`secret.key`, like the mail password) in the installation settings, inside the database: it goes with the database in backups (`ocicat backup` on SQLite; `pg_dump` on PostgreSQL), and neither the database nor its backup holds it in the clear. A key stored in the clear by an earlier version is encrypted by itself at startup.
+- Reading it takes **the same `secret.key`**: keep it with your backups (`ocicat backup` and `ocicat backup --files-only` include it). If you restore the database without its own, Pulso starts without a key (it says so in the log and the module stays inactive): paste it again in Administration → License.
 - When the updates end, **what is installed keeps working**. What changes is which modules are accepted: one published after that date is not activated.
 - Removing the key turns the module off and keeps its file and its data: it is activated again when a valid key is put back.
 
 ## The module
 
-A `.pulsomod` file of **10 MB** at most. Before changing anything, Pulso checks, in this order:
+A `.ocicatmod` file of **10 MB** at most. Before changing anything, Pulso checks, in this order:
 
 1. the file's signature;
 2. that it holds exactly the signed files, not one more or one less;
@@ -26,11 +26,11 @@ A `.pulsomod` file of **10 MB** at most. Before changing anything, Pulso checks,
 
 Then it imports it from those bytes in memory and activates it **at once**, without restarting or reinstalling. A rejected file does not touch the active module, and the screen says why it was not accepted.
 
-- It is stored in `<data folder>/extensions/module.pulsomod` (with S3 too: the module goes to the data disk, like `secret.key`) and is included in `pulso backup`, in `pulso backup --files-only` and in `pulso restore`.
+- It is stored in `<data folder>/extensions/module.ocicatmod` (with S3 too: the module goes to the data disk, like `secret.key`) and is included in `ocicat backup`, in `ocicat backup --files-only` and in `ocicat restore`.
 - Without a key, or outside the update period, the module is stored **inactive** only if there is no other active one; the key activates it later. With one active, it is rejected and the active one stays.
 - **Removing the module** turns it off and deletes its file. Its tables and its data stay: if it comes back, it finds them.
 - When you upgrade Pulso to another minor version, the installed module stays inactive (with its data) until you upload the one for that version.
-- `PULSO_EXTENSION_DISABLED=1` starts Pulso without loading the module, to get out of one that does not let you work ([configuration](install/configuration.md#module-and-license)).
+- `OCICAT_EXTENSION_DISABLED=1` starts Pulso without loading the module, to get out of one that does not let you work ([configuration](install/configuration.md#module-and-license)).
 - The module runs **inside** the Pulso process, with access to everything: the signature says where it comes from, it does not fence it in.
 
 ### Replacing the module

@@ -1,7 +1,4 @@
-import {
-	generateNKeysBetween,
-	normalizeSearch,
-} from "@cactusdeck/pulso-shared";
+import { generateNKeysBetween, normalizeSearch } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

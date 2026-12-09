@@ -3,13 +3,13 @@ import {
 	deleteComment,
 	setReaction,
 	updateComment,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type CreateCommentInput,
 	REACTIONS,
 	ReactionEmoji,
 	type UpdateCommentInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

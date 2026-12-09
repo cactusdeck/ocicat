@@ -1,4 +1,4 @@
-import { sniffImageType } from "@cactusdeck/pulso-shared";
+import { sniffImageType } from "@ocicat/shared";
 
 /** Why a chosen image is refused before it is sent. */
 export type ImageFileProblem = "tooBig" | "badType";

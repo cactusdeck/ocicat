@@ -14,10 +14,10 @@ afterEach(() => {
 
 /**
  * A real PostgreSQL for the tests that need one (lock, credentials, int8 as
- * strings): a superuser URL in `PULSO_TEST_PG_URL`. Without it those tests
+ * strings): a superuser URL in `OCICAT_TEST_PG_URL`. Without it those tests
  * are skipped (their `describe` says so).
  */
-export const PG_TEST_URL = process.env.PULSO_TEST_PG_URL?.trim() || null;
+export const PG_TEST_URL = process.env.OCICAT_TEST_PG_URL?.trim() || null;
 
 const pgDatabases: string[] = [];
 afterEach(async () => {
@@ -33,11 +33,11 @@ afterEach(async () => {
 });
 
 /**
- * The URL of a new, empty database on `PULSO_TEST_PG_URL`'s server, dropped
+ * The URL of a new, empty database on `OCICAT_TEST_PG_URL`'s server, dropped
  * after the current test.
  */
 export async function tempPgDatabase(): Promise<string> {
-	if (!PG_TEST_URL) throw new Error("PULSO_TEST_PG_URL is not set");
+	if (!PG_TEST_URL) throw new Error("OCICAT_TEST_PG_URL is not set");
 	const name = `ocicat_t_${randomBytes(6).toString("hex")}`;
 	const admin = postgres(PG_TEST_URL, { max: 1, onnotice: () => {} });
 	try {
@@ -53,7 +53,7 @@ export async function tempPgDatabase(): Promise<string> {
 
 /** A temp directory removed after the current test. */
 export function tempDir(): string {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-server-test-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-server-test-"));
 	dirs.push(dir);
 	return dir;
 }
@@ -73,7 +73,7 @@ export function filesUnder(dir: string): string[] {
  * `overrides.database` says otherwise.
  */
 /** The test apps' public URL unless a test sets another: https, as an installation. */
-export const TEST_PUBLIC_URL = "https://pulso.test";
+export const TEST_PUBLIC_URL = "https://ocicat.test";
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
 	const dataDir = overrides.dataDir ?? join(tempDir(), "data");

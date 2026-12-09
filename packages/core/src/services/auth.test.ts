@@ -274,7 +274,7 @@ describe("write queue with a file-backed database", () => {
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 	// PGlite has a single session: there a plain read waits for the open
-	// transaction. A real PostgreSQL (PULSO_TEST_DB=postgres) answers it.
+	// transaction. A real PostgreSQL (OCICAT_TEST_DB=postgres) answers it.
 	it.skipIf(testEngine() === "pglite")(
 		"resolveSession (plain read) works while a transaction is open",
 		async () => {

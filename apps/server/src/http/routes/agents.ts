@@ -14,14 +14,14 @@ import {
 	undoEvent,
 	undoSession,
 	updateAgent,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type CreateAgentInput,
 	type CreateTokenInput,
-	PulsoError,
+	OcicatError,
 	type SetAgentWebhookInput,
 	type UpdateAgentInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import { selfGuard, webhookAddressCheck } from "../../webhooks";
 import type { RouteDeps } from "../app";
@@ -130,7 +130,7 @@ export function agentRoutes({
 		const actor = requireActor(c.var.actor);
 		const body = await readJson<{ agentInstructions?: unknown }>(c);
 		if (typeof body?.agentInstructions !== "string")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Falta el texto de las instrucciones",
@@ -170,7 +170,7 @@ export function agentRoutes({
 			actor.token &&
 			actor.token.workspaceId !== ws.id
 		)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos esa sesión",
 				en: "We could not find that session",
 			});

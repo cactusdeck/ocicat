@@ -8,11 +8,11 @@ import {
 	type CycleDTO,
 	daysBetween,
 	nextCycleStart,
-	PulsoError,
+	OcicatError,
 	type Text,
 	type UpdateCycleInput,
 	UpdateCycleInput as UpdateCycleInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, desc, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -37,7 +37,7 @@ export interface CycleToday {
 const parseToday = (today: string): string => parseInput(CalendarDate, today);
 
 const invalid = (field: string, message: Text, extra: object = {}) =>
-	new PulsoError("validation", message, { field, ...extra });
+	new OcicatError("validation", message, { field, ...extra });
 
 /** A cycle runs from `startDate` to `endDate`, both days included, for at most 12 weeks. */
 function assertRange(startDate: string, endDate: string): void {
@@ -79,7 +79,7 @@ async function assertNoOverlap(
 		)
 		.limit(1);
 	if (clash)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: `Las fechas se solapan con el Ciclo ${clash.number}`,
@@ -181,7 +181,7 @@ export async function createCycle(
 			await tx.insert(cycles).values(row);
 		} catch (e) {
 			if (isUniqueViolation(e))
-				throw new PulsoError("conflict", {
+				throw new OcicatError("conflict", {
 					es: "Prueba de nuevo: otra persona creó un ciclo a la vez",
 					en: "Try again: someone else created a cycle at the same time",
 				});
@@ -214,7 +214,7 @@ export async function updateCycle(
 		const datesChange =
 			startDate !== cycle.startDate || endDate !== cycle.endDate;
 		if (datesChange && cycle.closedAt !== null)
-			throw new PulsoError(
+			throw new OcicatError(
 				"conflict",
 				{
 					es: "Un ciclo cerrado ya no cambia de fechas",
@@ -253,7 +253,7 @@ export async function deleteCycle(
 			tx,
 		);
 		if (cycle.closedAt !== null)
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Un ciclo cerrado no se puede borrar",
 				en: "A closed cycle cannot be deleted",
 			});
@@ -289,7 +289,7 @@ export async function closeCycle(
 			tx,
 		);
 		if (cycle.closedAt !== null)
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Ese ciclo ya está cerrado",
 				en: "That cycle is already closed",
 			});

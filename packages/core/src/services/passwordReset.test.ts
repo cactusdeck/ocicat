@@ -33,10 +33,10 @@ describe("requestPasswordReset", () => {
 		expect(ctx.sent).toHaveLength(1);
 		expect(ctx.sent[0]).toMatchObject({
 			to: input.email,
-			subject: "Cambia tu contraseña de Pulso",
+			subject: "Cambia tu contraseña de Ocicat",
 		});
 		expect(expectDefined(ctx.sent[0]).text).toContain(
-			"https://pulso.test/reset/",
+			"https://ocicat.test/reset/",
 		);
 	});
 
@@ -47,11 +47,11 @@ describe("requestPasswordReset", () => {
 		await waitForMail(ctx);
 		const mail = expectDefined(ctx.sent[0]);
 		const link = sentLink(ctx, 0);
-		expect(link).toMatch(/^https:\/\/pulso\.test\/reset\/[\w-]+$/);
+		expect(link).toMatch(/^https:\/\/ocicat\.test\/reset\/[\w-]+$/);
 		expect(mail.html).toContain(`href="${link}"`);
-		expect(mail.html).toContain("Pulso");
-		expect(mail.html).toContain("Enviado con Pulso");
-		expect(mail.text).toContain("Enviado con Pulso");
+		expect(mail.html).toContain("Ocicat");
+		expect(mail.html).toContain("Enviado con Ocicat");
+		expect(mail.text).toContain("Enviado con Ocicat");
 	});
 
 	it("writes in English for English users", async () => {
@@ -60,7 +60,7 @@ describe("requestPasswordReset", () => {
 		await requestPasswordReset(ctx, { email: "en@x.com" });
 		await waitForMail(ctx);
 		expect(expectDefined(ctx.sent[0]).subject).toBe(
-			"Reset your Pulso password",
+			"Reset your Ocicat password",
 		);
 	});
 
@@ -234,7 +234,7 @@ describe("createPasswordResetLink", () => {
 		});
 		const me = expectDefined(await resolveSession(ctx, sessionToken));
 		const { url } = await createPasswordResetLink(ctx, me.actor, target.id);
-		expect(url).toMatch(/^https:\/\/pulso\.test\/reset\/.+/);
+		expect(url).toMatch(/^https:\/\/ocicat\.test\/reset\/.+/);
 		await confirmPasswordReset(ctx, { token: tokenFrom(url), password: PW });
 		await login(ctx, { email: "t@x.com", password: PW }, {});
 	});
@@ -365,7 +365,7 @@ describe("createMemberPasswordResetLink", () => {
 			ws.slug,
 			member.id,
 		);
-		expect(url).toMatch(/^https:\/\/pulso\.test\/reset\/.+/);
+		expect(url).toMatch(/^https:\/\/ocicat\.test\/reset\/.+/);
 	});
 
 	it("is not_found when the target is not a member of that workspace", async () => {

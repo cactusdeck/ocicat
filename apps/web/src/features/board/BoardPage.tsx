@@ -2,7 +2,7 @@ import {
 	EMPTY_FILTER,
 	type ProjectDetailDTO,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";

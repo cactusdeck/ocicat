@@ -1,4 +1,4 @@
-import { listActivity } from "@cactusdeck/pulso-core";
+import { listActivity } from "@ocicat/core";
 import { describe, expect, it } from "vitest";
 import { mintToken } from "../testing/bearer";
 import { bootMcp, call } from "../testing/mcp";

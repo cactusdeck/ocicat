@@ -8,11 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import {
-	installationId,
-	purgeOrphanFiles,
-	setup,
-} from "@cactusdeck/pulso-core";
+import { installationId, purgeOrphanFiles, setup } from "@ocicat/core";
 import { describe, expect, it } from "vitest";
 import { createBackup, restoreBackup } from "./backup";
 import type { Config } from "./config";
@@ -80,9 +76,11 @@ async function sqliteInstallation(config = testConfig()) {
 	return { config, file };
 }
 
-/** The one-shot code a refusal asks PULSO_ADOPT_DATABASE to carry. */
+/** The one-shot code a refusal asks OCICAT_ADOPT_DATABASE to carry. */
 function codeIn(message: string | null): string {
-	const code = /PULSO_ADOPT_DATABASE=([0-9a-f]{12})\b/.exec(message ?? "")?.[1];
+	const code = /OCICAT_ADOPT_DATABASE=([0-9a-f]{12})\b/.exec(
+		message ?? "",
+	)?.[1];
 	if (!code) throw new Error(`no adoption code in: ${message}`);
 	return code;
 }
@@ -94,7 +92,7 @@ const unreachablePg = (dataDir: string, adoptDatabase: string | null) =>
 		adoptDatabase,
 		database: {
 			dialect: "postgres",
-			url: "postgres://pulso:secret@127.0.0.1:9/board",
+			url: "postgres://ocicat:secret@127.0.0.1:9/board",
 			pool: 2,
 		},
 	});
@@ -109,14 +107,14 @@ async function leftoverAdoptsNothing(config: Config, code: string) {
 	const switched = await refusalOf(
 		openDatabase(unreachablePg(config.dataDir, code)),
 	);
-	expect(switched).toMatch(/belongs to a Pulso installation with SQLite/);
-	expect(switched).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
+	expect(switched).toMatch(/belongs to an Ocicat installation with SQLite/);
+	expect(switched).toContain(`OCICAT_ADOPT_DATABASE=${code} is not`);
 	const before = markOf(config);
 	dropDatabase(config);
 	const empty = await boot({ ...config, adoptDatabase: code });
 	await empty.opened.close();
 	expect(empty.refusal).toMatch(/or empty/);
-	expect(empty.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
+	expect(empty.refusal).toContain(`OCICAT_ADOPT_DATABASE=${code} is not`);
 	expect(markOf(config)).toEqual(before);
 }
 
@@ -175,7 +173,7 @@ describe("the data directory mark (database.json)", () => {
 		const message = await refusalOf(openDatabase(config));
 		expect(message).toContain(config.dataDir);
 		expect(message).toContain("PostgreSQL");
-		expect(message).toContain("PULSO_DATABASE_URL");
+		expect(message).toContain("OCICAT_DATABASE_URL");
 		// The way out is a one-shot code, not an id that ends up in the mark.
 		expect(codeIn(message)).not.toBe("x");
 		expect(message).toMatch(/another data folder/);
@@ -233,7 +231,7 @@ describe("the data directory mark (database.json)", () => {
 		}
 	});
 
-	it("PULSO_ADOPT_DATABASE with the code the refusal gives hands the directory to the database it opens, saying so", async () => {
+	it("OCICAT_ADOPT_DATABASE with the code the refusal gives hands the directory to the database it opens, saying so", async () => {
 		const { config } = await sqliteInstallation();
 		const old = markOf(config).installationId;
 		dropDatabase(config);
@@ -248,7 +246,7 @@ describe("the data directory mark (database.json)", () => {
 		try {
 			expect(refusal).toBeNull();
 			expect(log).toHaveLength(1);
-			expect(log[0]).toContain("PULSO_ADOPT_DATABASE");
+			expect(log[0]).toContain("OCICAT_ADOPT_DATABASE");
 			const now = await installationId(ctx);
 			expect(markOf(config)).toEqual({
 				dialect: "sqlite",
@@ -263,7 +261,7 @@ describe("the data directory mark (database.json)", () => {
 		await leftoverAdoptsNothing(config, code);
 	});
 
-	it("PULSO_ADOPT_DATABASE with any other value (1 and the ids included) refuses and gives the code", async () => {
+	it("OCICAT_ADOPT_DATABASE with any other value (1 and the ids included) refuses and gives the code", async () => {
 		const { config, file } = await sqliteInstallation();
 		const old = markOf(config).installationId;
 		dropDatabase(config);
@@ -284,7 +282,7 @@ describe("the data directory mark (database.json)", () => {
 				adoptDatabase: value,
 			});
 			await opened.close();
-			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${value} is not`);
+			expect(refusal).toContain(`OCICAT_ADOPT_DATABASE=${value} is not`);
 			expect(codeIn((refusal ?? "").replace(`=${value} is not`, ""))).toBe(
 				code,
 			);
@@ -293,7 +291,7 @@ describe("the data directory mark (database.json)", () => {
 		}
 	});
 
-	it("a PULSO_ADOPT_DATABASE left set does nothing once the mark matches, and says so", async () => {
+	it("a OCICAT_ADOPT_DATABASE left set does nothing once the mark matches, and says so", async () => {
 		const { config } = await sqliteInstallation();
 		dropDatabase(config);
 		const refused = await boot(config);
@@ -380,7 +378,7 @@ describe("the data directory mark (database.json)", () => {
 		await opened.close();
 		expect(refusal).toMatch(/or empty/);
 		expect(refusal).toContain(join(config.dataDir, "files"));
-		expect(refusal).toContain("PULSO_S3_PREFIX");
+		expect(refusal).toContain("OCICAT_S3_PREFIX");
 		// pg_restore and dropdb are for PostgreSQL refusals only.
 		expect(refusal).not.toMatch(/pg_restore|dropdb/);
 		expect(existsSync(join(config.dataDir, DATABASE_MARK))).toBe(false);
@@ -444,7 +442,7 @@ describe("the data directory mark (database.json)", () => {
 		const later = await boot({ ...config, adoptDatabase: code });
 		await later.opened.close();
 		expect(later.refusal).toMatch(/or empty/);
-		expect(later.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
+		expect(later.refusal).toContain(`OCICAT_ADOPT_DATABASE=${code} is not`);
 		expect(
 			codeIn((later.refusal ?? "").replace(`=${code} is not`, "")),
 		).not.toBe(code);
@@ -452,7 +450,7 @@ describe("the data directory mark (database.json)", () => {
 		expect(existsSync(file)).toBe(true);
 	});
 
-	it("pulso restore with the code left set: putting the adopted database back is refused again", async () => {
+	it("ocicat restore with the code left set: putting the adopted database back is refused again", async () => {
 		const { config, file } = await sqliteInstallation();
 		const cli = {
 			dataDir: config.dataDir,
@@ -478,7 +476,7 @@ describe("the data directory mark (database.json)", () => {
 		const adopted = await boot({ ...config, adoptDatabase: code });
 		await adopted.opened.close();
 		expect(adopted.refusal).toBeNull();
-		// Back to A with pulso restore: its first boot marks the folder for A again.
+		// Back to A with ocicat restore: its first boot marks the folder for A again.
 		await restoreBackup(cli, backup.dir, { now: Date.UTC(2026, 10, 20, 1) });
 		const restored = await boot({ ...config, adoptDatabase: code });
 		await restored.opened.close();
@@ -488,7 +486,7 @@ describe("the data directory mark (database.json)", () => {
 		const mistake = await boot({ ...config, adoptDatabase: code });
 		await mistake.opened.close();
 		expect(mistake.refusal).toMatch(/another database/);
-		expect(mistake.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
+		expect(mistake.refusal).toContain(`OCICAT_ADOPT_DATABASE=${code} is not`);
 		expect(existsSync(file)).toBe(true);
 	});
 
@@ -499,7 +497,7 @@ describe("the data directory mark (database.json)", () => {
 		const { opened, refusal } = await boot(config);
 		await opened.close();
 		expect(refusal).toContain(join(config.dataDir, ADOPT_NONCE));
-		expect(refusal).not.toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}/);
+		expect(refusal).not.toMatch(/OCICAT_ADOPT_DATABASE=[0-9a-f]{12}/);
 	});
 
 	it("the code for a mark of the other dialect is bound to the database it names: it does not adopt another one", async () => {
@@ -510,14 +508,14 @@ describe("the data directory mark (database.json)", () => {
 				adoptDatabase,
 				database: {
 					dialect: "postgres",
-					url: `postgres://pulso:secret@127.0.0.1:9/${db}`,
+					url: `postgres://ocicat:secret@127.0.0.1:9/${db}`,
 					pool: 2,
 				},
 			});
 		const c1 = codeIn(await refusalOf(openDatabase(pgAt("one", null))));
 		const other = await refusalOf(openDatabase(pgAt("two", c1)));
-		expect(other).toMatch(/belongs to a Pulso installation with SQLite/);
-		expect(other).toContain(`PULSO_ADOPT_DATABASE=${c1} is not`);
+		expect(other).toMatch(/belongs to an Ocicat installation with SQLite/);
+		expect(other).toContain(`OCICAT_ADOPT_DATABASE=${c1} is not`);
 		expect(other).not.toContain("secret");
 	});
 
@@ -525,11 +523,11 @@ describe("the data directory mark (database.json)", () => {
 		const config = testConfig({
 			s3: {
 				endpoint: "https://s3.example.com",
-				bucket: "pulso-files",
+				bucket: "ocicat-files",
 				region: "auto",
 				accessKeyId: "AKIA-KEY",
 				secretAccessKey: "s3-secret",
-				prefix: "pulso/",
+				prefix: "ocicat/",
 				pathStyle: true,
 			},
 		});
@@ -547,8 +545,8 @@ describe("the data directory mark (database.json)", () => {
 			log: () => {},
 		});
 		await opened.close();
-		expect(refusal).toContain("pulso-files");
-		expect(refusal).toContain("pulso/");
+		expect(refusal).toContain("ocicat-files");
+		expect(refusal).toContain("ocicat/");
 		expect(refusal).not.toContain("AKIA-KEY");
 		expect(refusal).not.toContain("s3-secret");
 	});
@@ -562,7 +560,7 @@ describe("the data directory mark with PostgreSQL (no server needed)", () => {
 			database: {
 				dialect: "postgres",
 				// Port 9: nothing is ever reached; the refusal comes first.
-				url: `postgres://pulso:${PASSWORD}@127.0.0.1:9/board`,
+				url: `postgres://ocicat:${PASSWORD}@127.0.0.1:9/board`,
 				pool: 2,
 			},
 		});
@@ -591,7 +589,7 @@ describe("the data directory mark with PostgreSQL (no server needed)", () => {
 });
 
 describe.skipIf(!PG_TEST_URL)(
-	"the data directory mark on a real PostgreSQL (needs PULSO_TEST_PG_URL)",
+	"the data directory mark on a real PostgreSQL (needs OCICAT_TEST_PG_URL)",
 	() => {
 		const pgAt = (dataDir: string, url: string): Config =>
 			testConfig({ dataDir, database: { dialect: "postgres", url, pool: 2 } });
@@ -650,12 +648,12 @@ describe.skipIf(!PG_TEST_URL)(
 				dialect: "postgres",
 				installationId: id,
 			});
-			// The .env loses PULSO_DATABASE_URL: SQLite is refused before opening.
+			// The .env loses OCICAT_DATABASE_URL: SQLite is refused before opening.
 			const back = await refusalOf(
 				openDatabase({ ...config, adoptDatabase: code }),
 			);
-			expect(back).toMatch(/belongs to a Pulso installation with PostgreSQL/);
-			expect(back).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
+			expect(back).toMatch(/belongs to an Ocicat installation with PostgreSQL/);
+			expect(back).toContain(`OCICAT_ADOPT_DATABASE=${code} is not`);
 			// Another, empty PostgreSQL database over the same files: refused too.
 			const other = await boot({
 				...pgAt(config.dataDir, await tempPgDatabase()),
@@ -667,7 +665,7 @@ describe.skipIf(!PG_TEST_URL)(
 			expect(existsSync(file)).toBe(true);
 		});
 
-		it("PostgreSQL adopts over a SQLite mark; with the code left set, pulso restore of SQLite and PostgreSQL again is refused", async () => {
+		it("PostgreSQL adopts over a SQLite mark; with the code left set, ocicat restore of SQLite and PostgreSQL again is refused", async () => {
 			const { config, file } = await sqliteInstallation();
 			const cli = {
 				dataDir: config.dataDir,
@@ -686,8 +684,8 @@ describe.skipIf(!PG_TEST_URL)(
 			const back = await refusalOf(
 				openDatabase({ ...config, adoptDatabase: c1 }),
 			);
-			expect(back).toMatch(/belongs to a Pulso installation with PostgreSQL/);
-			// pulso restore of A puts it back; its first boot marks the folder for A.
+			expect(back).toMatch(/belongs to an Ocicat installation with PostgreSQL/);
+			// ocicat restore of A puts it back; its first boot marks the folder for A.
 			await restoreBackup(cli, backup.dir, { now: Date.UTC(2026, 10, 20, 1) });
 			const restored = await boot({ ...config, adoptDatabase: c1 });
 			await restored.opened.close();
@@ -698,8 +696,8 @@ describe.skipIf(!PG_TEST_URL)(
 				const again = await refusalOf(
 					openDatabase({ ...url, adoptDatabase: c1 }),
 				);
-				expect(again).toMatch(/belongs to a Pulso installation with SQLite/);
-				expect(again).toContain(`PULSO_ADOPT_DATABASE=${c1} is not`);
+				expect(again).toMatch(/belongs to an Ocicat installation with SQLite/);
+				expect(again).toContain(`OCICAT_ADOPT_DATABASE=${c1} is not`);
 			}
 			expect(markOf(config).dialect).toBe("sqlite");
 			expect(existsSync(file)).toBe(true);

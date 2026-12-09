@@ -4,10 +4,10 @@
 import {
 	createRealtimeClient as createWebRealtimeClient,
 	type RealtimeClientOptions,
-} from "@cactusdeck/pulso-web/src/realtime/client";
+} from "@ocicat/web/src/realtime/client";
 import { type FromWorker, isFromWorker, type ToWorker } from "./messages";
 
-export * from "@cactusdeck/pulso-web/src/realtime/client";
+export * from "@ocicat/web/src/realtime/client";
 
 /** How often an open connection asks whether the worker still knows it. */
 const CHECK_MS = 20_000;

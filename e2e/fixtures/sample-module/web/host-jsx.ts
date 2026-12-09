@@ -1,5 +1,5 @@
 // What `react/jsx-runtime` reaches in the chunk (an esbuild plugin, see
-// e2e/license.mjs): Pulso's own runtime, handed over in `register`.
+// e2e/license.mjs): Ocicat's own runtime, handed over in `register`.
 import type { WebHost } from "../../../../apps/web/src/extensions/registry";
 
 type Runtime = WebHost["lib"]["jsxRuntime"];

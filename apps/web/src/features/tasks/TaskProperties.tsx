@@ -8,7 +8,7 @@ import {
 	TASK_TYPES,
 	type TaskDetailDTO,
 	type TaskType,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { TaskPatch } from "../../api/tasks";

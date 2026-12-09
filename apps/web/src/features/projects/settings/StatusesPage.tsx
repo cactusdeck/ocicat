@@ -3,7 +3,7 @@ import {
 	CreateStatusInput,
 	type StatusCategory,
 	type StatusDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateStatus,

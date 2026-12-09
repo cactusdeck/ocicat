@@ -1,4 +1,4 @@
-import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { TaskDetailDTO } from "@ocicat/shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";

@@ -1,5 +1,5 @@
-import { assertCan, resolveSession } from "@cactusdeck/pulso-core";
-import { textIn } from "@cactusdeck/pulso-shared";
+import { assertCan, resolveSession } from "@ocicat/core";
+import { textIn } from "@ocicat/shared";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { getPath } from "hono/utils/url";
@@ -49,7 +49,7 @@ function unanswered(c: Context): Response {
 }
 
 /**
- * The module's app inside one of Pulso's, so that what it throws and what it
+ * The module's app inside one of Ocicat's, so that what it throws and what it
  * lacks answer like the rest of the API. Its own `onError` still wins.
  */
 function mount(routes: ExtRoutes): Hono<ExtEnv> {
@@ -77,7 +77,7 @@ function moduleUrl(c: Context<AppEnv>, id: string): string | null {
 
 /**
  * The active extension's state, for the installation's administrators, and
- * the fixed dispatcher to its routes. Mounted after Pulso's own `/api/v1`
+ * the fixed dispatcher to its routes. Mounted after Ocicat's own `/api/v1`
  * routes: a request here already passed the Bearer rules, the Origin check
  * and the session, or is one of the extension's `publicPosts` and nobody's.
  */

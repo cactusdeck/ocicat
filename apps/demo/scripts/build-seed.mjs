@@ -250,9 +250,9 @@ async function startServer(dataDir) {
 		env: {
 			PATH: process.env.PATH ?? "",
 			PORT: String(port),
-			PULSO_PUBLIC_URL: base,
-			PULSO_DATA_DIR: dataDir,
-			PULSO_DATABASE_URL: "",
+			OCICAT_PUBLIC_URL: base,
+			OCICAT_DATA_DIR: dataDir,
+			OCICAT_DATABASE_URL: "",
 			NODE_ENV: "production",
 		},
 	});
@@ -436,7 +436,7 @@ async function compactCopy(from, to) {
 export async function buildSeeds(outDir) {
 	if (!existsSync(serverEntry))
 		throw new Error(
-			`${serverEntry} is missing: build the server first (pnpm --filter @cactusdeck/pulso-server build).`,
+			`${serverEntry} is missing: build the server first (pnpm --filter @ocicat/server build).`,
 		);
 	const seedDir = join(outDir, "seed");
 	mkdirSync(seedDir, { recursive: true });

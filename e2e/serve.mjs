@@ -1,12 +1,12 @@
-// Starts one isolated Pulso for an e2e project: fresh temp data dir, removed on exit.
+// Starts one isolated Ocicat for an e2e project: fresh temp data dir, removed on exit.
 //   node e2e/serve.mjs <port> [--postgres] [--entry <file>]
 // The production server (`dist/main.js` through scripts/start.mjs) by default; `--entry` runs
 // another built entry instead (the license spec's e2e/.build/mainE2e.js, which e2e/run.mjs
-// compiles), and only that one gets the run's test keys (PULSO_E2E_TRUSTED_KEYS).
+// compiles), and only that one gets the run's test keys (OCICAT_E2E_TRUSTED_KEYS).
 // SQLite by default. With --postgres its data lives in a new database `ocicat_e2e_<port>` on the
-// server of PULSO_TEST_PG_URL (e2e/run.mjs provides it), plus an empty `ocicat_e2e_<port>_own`
+// server of OCICAT_TEST_PG_URL (e2e/run.mjs provides it), plus an empty `ocicat_e2e_<port>_own`
 // for a spec that starts a server of its own (`ownServer`); both are dropped on exit. The
-// database is always explicit: a PULSO_DATABASE_URL of the shell never reaches these servers.
+// database is always explicit: a OCICAT_DATABASE_URL of the shell never reaches these servers.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +33,7 @@ if (entry && !existsSync(join(root, entry))) {
 	);
 	process.exit(2);
 }
-const dataDir = join(tmpdir(), `pulso-e2e-${port}`);
+const dataDir = join(tmpdir(), `ocicat-e2e-${port}`);
 rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
 
@@ -44,7 +44,7 @@ let databaseUrl = "";
 if (onPostgres) {
 	if (!serverUrl) {
 		console.error(
-			"serve.mjs --postgres needs PULSO_TEST_PG_URL (pnpm e2e provides it).",
+			"serve.mjs --postgres needs OCICAT_TEST_PG_URL (pnpm e2e provides it).",
 		);
 		process.exit(2);
 	}
@@ -53,7 +53,7 @@ if (onPostgres) {
 }
 
 // The run's test keys reach the e2e entry only, never the production one.
-const { PULSO_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
+const { OCICAT_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
 const child = spawn(
 	process.execPath,
 	entry ? [join(root, entry)] : [join(root, "scripts/start.mjs"), "--no-build"],
@@ -63,16 +63,16 @@ const child = spawn(
 			...inherited,
 			...(entry
 				? {
-						...(keys ? { PULSO_E2E_TRUSTED_KEYS: keys } : {}),
+						...(keys ? { OCICAT_E2E_TRUSTED_KEYS: keys } : {}),
 						// What scripts/start.mjs gives the production server.
-						PULSO_WEB_DIR:
-							process.env.PULSO_WEB_DIR ?? join(root, "apps/web/dist"),
+						OCICAT_WEB_DIR:
+							process.env.OCICAT_WEB_DIR ?? join(root, "apps/web/dist"),
 					}
 				: {}),
 			PORT: port,
-			PULSO_PUBLIC_URL: `http://localhost:${port}`,
-			PULSO_DATA_DIR: dataDir,
-			PULSO_DATABASE_URL: databaseUrl,
+			OCICAT_PUBLIC_URL: `http://localhost:${port}`,
+			OCICAT_DATA_DIR: dataDir,
+			OCICAT_DATABASE_URL: databaseUrl,
 		},
 	},
 );

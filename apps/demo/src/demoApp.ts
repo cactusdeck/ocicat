@@ -5,26 +5,24 @@ import {
 	resolveSession,
 	signInPerson,
 	users,
-} from "@cactusdeck/pulso-core";
-import serverPackage from "@cactusdeck/pulso-server/package.json" with {
-	type: "json",
-};
-import type { Config } from "@cactusdeck/pulso-server/src/config";
-import { createApp } from "@cactusdeck/pulso-server/src/http/app";
-import { sessionCookieName } from "@cactusdeck/pulso-server/src/http/session";
-import { createMcp } from "@cactusdeck/pulso-server/src/mcp/server";
-import { createHub, type Hub } from "@cactusdeck/pulso-server/src/realtime/hub";
+} from "@ocicat/core";
+import serverPackage from "@ocicat/server/package.json" with { type: "json" };
+import type { Config } from "@ocicat/server/src/config";
+import { createApp } from "@ocicat/server/src/http/app";
+import { sessionCookieName } from "@ocicat/server/src/http/session";
+import { createMcp } from "@ocicat/server/src/mcp/server";
+import { createHub, type Hub } from "@ocicat/server/src/realtime/hub";
 import {
 	createWebhookRunner,
 	type Lookup,
 	type WebhookPost,
-} from "@cactusdeck/pulso-server/src/webhooks";
+} from "@ocicat/server/src/webhooks";
 import {
-	PulsoError,
+	OcicatError,
 	preferredLocale,
 	type Text,
 	textIn,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { PRODUCT } from "../../../scripts/product.mjs";
 import type { DemoDb } from "./db";
@@ -69,11 +67,11 @@ const SEND_NOW =
 /** Files: none are kept, so every upload is refused with `NO_UPLOADS`. */
 const noFiles: FileStore = {
 	put: async () => {
-		throw new PulsoError("too_large", NO_UPLOADS);
+		throw new OcicatError("too_large", NO_UPLOADS);
 	},
 	putStream: async (_key, body) => {
 		await body.cancel().catch(() => {});
-		throw new PulsoError("too_large", NO_UPLOADS);
+		throw new OcicatError("too_large", NO_UPLOADS);
 	},
 	get: async () => null,
 	stream: async () => null,
@@ -174,7 +172,7 @@ export function createDemoApp(
 		// never hashes one, so a password never signs anyone in here.
 		hasher: {
 			hash: async () => {
-				throw new PulsoError("validation", NOT_IN_DEMO);
+				throw new OcicatError("validation", NOT_IN_DEMO);
 			},
 			verify: async () => false,
 		},
@@ -206,7 +204,7 @@ export function createDemoApp(
 	ctx.bus = hub.bus;
 
 	const refuse = async (): Promise<never> => {
-		throw new PulsoError("validation", NOT_IN_DEMO);
+		throw new OcicatError("validation", NOT_IN_DEMO);
 	};
 	const app = createApp({
 		ctx,

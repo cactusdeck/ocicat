@@ -1,7 +1,7 @@
 import {
 	CreateWebhookInput,
 	formatTaskRef,
-	PulsoError,
+	OcicatError,
 	UpdateWebhookInput,
 	WEBHOOK_HISTORY,
 	WEBHOOKS_PER_WORKSPACE,
@@ -9,7 +9,7 @@ import {
 	type WebhookDeliveryEvent,
 	type WebhookDTO,
 	type WebhookEvent,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -45,12 +45,12 @@ type WebhookRow = typeof webhooks.$inferSelect;
 type DeliveryRow = typeof webhookEventDeliveries.$inferSelect;
 
 const webhookNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese webhook",
 		en: "We could not find that webhook",
 	});
 const deliveryNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa entrega",
 		en: "We could not find that delivery",
 	});
@@ -131,7 +131,7 @@ async function loadManaged(
 	try {
 		await assertManages(ctx, actor, row.workspaceId, db);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw webhookNotFound();
 		throw e;
 	}
@@ -155,7 +155,7 @@ async function assertMayMark(
 ): Promise<void> {
 	if (!mark || kept) return;
 	if (await runsInstance(ctx, actor, db)) return;
-	throw new PulsoError(
+	throw new OcicatError(
 		"forbidden",
 		{
 			es: "Solo quien administra la instalación puede marcar una dirección como red local",
@@ -181,7 +181,7 @@ async function assertProjectsOf(
 			),
 		);
 	if (found.length !== projectIds.length)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Alguno de esos proyectos no es de este espacio",
@@ -256,7 +256,7 @@ export async function createWebhook(
 			.from(webhooks)
 			.where(eq(webhooks.workspaceId, ws.id));
 		if ((n?.n ?? 0) >= WEBHOOKS_PER_WORKSPACE)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `Un espacio puede tener como máximo ${WEBHOOKS_PER_WORKSPACE} webhooks`,
@@ -297,7 +297,7 @@ export async function createWebhook(
  * Changes a webhook. A new address keeps the secret, forgets the last status
  * and takes the "local network" mark from the input only. `active: false`
  * pauses; `active: true` (or a new address, or a change of the mark) starts
- * it again and clears a pause Pulso made. `rotateSecret` returns the new
+ * it again and clears a pause Ocicat made. `rotateSecret` returns the new
  * secret (once) and ends a pause for an unreadable secret. Pending deliveries
  * are signed with whatever secret is current when they go out.
  */
@@ -520,12 +520,12 @@ export async function redeliver(
 	try {
 		await loadManaged(ctx, actor, row.webhookId);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw deliveryNotFound();
 		throw e;
 	}
 	if (row.state === "pending")
-		throw new PulsoError("conflict", {
+		throw new OcicatError("conflict", {
 			es: "Esa entrega todavía está pendiente; espera a que termine",
 			en: "That delivery is still pending; wait for it to finish",
 		});
@@ -626,7 +626,7 @@ export async function buildWebhookBody(
 			{ includeDeleted: delivery.event === "task.deleted" },
 		);
 	} catch (e) {
-		if (e instanceof PulsoError) return null;
+		if (e instanceof OcicatError) return null;
 		throw e;
 	}
 	const { task, project } = loaded;

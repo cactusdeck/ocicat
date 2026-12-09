@@ -14,12 +14,12 @@ test("rssTarget: the local process by default, the project's image with --docker
 	assert.deepEqual(rssTarget([]), { kind: "local", postgres: false });
 	assert.deepEqual(rssTarget(["--docker"]), {
 		kind: "docker",
-		image: "pulso:check",
+		image: "ocicat:check",
 		postgres: false,
 	});
-	assert.deepEqual(rssTarget(["--docker=pulso:dev"]), {
+	assert.deepEqual(rssTarget(["--docker=ocicat:dev"]), {
 		kind: "docker",
-		image: "pulso:dev",
+		image: "ocicat:dev",
 		postgres: false,
 	});
 	assert.throws(() => rssTarget(["--docker="]), /image/);
@@ -33,12 +33,12 @@ test("rssTarget: --postgres measures the server on PostgreSQL, locally or in the
 	});
 	assert.deepEqual(rssTarget(["--docker", "--postgres"]), {
 		kind: "docker",
-		image: "pulso:check",
+		image: "ocicat:check",
 		postgres: true,
 	});
-	assert.deepEqual(rssTarget(["--postgres", "--docker=pulso:dev"]), {
+	assert.deepEqual(rssTarget(["--postgres", "--docker=ocicat:dev"]), {
 		kind: "docker",
-		image: "pulso:dev",
+		image: "ocicat:dev",
 		postgres: true,
 	});
 	assert.throws(() => rssTarget(["--postgres=x"]), /--postgres/);
@@ -46,27 +46,27 @@ test("rssTarget: --postgres measures the server on PostgreSQL, locally or in the
 
 test("dockerRunArgs: on PostgreSQL it joins the network and takes the URL from the environment", () => {
 	const sqlite = dockerRunArgs({
-		name: "pulso-rss-1",
+		name: "ocicat-rss-1",
 		port: 4000,
-		image: "pulso:check",
+		image: "ocicat:check",
 		root: "/repo",
 	});
 	assert.ok(!sqlite.includes("--network"));
-	assert.ok(!sqlite.some((a) => a.startsWith("PULSO_DATABASE_URL")));
+	assert.ok(!sqlite.some((a) => a.startsWith("OCICAT_DATABASE_URL")));
 	const pg = dockerRunArgs({
-		name: "pulso-rss-1",
+		name: "ocicat-rss-1",
 		port: 4000,
-		image: "pulso:check",
+		image: "ocicat:check",
 		root: "/repo",
-		network: "pulso-rss-net",
+		network: "ocicat-rss-net",
 	});
 	assert.deepEqual(
 		pg.slice(pg.indexOf("--network"), pg.indexOf("--network") + 2),
-		["--network", "pulso-rss-net"],
+		["--network", "ocicat-rss-net"],
 	);
 	// The URL (and its password) never goes on the command line.
-	assert.ok(pg.includes("PULSO_DATABASE_URL"));
-	assert.ok(!pg.some((a) => a.startsWith("PULSO_DATABASE_URL=")));
+	assert.ok(pg.includes("OCICAT_DATABASE_URL"));
+	assert.ok(!pg.some((a) => a.startsWith("OCICAT_DATABASE_URL=")));
 	assert.ok(pg.includes("127.0.0.1:4000:3000"));
 	assert.deepEqual(pg.slice(-5), [
 		"node",
@@ -148,10 +148,10 @@ test("the local server runs with the image's memory settings (the Dockerfile set
 });
 
 test("the container is removed with its anonymous /data volume", () => {
-	assert.deepEqual(removeContainerArgs("pulso-rss-1-4000"), [
+	assert.deepEqual(removeContainerArgs("ocicat-rss-1-4000"), [
 		"rm",
 		"-f",
 		"-v",
-		"pulso-rss-1-4000",
+		"ocicat-rss-1-4000",
 	]);
 });

@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { FILE_KEY, type FileStore } from "@cactusdeck/pulso-core";
+import { FILE_KEY, type FileStore } from "@ocicat/core";
 import { AwsClient } from "aws4fetch";
 import type { S3Config } from "../config";
 import { BootError } from "../db";
@@ -63,10 +63,10 @@ export async function prepareTempDir(
 export type S3FileStoreOptions = {
 	/**
 	 * Where a streamed upload waits, as a file, until its length is known
-	 * (`<PULSO_DATA_DIR>/tmp`); created when missing.
+	 * (`<OCICAT_DATA_DIR>/tmp`); created when missing.
 	 */
 	tempDir: string;
-	/** What the app is called, for the full-disk error ("Pulso" by default). */
+	/** What the app is called, for the full-disk error ("Ocicat" by default). */
 	appName?: () => string;
 	/** Injectable for tests. */
 	fetch?: typeof fetch;
@@ -304,7 +304,7 @@ export function createS3FileStore(
 }
 
 /**
- * Boot check: can Pulso use this bucket? Throws a one-line `BootError` with the
+ * Boot check: can Ocicat use this bucket? Throws a one-line `BootError` with the
  * HTTP status and S3 error code (or the network code), never the secret.
  */
 export async function checkS3Storage(

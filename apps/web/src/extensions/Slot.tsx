@@ -1,4 +1,4 @@
-import { isBuiltInLayout } from "@cactusdeck/pulso-shared";
+import { isBuiltInLayout } from "@ocicat/shared";
 import {
 	Component,
 	type ErrorInfo,
@@ -22,7 +22,7 @@ import {
 } from "./registry";
 
 /**
- * Where the extension's pieces show in Pulso's screens. A slot paints nothing
+ * Where the extension's pieces show in Ocicat's screens. A slot paints nothing
  * without a loaded module; whatever a module's element throws while painting
  * takes down its own slot only.
  */

@@ -1,8 +1,5 @@
-import { countTasks, searchTasks } from "@cactusdeck/pulso-core";
-import type {
-	CountTasksInput,
-	SearchTasksInput,
-} from "@cactusdeck/pulso-shared";
+import { countTasks, searchTasks } from "@ocicat/core";
+import type { CountTasksInput, SearchTasksInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

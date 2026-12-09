@@ -18,25 +18,25 @@ describe("shell", () => {
 		expect(
 			screen.getByRole("list", { name: "Proyectos activos" }),
 		).toBeInTheDocument();
-		expect(document.title).toBe("Inicio · Acme · Pulso");
+		expect(document.title).toBe("Inicio · Acme · Ocicat");
 		await expectNoA11yViolations();
 	});
 
-	it("titles settings pages '<Page> · <Workspace> · Pulso'", async () => {
+	it("titles settings pages '<Page> · <Workspace> · Ocicat'", async () => {
 		await renderApp("/w/acme/settings/teams");
 		await screen.findByRole("heading", { level: 2, name: "Equipos" });
-		expect(document.title).toBe("Equipos · Acme · Pulso");
+		expect(document.title).toBe("Equipos · Acme · Ocicat");
 	});
 
 	it("changes the language from the menu without reloading, title included", async () => {
 		const { user, db } = await renderApp("/w/acme/settings/members");
 		await screen.findByRole("heading", { level: 2, name: "Miembros" });
-		expect(document.title).toBe("Miembros · Acme · Pulso");
+		expect(document.title).toBe("Miembros · Acme · Ocicat");
 		await user.click(screen.getByRole("button", { name: "Menú de Ana Perez" }));
 		await user.click(
 			await screen.findByRole("menuitemcheckbox", { name: "English" }),
 		);
-		await waitFor(() => expect(document.title).toBe("Members · Acme · Pulso"));
+		await waitFor(() => expect(document.title).toBe("Members · Acme · Ocicat"));
 		expect(document.documentElement.lang).toBe("en");
 		await waitFor(() =>
 			expect(db.calls.at(-1)).toMatchObject({

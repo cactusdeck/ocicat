@@ -61,7 +61,7 @@ export const WebhookDTO = z.object({
 	events: z.array(WebhookEvent),
 	/** `null` = every project of the workspace (also the ones created later). */
 	projectIds: z.array(z.string()).nullable(),
-	/** Turned off by an admin ("Pausar"); `pausedReason` says when Pulso stopped it. */
+	/** Turned off by an admin ("Pausar"); `pausedReason` says when Ocicat stopped it. */
 	active: z.boolean(),
 	/** Why deliveries stopped on their own: 10 failures in a row, or a secret the installation key cannot read (rotate it). */
 	pausedReason: WebhookPause.nullable(),
@@ -107,7 +107,7 @@ export const UpdateWebhookInput = z
 		events: WebhookEvents.optional(),
 		projectIds: WebhookProjects.optional(),
 		allowPrivate: z.boolean().optional(),
-		/** `false` pauses; `true` resumes (and clears a pause Pulso made). */
+		/** `false` pauses; `true` resumes (and clears a pause Ocicat made). */
 		active: z.boolean().optional(),
 		/** Makes a new secret, returned once. */
 		rotateSecret: z.literal(true).optional(),

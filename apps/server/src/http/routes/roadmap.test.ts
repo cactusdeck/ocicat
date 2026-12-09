@@ -1,5 +1,5 @@
-import { createTask } from "@cactusdeck/pulso-core";
-import type { RoadmapDTO } from "@cactusdeck/pulso-shared";
+import { createTask } from "@ocicat/core";
+import type { RoadmapDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

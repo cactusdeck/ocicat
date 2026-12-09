@@ -2,7 +2,7 @@ import {
 	ADMIN_EVENT_KINDS,
 	type AdminEvent,
 	type AdminEventKind,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -134,7 +134,7 @@ async function world() {
 		expiresInDays: 7,
 	});
 	const webhook = await createWebhook(ctx, admin, ws.id, {
-		url: "https://hooks.example.com/pulso",
+		url: "https://hooks.example.com/ocicat",
 		events: ["task.created"],
 	});
 	const github = await createGithubIntegration(ctx, admin, ws.id, {
@@ -766,7 +766,7 @@ const CASES: Case[] = [
 				host: "smtp.x.com",
 				port: 587,
 				security: "starttls",
-				username: "pulso",
+				username: "ocicat",
 				password: "s3cr3t-smtp-pw",
 				fromAddress: "no-reply@x.com",
 			}),

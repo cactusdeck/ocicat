@@ -4,7 +4,7 @@ import {
 	type LiveEvent,
 	startOfWeek,
 	type TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	act,
 	fireEvent,
@@ -34,7 +34,7 @@ const patches = (db: { calls: Call[] }, id: string) =>
 const relationPosts = (db: { calls: Call[] }) =>
 	db.calls.filter((c) => c.method === "POST" && c.path.endsWith("/relations"));
 const announced = () =>
-	document.getElementById("pulso-live")?.textContent ?? "";
+	document.getElementById("ocicat-live")?.textContent ?? "";
 const bar = (id: string) =>
 	document.querySelector<HTMLElement>(`[data-bar="${id}"]`);
 const barOf = async (id: string) => {

@@ -89,14 +89,14 @@ The signature is an HMAC-SHA256, in hexadecimal, of the text `t.body` (the secon
 
 ### Node
 
-This example works as it is with Node 18 or newer, with no dependencies. `verifyPulsoSignature` checks the signature; `receiver` is a complete server that uses it and avoids processing the same happening twice.
+This example works as it is with Node 18 or newer, with no dependencies. `verifyOcicatSignature` checks the signature; `receiver` is a complete server that uses it and avoids processing the same happening twice.
 
 ```js
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
 /** `header` is the value of ocicat-signature; `rawBody`, the untouched body (Buffer or string). */
-export function verifyPulsoSignature(
+export function verifyOcicatSignature(
 	secret,
 	header,
 	rawBody,
@@ -120,7 +120,9 @@ export function receiver(secret, onEvent) {
 		req.on("data", (chunk) => chunks.push(chunk));
 		req.on("end", () => {
 			const raw = Buffer.concat(chunks);
-			if (!verifyPulsoSignature(secret, req.headers["ocicat-signature"], raw)) {
+			if (
+				!verifyOcicatSignature(secret, req.headers["ocicat-signature"], raw)
+			) {
 				res.writeHead(401).end();
 				return;
 			}
@@ -146,7 +148,7 @@ import re
 import time
 
 
-def verify_pulso_signature(secret: str, header: str, raw_body: bytes, now: float | None = None) -> bool:
+def verify_ocicat_signature(secret: str, header: str, raw_body: bytes, now: float | None = None) -> bool:
     """`header` is the value of ocicat-signature; `raw_body`, the untouched body."""
     m = re.fullmatch(r"t=(\d+),v1=([0-9a-f]{64})", header or "")
     if not m:

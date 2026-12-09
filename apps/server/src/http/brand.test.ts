@@ -1,19 +1,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { brandAssets } from "@cactusdeck/pulso-core";
-import {
-	type BrandAssetDTO,
-	PulsoJson,
-	type ThemeDTO,
-} from "@cactusdeck/pulso-shared";
+import { brandAssets } from "@ocicat/core";
+import { type BrandAssetDTO, OcicatJson, type ThemeDTO } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "../testing";
 import { PNG, putBytes } from "../testing/brand";
 import { makeTestApp, SETUP_BODY } from "../testing/client";
 
-async function boot(publicUrl = "https://pulso.test") {
+async function boot(publicUrl = "https://ocicat.test") {
 	const t = await makeTestApp({ publicUrl });
 	const ana = t.client();
 	const setup = await ana.post<{
@@ -25,16 +21,16 @@ async function boot(publicUrl = "https://pulso.test") {
 }
 
 describe("GET /.well-known/ocicat.json", () => {
-	it("is public, parses as PulsoJson and is cached for a minute", async () => {
+	it("is public, parses as OcicatJson and is cached for a minute", async () => {
 		const { anon } = await boot();
 		const res = await anon.get("/.well-known/ocicat.json");
 		expect(res.status).toBe(200);
 		expect(res.res.headers.get("cache-control")).toBe("public, max-age=60");
 		expect(res.res.headers.get("access-control-allow-origin")).toBe("*");
-		const doc = PulsoJson.parse(res.body);
-		expect(doc.url).toBe("https://pulso.test");
+		const doc = OcicatJson.parse(res.body);
+		expect(doc.url).toBe("https://ocicat.test");
 		expect(doc.mcp).toEqual({
-			url: "https://pulso.test/mcp",
+			url: "https://ocicat.test/mcp",
 			requiresHttps: true,
 			oauth: true,
 		});
@@ -55,31 +51,31 @@ describe("GET /.well-known/ocicat.json", () => {
 			expect(res.text, secret).not.toContain(secret);
 	});
 
-	it("builds the URLs from PULSO_PUBLIC_URL, never from Host or X-Forwarded-Host", async () => {
+	it("builds the URLs from OCICAT_PUBLIC_URL, never from Host or X-Forwarded-Host", async () => {
 		const { anon } = await boot();
 		const res = await anon.get("/.well-known/ocicat.json", {
 			host: "evil.example",
 			"x-forwarded-host": "evil.example",
 			"x-forwarded-proto": "http",
 		});
-		const doc = PulsoJson.parse(res.body);
-		expect(doc.url).toBe("https://pulso.test");
-		expect(doc.mcp.url).toBe("https://pulso.test/mcp");
+		const doc = OcicatJson.parse(res.body);
+		expect(doc.url).toBe("https://ocicat.test");
+		expect(doc.mcp.url).toBe("https://ocicat.test/mcp");
 		expect(res.text).not.toContain("evil.example");
 	});
 
 	it("requiresHttps is false on localhost and true on https", async () => {
 		const local = await boot("http://localhost:3000");
-		const doc = PulsoJson.parse(
+		const doc = OcicatJson.parse(
 			(await local.anon.get("/.well-known/ocicat.json")).body,
 		);
 		expect(doc.url).toBe("http://localhost:3000");
 		expect(doc.mcp.requiresHttps).toBe(false);
-		const remote = await boot("https://pulso.example.org/");
-		const doc2 = PulsoJson.parse(
+		const remote = await boot("https://ocicat.example.org/");
+		const doc2 = OcicatJson.parse(
 			(await remote.anon.get("/.well-known/ocicat.json")).body,
 		);
-		expect(doc2.url).toBe("https://pulso.example.org");
+		expect(doc2.url).toBe("https://ocicat.example.org");
 		expect(doc2.mcp.requiresHttps).toBe(true);
 	});
 
@@ -102,7 +98,7 @@ describe("GET /.well-known/ocicat.json", () => {
 		});
 		expect(after.status).toBe(200);
 		expect(after.res.headers.get("etag")).not.toBe(etag);
-		expect(PulsoJson.parse(after.body).theme.accent).toBe("#0a7a3c");
+		expect(OcicatJson.parse(after.body).theme.accent).toBe("#0a7a3c");
 	});
 
 	it("shows the installation's logo path and no workspace logo", async () => {
@@ -115,7 +111,7 @@ describe("GET /.well-known/ocicat.json", () => {
 		).body as BrandAssetDTO;
 		await ana.patch(`/workspaces/${ws.id}/appearance`, { logoDarkId: own.id });
 		const res = await anon.get("/.well-known/ocicat.json");
-		const doc = PulsoJson.parse(res.body);
+		const doc = OcicatJson.parse(res.body);
 		expect(doc.theme.logo).toEqual({ light: logo.url, dark: null });
 		expect(res.text).not.toContain(own.id);
 	});
@@ -125,7 +121,7 @@ describe("the sign-in image in ocicat.json", () => {
 	it("carries theme.loginImage, changes the ETag, and /brand/<id> serves it without a session", async () => {
 		const { t, ana, anon } = await boot();
 		const first = await anon.get("/.well-known/ocicat.json");
-		expect(PulsoJson.parse(first.body).theme.loginImage).toBeNull();
+		expect(OcicatJson.parse(first.body).theme.loginImage).toBeNull();
 		const etag = first.res.headers.get("etag") as string;
 
 		const image = new Uint8Array(1024 * 1024);
@@ -140,7 +136,7 @@ describe("the sign-in image in ocicat.json", () => {
 		});
 		expect(after.status).toBe(200);
 		expect(after.res.headers.get("etag")).not.toBe(etag);
-		expect(PulsoJson.parse(after.body).theme.loginImage).toBe(
+		expect(OcicatJson.parse(after.body).theme.loginImage).toBe(
 			`/brand/${asset.id}`,
 		);
 
@@ -291,9 +287,9 @@ describe("index.html carries the installation's name and the favicon's version",
 	const PAGE = [
 		"<!doctype html><html><head>",
 		'<meta charset="UTF-8" />',
-		'<meta name="ocicat-name" content="Pulso" />',
+		'<meta name="ocicat-name" content="Ocicat" />',
 		'<link rel="icon" href="/brand/favicon" />',
-		"<title>Pulso</title>",
+		"<title>Ocicat</title>",
 		'<script src="/theme-init.js"></script>',
 		`<!-- ${"x".repeat(1100)} -->`,
 		'</head><body><div id="root"></div></body></html>',

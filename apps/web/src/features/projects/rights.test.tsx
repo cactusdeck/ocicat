@@ -175,16 +175,16 @@ describe("pages of the whole workspace", () => {
 			name: "¿En qué proyecto?",
 		});
 		expect(within(dialog).getByRole("note")).toHaveTextContent(
-			"No puedes crear tareas en Pulso: no tienes permiso para cambiar sus tareas. Elige otro proyecto.",
+			"No puedes crear tareas en Ocicat: no tienes permiso para cambiar sus tareas. Elige otro proyecto.",
 		);
 		await expectNoA11yViolations();
 		// Picking it again says so again, rather than asking in silence.
-		await user.click(within(dialog).getByRole("button", { name: /Pulso/ }));
+		await user.click(within(dialog).getByRole("button", { name: /Ocicat/ }));
 		expect(
 			within(
 				await screen.findByRole("dialog", { name: "¿En qué proyecto?" }),
 			).getByRole("note"),
-		).toHaveTextContent("No puedes crear tareas en Pulso");
+		).toHaveTextContent("No puedes crear tareas en Ocicat");
 		await user.click(
 			within(
 				screen.getByRole("dialog", { name: "¿En qué proyecto?" }),
@@ -211,7 +211,7 @@ describe("a member the project's rights do not let manage", () => {
 		const { path } = await renderApp("/w/acme/p/PUL/settings", {
 			db: cannotManage,
 		});
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL"));
 		expect(
 			within(await projectTabs()).queryByRole("link", { name: "Ajustes" }),

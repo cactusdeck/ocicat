@@ -2,7 +2,7 @@ import {
 	GITHUB_INTEGRATIONS_PER_WORKSPACE,
 	type GithubIntegrationDTO,
 	type UpdateGithubIntegrationInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type FormEvent,
 	type RefObject,

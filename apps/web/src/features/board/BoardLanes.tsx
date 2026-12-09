@@ -3,7 +3,7 @@ import type {
 	TaskCountsDTO,
 	TaskSummaryDTO,
 	ViewConfig,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
 	type ReactNode,

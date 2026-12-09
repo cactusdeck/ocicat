@@ -35,7 +35,7 @@ Términos que usan estas guías, con su nombre en la interfaz en inglés:
 3. **Docker** con el plugin Compose. Si no lo tienes, el asistente de instalación te ofrece instalarlo.
 4. Los **puertos 80 y 443** libres en el servidor y abiertos en el cortafuegos (y en el panel de tu proveedor, si tiene uno).
 
-> **Antes de empezar:** la imagen de Pulso (`ghcr.io/cactusdeck/pulso`) **todavía no está publicada**; se publicará con la versión 1.0. Hasta entonces, construye la tuya con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `PULSO_IMAGE=pulso:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo PULSO_IMAGE=pulso:local sh install.sh`.
+> **Antes de empezar:** la imagen de Pulso (`ghcr.io/cactusdeck/ocicat`) **todavía no está publicada**; se publicará con la versión 1.0. Hasta entonces, construye la tuya con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `OCICAT_IMAGE=ocicat:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
 
 ## Instalación con el asistente (lo más fácil)
 
@@ -55,7 +55,7 @@ El asistente:
 6. Espera hasta 2 minutos a que `https://<tu dominio>/api/v1/health` responda.
 7. Te enseña el **enlace de configuración** y la dirección del MCP (la que usarás para conectar un asistente de IA; más abajo se explica).
 
-Si ya existe un `.env`, te pregunta antes de tocarlo, guarda el anterior como `.env.bak-<fecha>` y **cambia solo** `PULSO_DOMAIN` y `ACME_EMAIL`: el resto de tus ajustes (correo, S3, imagen…) se queda como estaba.
+Si ya existe un `.env`, te pregunta antes de tocarlo, guarda el anterior como `.env.bak-<fecha>` y **cambia solo** `OCICAT_DOMAIN` y `ACME_EMAIL`: el resto de tus ajustes (correo, S3, imagen…) se queda como estaba.
 
 El asistente lee tus respuestas del terminal, así que también puedes ejecutarlo con `curl … | sh` desde la carpeta `deploy/`; pero necesita `docker-compose.yml` y `Caddyfile` en esa carpeta, así que lo normal es ejecutarlo desde ella con `sh install.sh`.
 
@@ -77,7 +77,7 @@ Lo mismo que hace el asistente, sin él. En la carpeta `deploy/`:
 cp .env.example .env
 ```
 
-Abre `.env` y cambia `PULSO_DOMAIN` por tu dominio, **sin `https://` ni barra final** (por ejemplo `tablero.miempresa.com`). Si quieres, pon un correo en `ACME_EMAIL`. Luego:
+Abre `.env` y cambia `OCICAT_DOMAIN` por tu dominio, **sin `https://` ni barra final** (por ejemplo `tablero.miempresa.com`). Si quieres, pon un correo en `ACME_EMAIL`. Luego:
 
 ```sh
 docker compose up -d
@@ -87,20 +87,20 @@ Pulso no abre ningún puerto hacia fuera: solo Caddy (que pone el https) llega a
 
 ### La imagen de Pulso
 
-El `docker-compose.yml` usa la imagen `ghcr.io/cactusdeck/pulso`. **Todavía no está publicada**: se publicará con la versión 1.0, y entonces `docker compose up -d` la descargará sola. Mientras tanto se construye desde el código (siguiente sección).
+El `docker-compose.yml` usa la imagen `ghcr.io/cactusdeck/ocicat`. **Todavía no está publicada**: se publicará con la versión 1.0, y entonces `docker compose up -d` la descargará sola. Mientras tanto se construye desde el código (siguiente sección).
 
 ## Construir la imagen desde el código
 
 En la carpeta raíz del código (la que tiene el `Dockerfile`):
 
 ```sh
-docker build -t pulso:local --build-arg PULSO_VERSION=local .
+docker build -t ocicat:local --build-arg OCICAT_VERSION=local .
 ```
 
 Después, en `deploy/.env`, añade esta línea y arranca como siempre:
 
 ```
-PULSO_IMAGE=pulso:local
+OCICAT_IMAGE=ocicat:local
 ```
 
 Construirla tarda unos minutos la primera vez.
@@ -110,13 +110,13 @@ Construirla tarda unos minutos la primera vez.
 En una instalación nueva, Pulso escribe en su registro una línea como esta:
 
 ```
-To set up Pulso, open: https://tablero.miempresa.com/setup?token=…
+To set up Ocicat, open: https://tablero.miempresa.com/setup?token=…
 ```
 
 El asistente te la muestra al terminar. Si instalaste a mano, la ves con:
 
 ```sh
-docker compose logs pulso
+docker compose logs ocicat
 ```
 
 Abre ese enlace en el navegador y crea la primera cuenta (será la de administración). Ten en cuenta:

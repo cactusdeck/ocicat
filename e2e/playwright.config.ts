@@ -40,11 +40,11 @@ function projectUse(
 	};
 }
 
-// Which databases the servers run on: PULSO_E2E_DB=sqlite|postgres|all (`pnpm e2e` sets it,
-// see e2e/run.mjs; run directly, PostgreSQL only when PULSO_TEST_PG_URL is set).
+// Which databases the servers run on: OCICAT_E2E_DB=sqlite|postgres|all (`pnpm e2e` sets it,
+// see e2e/run.mjs; run directly, PostgreSQL only when OCICAT_TEST_PG_URL is set).
 const databases =
-	process.env.PULSO_E2E_DB ??
-	(process.env.PULSO_TEST_PG_URL ? "all" : "sqlite");
+	process.env.OCICAT_E2E_DB ??
+	(process.env.OCICAT_TEST_PG_URL ? "all" : "sqlite");
 const onSqlite = databases !== "postgres";
 const onPostgres = databases !== "sqlite";
 
@@ -120,7 +120,7 @@ function chainServer(
 }
 
 // Mail has servers of its own, so the instance-wide SMTP settings it saves touch no other spec.
-// They start without PULSO_SMTP_URL (the admin sets mail up on the screen, pointing at the
+// They start without OCICAT_SMTP_URL (the admin sets mail up on the screen, pointing at the
 // spec's local receiver) and with short mail times (test-only variables): a notice waits 4 s
 // to be grouped and the mail job runs every second.
 function mailServer(
@@ -135,9 +135,9 @@ function mailServer(
 		postgres,
 		env: {
 			// Empty even if the shell has one: the screen must be the one that sets mail up.
-			PULSO_SMTP_URL: "",
-			PULSO_MAIL_DELAY_MS: "4000",
-			PULSO_MAIL_EVERY_MS: "1000",
+			OCICAT_SMTP_URL: "",
+			OCICAT_MAIL_DELAY_MS: "4000",
+			OCICAT_MAIL_EVERY_MS: "1000",
 		},
 		projects: [
 			{
@@ -176,11 +176,11 @@ function burstServer(
 
 // The license spec has servers of its own, started from the e2e entry, which trusts the run's
 // ephemeral keys: e2e/run.mjs compiles it, signs the sample module and a license key, and says
-// where they are (PULSO_E2E_LICENSE_DIR). The spec also starts one more server of the same entry
+// where they are (OCICAT_E2E_LICENSE_DIR). The spec also starts one more server of the same entry
 // (`ownServer`, on `ownDatabase` with PostgreSQL), to restart it. Every other server runs the
 // production `dist/main.js`, which never sees the keys.
 const E2E_ENTRY = "e2e/.build/mainE2e.js";
-const licenseRun = Boolean(process.env.PULSO_E2E_LICENSE_DIR);
+const licenseRun = Boolean(process.env.OCICAT_E2E_LICENSE_DIR);
 if (!licenseRun && process.env.TEST_WORKER_INDEX === undefined)
 	console.log(
 		"license.spec.ts is skipped: its keys and signed module are made by e2e/run.mjs (pnpm e2e).",

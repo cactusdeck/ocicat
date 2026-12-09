@@ -198,7 +198,7 @@ describe("DTO schemas", () => {
 				apiVersion: 1,
 				auth: { password: true, google: false, github: false, methods: [] },
 				extension: null,
-				branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
+				branding: { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" },
 				mail: false,
 				setupTokenRequired: false,
 				timeZone: "America/Lima",

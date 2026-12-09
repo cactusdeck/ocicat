@@ -1,16 +1,8 @@
 import type { Server as HttpServer, IncomingMessage } from "node:http";
 import type { Http2SecureServer, Http2Server } from "node:http2";
 import type { Duplex } from "node:stream";
-import {
-	authenticateToken,
-	type Ctx,
-	resolveSession,
-} from "@cactusdeck/pulso-core";
-import {
-	MAX_FRAME_BYTES,
-	PulsoError,
-	thrownMessage,
-} from "@cactusdeck/pulso-shared";
+import { authenticateToken, type Ctx, resolveSession } from "@ocicat/core";
+import { MAX_FRAME_BYTES, OcicatError, thrownMessage } from "@ocicat/shared";
 import { parse as parseCookie } from "hono/utils/cookie";
 import { type RawData, WebSocketServer } from "ws";
 import type { Config } from "../config";
@@ -114,7 +106,7 @@ type Listening = HttpServer | Http2Server | Http2SecureServer;
 /** A refusal for going over the rate limit; `false` for anything that cannot be read. */
 function isRateLimited(err: unknown): boolean {
 	try {
-		return err instanceof PulsoError && err.code === "rate_limited";
+		return err instanceof OcicatError && err.code === "rate_limited";
 	} catch {
 		return false;
 	}

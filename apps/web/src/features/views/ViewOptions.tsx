@@ -3,7 +3,7 @@ import {
 	type GroupField,
 	type Lanes,
 	SORT_FIELDS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem } from "../../ui";
 import { ChevronDownIcon } from "../../ui/icons";

@@ -1,4 +1,4 @@
-import type { ModuleManifest, Text } from "@cactusdeck/pulso-shared";
+import type { ModuleManifest, Text } from "@ocicat/shared";
 import type { Extension, ExtensionParts, HostApi } from "../extensions/types";
 
 /** What a verified module file holds, as `verifyModule` answers it. */

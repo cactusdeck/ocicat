@@ -1,4 +1,4 @@
-import { REACTIONS } from "@cactusdeck/pulso-shared";
+import { REACTIONS } from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

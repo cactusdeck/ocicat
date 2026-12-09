@@ -5,7 +5,7 @@ import { canOpenBrowser, FileOAuthProvider } from "./oauth";
 import { storePath } from "./store";
 
 // stdout is the protocol channel: everything else is written to stderr.
-const log = (line: string) => process.stderr.write(`pulso-mcp: ${line}\n`);
+const log = (line: string) => process.stderr.write(`ocicat-mcp: ${line}\n`);
 
 async function main(): Promise<number> {
 	let args: ReturnType<typeof parseArgs>;
@@ -13,7 +13,7 @@ async function main(): Promise<number> {
 		args = parseArgs(process.argv.slice(2), process.env);
 	} catch (err) {
 		if (!(err instanceof UsageError)) throw err;
-		process.stderr.write(`pulso-mcp: ${err.message}\n\n${USAGE}\n`);
+		process.stderr.write(`ocicat-mcp: ${err.message}\n\n${USAGE}\n`);
 		return 2;
 	}
 	if (args.help) {
@@ -32,7 +32,7 @@ async function main(): Promise<number> {
 		const stored = await oauth.tokens();
 		if (!stored && !canOpenBrowser(process.env, process.platform)) {
 			log(
-				"no token and no browser to sign in with. Set PULSO_TOKEN (or pass --token) with a token from Settings > Agents.",
+				"no token and no browser to sign in with. Set OCICAT_TOKEN (or pass --token) with a token from Settings > Agents.",
 			);
 			return 1;
 		}

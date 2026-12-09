@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 
 /** What was last said about a task by a live event: enough to tell the person who did what. */
 export interface TaskChange {

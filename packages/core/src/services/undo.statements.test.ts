@@ -1,9 +1,9 @@
 import {
 	generateNKeysBetween,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	UNDOABLE_EVENT_KINDS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, desc, eq, like } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -406,7 +406,7 @@ describe("undoSession: size limits", () => {
 		const sqls = await txStatements(s.ctx, async () => {
 			error = await rejection(undoSession(s.ctx, agent, "S1"));
 		});
-		expect(error).toBeInstanceOf(PulsoError);
+		expect(error).toBeInstanceOf(OcicatError);
 		expect(error).toMatchObject({
 			code: "validation",
 			details: { field: "sessionId", max: 500 },
@@ -430,8 +430,8 @@ describe("undoSession: size limits", () => {
 			text: { es: "No encontramos ese cambio" },
 		});
 		expect(now).toMatchObject({
-			code: (before as PulsoError).code,
-			text: { es: (before as PulsoError).message },
+			code: (before as OcicatError).code,
+			text: { es: (before as OcicatError).message },
 		});
 	});
 

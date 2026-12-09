@@ -47,19 +47,19 @@ async function dataDir(): Promise<string> {
 }
 
 const S3_ENV = {
-	PULSO_S3_ENDPOINT: "https://s3.example.com",
-	PULSO_S3_BUCKET: "pulso-files",
-	PULSO_S3_ACCESS_KEY_ID: "AKIAEXAMPLE",
-	PULSO_S3_SECRET_ACCESS_KEY: "very-secret-do-not-show",
+	OCICAT_S3_ENDPOINT: "https://s3.example.com",
+	OCICAT_S3_BUCKET: "ocicat-files",
+	OCICAT_S3_ACCESS_KEY_ID: "AKIAEXAMPLE",
+	OCICAT_S3_SECRET_ACCESS_KEY: "very-secret-do-not-show",
 };
 
-describe("pulso CLI", () => {
+describe("ocicat CLI", () => {
 	it("help (and no arguments) explain both commands and exit 0; an unknown command exits 2", async () => {
 		for (const argv of [["--help"], ["help"], []]) {
 			const r = await run(argv, {});
 			expect(r.code).toBe(argv.length === 0 ? 2 : 0);
-			expect(r.out + r.err).toMatch(/pulso backup/);
-			expect(r.out + r.err).toMatch(/pulso restore/);
+			expect(r.out + r.err).toMatch(/ocicat backup/);
+			expect(r.out + r.err).toMatch(/ocicat restore/);
 		}
 		const bad = await run(["copy-it"], {});
 		expect(bad.code).toBe(2);
@@ -68,7 +68,7 @@ describe("pulso CLI", () => {
 
 	it("help is in English: the usage line first and no Spanish word", async () => {
 		const r = await run(["help"], {});
-		expect(r.out.startsWith("Usage: pulso <command>")).toBe(true);
+		expect(r.out.startsWith("Usage: ocicat <command>")).toBe(true);
 		const spanish = new Set(
 			readFileSync(join(root, "../../scripts/spanish-words.txt"), "utf8")
 				.split("\n")
@@ -84,9 +84,9 @@ describe("pulso CLI", () => {
 		expect(words.filter((word) => spanish.has(word))).toEqual([]);
 	});
 
-	it("backup needs only PULSO_DATA_DIR and says what the copy holds", async () => {
+	it("backup needs only OCICAT_DATA_DIR and says what the copy holds", async () => {
 		const dir = await dataDir();
-		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
+		const r = await run(["backup"], { OCICAT_DATA_DIR: dir });
 		expect(r.err).toBe("");
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(join(dir, "backups", "20261115-100000"));
@@ -98,11 +98,11 @@ describe("pulso CLI", () => {
 
 	it("with S3 the backup says the files are not in it and names the bucket to copy apart; never the credentials", async () => {
 		const dir = await dataDir();
-		const r = await run(["backup"], { PULSO_DATA_DIR: dir, ...S3_ENV });
+		const r = await run(["backup"], { OCICAT_DATA_DIR: dir, ...S3_ENV });
 		expect(r.code).toBe(0);
 		expect(r.out).toMatch(/NOT include the attachments or the logos/);
 		expect(r.out).not.toMatch(/database \([^)]*logos/);
-		expect(r.out).toContain("pulso-files");
+		expect(r.out).toContain("ocicat-files");
 		expect(r.out).toContain("ocicat/");
 		expect(r.out + r.err).not.toContain("very-secret-do-not-show");
 		expect(r.out + r.err).not.toContain("AKIAEXAMPLE");
@@ -114,29 +114,29 @@ describe("pulso CLI", () => {
 	it("a backup without secret.key warns about it", async () => {
 		const dir = await dataDir();
 		rmSync(join(dir, "secret.key"));
-		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
+		const r = await run(["backup"], { OCICAT_DATA_DIR: dir });
 		expect(r.code).toBe(0);
 		expect(r.out).toMatch(/no secret\.key/);
 	});
 
-	it("restore refuses while Pulso runs, then restores and says where the old data went", async () => {
+	it("restore refuses while Ocicat runs, then restores and says where the old data went", async () => {
 		const dir = await dataDir();
-		await run(["backup"], { PULSO_DATA_DIR: dir });
+		await run(["backup"], { OCICAT_DATA_DIR: dir });
 		const backupDir = join(dir, "backups", "20261115-100000");
 		writeFileSync(join(dir, HEARTBEAT_FILE), "");
 		const now = Date.now();
 		const refused = await run(
 			["restore", backupDir],
-			{ PULSO_DATA_DIR: dir },
+			{ OCICAT_DATA_DIR: dir },
 			now,
 		);
 		expect(refused.code).toBe(1);
 		expect(refused.err).toBe(
-			"Stop Pulso before restoring: docker compose stop pulso",
+			"Stop Ocicat before restoring: docker compose stop ocicat",
 		);
 		const ok = await run(
 			["restore", backupDir],
-			{ PULSO_DATA_DIR: dir },
+			{ OCICAT_DATA_DIR: dir },
 			now + 31_000,
 		);
 		expect(ok.err).toBe("");
@@ -146,7 +146,7 @@ describe("pulso CLI", () => {
 
 	it("round trip with a space and an apostrophe in the data path and a trailing slash on the backup path", async () => {
 		const config = testConfig({
-			dataDir: join(tempDir(), "my data", "pulso's data"),
+			dataDir: join(tempDir(), "my data", "ocicat's data"),
 		});
 		await (await openDatabase(config)).close();
 		const dir = config.dataDir;
@@ -159,7 +159,7 @@ describe("pulso CLI", () => {
 			"ab000000-0000-4000-8000-000000000001",
 		);
 		writeFileSync(file, "one");
-		const env = { PULSO_DATA_DIR: dir };
+		const env = { OCICAT_DATA_DIR: dir };
 		const made = await run(["backup"], env);
 		expect(made.err).toBe("");
 		expect(made.code).toBe(0);
@@ -176,25 +176,25 @@ describe("pulso CLI", () => {
 	});
 
 	it("restore without a folder is a usage error", async () => {
-		const r = await run(["restore"], { PULSO_DATA_DIR: tempDir() });
+		const r = await run(["restore"], { OCICAT_DATA_DIR: tempDir() });
 		expect(r.code).toBe(2);
-		expect(r.err).toMatch(/pulso restore/);
+		expect(r.err).toMatch(/ocicat restore/);
 	});
 
-	it("a broken PULSO_S3_* is a one-line error, and PULSO_PUBLIC_URL is never needed", async () => {
+	it("a broken OCICAT_S3_* is a one-line error, and OCICAT_PUBLIC_URL is never needed", async () => {
 		const dir = await dataDir();
 		const r = await run(["backup"], {
-			PULSO_DATA_DIR: dir,
-			PULSO_S3_BUCKET: "bucket-only",
+			OCICAT_DATA_DIR: dir,
+			OCICAT_S3_BUCKET: "bucket-only",
 		});
 		expect(r.code).toBe(1);
-		expect(r.err).toMatch(/^PULSO_S3_ENDPOINT is required/);
+		expect(r.err).toMatch(/^OCICAT_S3_ENDPOINT is required/);
 		expect(r.err.split("\n")).toHaveLength(1);
 	});
 
 	it("a missing data directory is reported, not created", async () => {
 		const dir = join(tempDir(), "nothing");
-		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
+		const r = await run(["backup"], { OCICAT_DATA_DIR: dir });
 		expect(r.code).toBe(1);
 		expect(r.err).toMatch(/There is no database/);
 		expect(existsSync(dir)).toBe(false);
@@ -202,7 +202,7 @@ describe("pulso CLI", () => {
 });
 
 const PG_PASSWORD = "s3cr3t-Cl4ve";
-const PG_URL = `postgres://pulso:${PG_PASSWORD}@db.internal:6543/board?sslmode=require`;
+const PG_URL = `postgres://ocicat:${PG_PASSWORD}@db.internal:6543/board?sslmode=require`;
 
 /** A data directory of a PostgreSQL installation: secret.key and files/, no ocicat.db. */
 function pgDataDir(): string {
@@ -221,55 +221,55 @@ const clean = (text: string) => {
 	expect(text).not.toContain(PG_URL);
 };
 
-describe("pulso CLI with PostgreSQL", () => {
+describe("ocicat CLI with PostgreSQL", () => {
 	it("backup without --files-only exits 2, suggests pg_dump without the password and creates nothing", async () => {
 		const dir = pgDataDir();
 		const r = await run(["backup"], {
-			PULSO_DATA_DIR: dir,
-			PULSO_DATABASE_URL: PG_URL,
+			OCICAT_DATA_DIR: dir,
+			OCICAT_DATABASE_URL: PG_URL,
 		});
 		expect(r.code).toBe(2);
 		clean(r.out + r.err);
-		expect(r.err).toContain("pg_dump -Fc -h db.internal -p 6543 -U pulso");
-		// The dump holds password hashes and encrypted secrets: 0600, like pulso backup.
+		expect(r.err).toContain("pg_dump -Fc -h db.internal -p 6543 -U ocicat");
+		// The dump holds password hashes and encrypted secrets: 0600, like ocicat backup.
 		expect(r.err).toMatch(/\(umask 077; (PGSSLMODE=\S+ )?pg_dump -Fc [^\n]*\)/);
 		expect(r.err).toContain("board");
 		expect(r.err).toMatch(/provider/);
-		expect(r.err).toContain("pulso backup --files-only");
+		expect(r.err).toContain("ocicat backup --files-only");
 		expect(existsSync(join(dir, "backups"))).toBe(false);
 	});
 
 	it("restore without --files-only exits 2, suggests pg_restore without the password and touches nothing", async () => {
 		const dir = pgDataDir();
 		const r = await run(["restore", join(dir, "backups", "20261115-100000")], {
-			PULSO_DATA_DIR: dir,
-			PULSO_DATABASE_URL: PG_URL,
+			OCICAT_DATA_DIR: dir,
+			OCICAT_DATABASE_URL: PG_URL,
 		});
 		expect(r.code).toBe(2);
 		clean(r.out + r.err);
 		expect(r.err).toContain("pg_restore");
-		expect(r.err).toContain("-h db.internal -p 6543 -U pulso");
-		expect(r.err).toContain("pulso restore --files-only");
+		expect(r.err).toContain("-h db.internal -p 6543 -U ocicat");
+		expect(r.err).toContain("ocicat restore --files-only");
 		expect(readdirSync(dir).sort()).toEqual(["files", "secret.key"]);
 	});
 
 	it("the default port and a user-only URL give the shortest command", async () => {
 		const r = await run(["backup"], {
-			PULSO_DATA_DIR: pgDataDir(),
-			PULSO_DATABASE_URL: "postgres://pulso:x@db/pulso",
+			OCICAT_DATA_DIR: pgDataDir(),
+			OCICAT_DATABASE_URL: "postgres://ocicat:x@db/ocicat",
 		});
 		expect(r.code).toBe(2);
-		expect(r.err).toContain("pg_dump -Fc -h db -U pulso");
+		expect(r.err).toContain("pg_dump -Fc -h db -U ocicat");
 		expect(r.err).not.toContain("-p 5432");
 		// "db" is the PostgreSQL service of deploy/docker-compose.postgres.yml.
 		expect(r.err).toContain(
-			"(umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-20261115-100000.dump)",
+			"(umask 077; docker compose exec -T db pg_dump -Fc -U ocicat ocicat > ocicat-20261115-100000.dump)",
 		);
 	});
 
 	it("backup --files-only copies secret.key and files/ with a manifest, and no database", async () => {
 		const dir = pgDataDir();
-		const env = { PULSO_DATA_DIR: dir, PULSO_DATABASE_URL: PG_URL };
+		const env = { OCICAT_DATA_DIR: dir, OCICAT_DATABASE_URL: PG_URL };
 		const r = await run(["backup", "--files-only"], env);
 		expect(r.err).toBe("");
 		expect(r.code).toBe(0);
@@ -303,7 +303,7 @@ describe("pulso CLI with PostgreSQL", () => {
 
 	it("restore --files-only brings secret.key and files/ back and keeps what was there aside", async () => {
 		const dir = pgDataDir();
-		const env = { PULSO_DATA_DIR: dir, PULSO_DATABASE_URL: PG_URL };
+		const env = { OCICAT_DATA_DIR: dir, OCICAT_DATABASE_URL: PG_URL };
 		expect((await run(["backup", "--files-only"], env)).code).toBe(0);
 		const file = join(
 			dir,
@@ -330,30 +330,30 @@ describe("pulso CLI with PostgreSQL", () => {
 		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("another-key");
 	});
 
-	it("a bad PULSO_DATABASE_URL is a one-line error that never repeats it", async () => {
-		const url = `mysql://pulso:${PG_PASSWORD}@db/pulso`;
+	it("a bad OCICAT_DATABASE_URL is a one-line error that never repeats it", async () => {
+		const url = `mysql://ocicat:${PG_PASSWORD}@db/ocicat`;
 		const r = await run(["backup", "--files-only"], {
-			PULSO_DATA_DIR: pgDataDir(),
-			PULSO_DATABASE_URL: url,
+			OCICAT_DATA_DIR: pgDataDir(),
+			OCICAT_DATABASE_URL: url,
 		});
 		expect(r.code).toBe(1);
-		expect(r.err).toMatch(/^PULSO_DATABASE_URL/);
+		expect(r.err).toMatch(/^OCICAT_DATABASE_URL/);
 		expect(r.err.split("\n")).toHaveLength(1);
 		expect(r.err).not.toContain(PG_PASSWORD);
 	});
 });
 
-describe("pulso CLI --files-only", () => {
+describe("ocicat CLI --files-only", () => {
 	it("help explains --files-only", async () => {
 		const r = await run(["help"], {});
-		expect(r.out).toMatch(/pulso backup --files-only/);
-		expect(r.out).toMatch(/pulso restore --files-only <folder>/);
-		expect(r.out).toMatch(/PULSO_DATABASE_URL/);
+		expect(r.out).toMatch(/ocicat backup --files-only/);
+		expect(r.out).toMatch(/ocicat restore --files-only <folder>/);
+		expect(r.out).toMatch(/OCICAT_DATABASE_URL/);
 	});
 
 	it("works with SQLite too: the copy has no ocicat.db and says so", async () => {
 		const dir = await dataDir();
-		const r = await run(["backup", "--files-only"], { PULSO_DATA_DIR: dir });
+		const r = await run(["backup", "--files-only"], { OCICAT_DATA_DIR: dir });
 		expect(r.err).toBe("");
 		expect(r.code).toBe(0);
 		expect(r.out).toMatch(/NOT include the database/);
@@ -366,14 +366,14 @@ describe("pulso CLI --files-only", () => {
 
 	it("a files-only copy is not restored as a full one, nor a full one as files-only", async () => {
 		const dir = await dataDir();
-		const env = { PULSO_DATA_DIR: dir };
+		const env = { OCICAT_DATA_DIR: dir };
 		await run(["backup", "--files-only"], env);
 		await run(["backup"], env, T0 + 60_000);
 		const filesOnly = join(dir, "backups", "20261115-100000");
 		const full = join(dir, "backups", "20261115-100100");
 		const a = await run(["restore", filesOnly], env, T0 + 120_000);
 		expect(a.code).toBe(1);
-		expect(a.err).toMatch(/pulso restore --files-only/);
+		expect(a.err).toMatch(/ocicat restore --files-only/);
 		const b = await run(["restore", "--files-only", full], env, T0 + 120_000);
 		expect(b.code).toBe(1);
 		expect(b.err).toMatch(/full backup/);
@@ -389,7 +389,7 @@ describe("pulso CLI --files-only", () => {
 			["restore", "--files-only", "a", "b"],
 			["restore", "--other", "a"],
 		]) {
-			const r = await run(argv, { PULSO_DATA_DIR: dir });
+			const r = await run(argv, { OCICAT_DATA_DIR: dir });
 			expect(r.code, argv.join(" ")).toBe(2);
 		}
 	});
@@ -413,5 +413,5 @@ it("the built dist/cli.js starts with a shebang and answers --help", () => {
 		encoding: "utf8",
 	});
 	expect(r.status).toBe(0);
-	expect(r.stdout).toMatch(/pulso restore/);
+	expect(r.stdout).toMatch(/ocicat restore/);
 });

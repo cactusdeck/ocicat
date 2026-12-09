@@ -2,7 +2,7 @@ import {
 	PROGRESS_CATEGORIES,
 	type ProgressDTO,
 	type StatusCategory,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, count, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { statuses, tasks } from "../db/schema";

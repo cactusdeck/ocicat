@@ -1,4 +1,4 @@
-import { normalizeSearch, PulsoExport } from "@cactusdeck/pulso-shared";
+import { normalizeSearch, OcicatExport } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	comments,
@@ -154,7 +154,7 @@ describe("export budget (10,000 tasks)", () => {
 		expect(perPage).toHaveLength(PAGES);
 		expect(Math.max(...perPage)).toBeLessThanOrEqual(QUERIES_PER_PAGE_MAX);
 		expect(new Set(perPage).size).toBe(1);
-		const doc = PulsoExport.parse(JSON.parse(run.chunks.join("")));
+		const doc = OcicatExport.parse(JSON.parse(run.chunks.join("")));
 		expect(doc.tasks).toHaveLength(TASKS);
 		expect(doc.tasks[TASKS - 1]?.comments).toHaveLength(1);
 	}, 180_000);

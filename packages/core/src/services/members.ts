@@ -1,9 +1,9 @@
 import {
 	type MemberDTO,
-	PulsoError,
+	OcicatError,
 	type UpdateMemberInput,
 	UpdateMemberInput as UpdateMemberInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -34,12 +34,12 @@ import { dropViewsOf } from "./viewCleanup";
 import { resolveWorkspace, workspaceNotFound } from "./workspaces";
 
 const lastAdmin = () =>
-	new PulsoError("conflict", {
+	new OcicatError("conflict", {
 		es: "El espacio necesita al menos un administrador",
 		en: "The workspace needs at least one administrator",
 	});
 const notAMember = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "Esa persona no pertenece a este espacio",
 		en: "That person does not belong to this workspace",
 	});
@@ -248,7 +248,7 @@ export async function updateMember(
 		const target = await findMembership(tx, ws.id, userId);
 		if (!target) throw notAMember();
 		if (role === "admin" && target.user.kind === "agent")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Un agente no puede ser administrador",
@@ -365,7 +365,7 @@ export async function setUserDisabled(
 	await runTx(ctx, async (tx) => {
 		await assertCan(ctx, actor, "instance.manage", { type: "instance" }, tx);
 		if (disabled && actor.kind === "user" && actor.userId === userId)
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "No puedes desactivar tu propia cuenta",
 				en: "You cannot disable your own account",
 			});
@@ -375,7 +375,7 @@ export async function setUserDisabled(
 			.where(eq(users.id, userId))
 			.limit(1);
 		if (!target)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos a esa persona",
 				en: "We could not find that person",
 			});
@@ -408,7 +408,7 @@ export async function setUserDisabled(
 				.from(users)
 				.where(and(eq(users.isInstanceAdmin, true), isNull(users.disabledAt)));
 			if ((row?.n ?? 0) <= 1)
-				throw new PulsoError("conflict", {
+				throw new OcicatError("conflict", {
 					es: "La instalación necesita al menos un administrador",
 					en: "The installation needs at least one administrator",
 				});

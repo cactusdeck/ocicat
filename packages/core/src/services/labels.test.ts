@@ -164,7 +164,7 @@ describe("labels", () => {
 		});
 		const statusId = expectDefined(sts[0]).id;
 		const bug = await seedLabel(s.ctx, { workspaceId: s.ws, name: "bug" });
-		const { generateNKeysBetween } = await import("@cactusdeck/pulso-shared");
+		const { generateNKeysBetween } = await import("@ocicat/shared");
 		const ranks = generateNKeysBetween(null, null, n);
 		for (let i = 0; i < n; i += 100) {
 			const part = ranks.slice(i, i + 100).map((rank, j) => ({

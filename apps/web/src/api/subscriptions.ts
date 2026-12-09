@@ -1,4 +1,4 @@
-import type { SubscriptionDTO } from "@cactusdeck/pulso-shared";
+import type { SubscriptionDTO } from "@ocicat/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked } from "./queries";

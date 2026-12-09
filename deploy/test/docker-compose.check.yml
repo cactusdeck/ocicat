@@ -1,11 +1,11 @@
 # Only for `pnpm check:docker`, on top of ../docker-compose.yml:
-#   PULSO_DOMAIN=localhost:18443 (Caddy issues it from its internal CA, as for
-#   any localhost name), the image built as pulso:check, and ports 18080/18443
+#   OCICAT_DOMAIN=localhost:18443 (Caddy issues it from its internal CA, as for
+#   any localhost name), the image built as ocicat:check, and ports 18080/18443
 #   on 127.0.0.1 so the check never takes 80/443 on the machine.
 services:
-  pulso:
+  ocicat:
     env_file: !override
-      - ${PULSO_CHECK_ENV_FILE:?scripts/check-docker.mjs sets it}
+      - ${OCICAT_CHECK_ENV_FILE:?scripts/check-docker.mjs sets it}
   caddy:
     ports: !override
       - "127.0.0.1:18080:80"

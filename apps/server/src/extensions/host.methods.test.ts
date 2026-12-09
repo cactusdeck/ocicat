@@ -1,5 +1,5 @@
-import { type Actor, runTx, schema } from "@cactusdeck/pulso-core";
-import { InstanceDTO, PulsoError, PulsoJson } from "@cactusdeck/pulso-shared";
+import { type Actor, runTx, schema } from "@ocicat/core";
+import { InstanceDTO, OcicatError, OcicatJson } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { makeTestApp, SETUP_BODY } from "../testing/client";
@@ -34,11 +34,11 @@ async function world(config: Parameters<typeof makeTestApp>[0] = {}) {
 	const anon = t.client({ origin: null });
 	const instance = async () =>
 		InstanceDTO.parse((await anon.get("/instance")).body);
-	const pulsoJson = async () =>
-		PulsoJson.parse((await anon.get("/.well-known/ocicat.json")).body);
+	const ocicatJson = async () =>
+		OcicatJson.parse((await anon.get("/.well-known/ocicat.json")).body);
 	/** What both public documents say of the buttons, which must agree. */
 	const buttons = async () => {
-		const [a, b] = [(await instance()).auth.methods, (await pulsoJson()).auth];
+		const [a, b] = [(await instance()).auth.methods, (await ocicatJson()).auth];
 		expect(b.methods).toEqual(a);
 		return a;
 	};
@@ -77,7 +77,7 @@ describe("host.publicUrl", () => {
 describe("host.auth.sessionCookie", () => {
 	it("names the cookie signIn sets: __Host-ocicat_session on https, ocicat_session on http", async () => {
 		for (const [publicUrl, name] of [
-			["https://pulso.test", "__Host-ocicat_session"],
+			["https://ocicat.test", "__Host-ocicat_session"],
 			["http://localhost:3000", "ocicat_session"],
 		] as const) {
 			const w = await world({ publicUrl });
@@ -253,8 +253,8 @@ describe("a list that fails the check is refused whole", () => {
 					() => null,
 					(e: unknown) => e,
 				);
-			expect(refused).toBeInstanceOf(PulsoError);
-			expect((refused as PulsoError).code).toBe("validation");
+			expect(refused).toBeInstanceOf(OcicatError);
+			expect((refused as OcicatError).code).toBe("validation");
 			expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
 		},
 	);
@@ -469,8 +469,8 @@ describe("host.mcp.run: a refusal of the host, in the asker's language", () => {
 	}
 
 	it.each([
-		["en", "Pulso is shutting down: the tool did not run."],
-		["es", "Pulso se está cerrando: la herramienta no se ejecutó."],
+		["en", "Ocicat is shutting down: the tool did not run."],
+		["es", "Ocicat se está cerrando: la herramienta no se ejecutó."],
 	] as const)("during a shutdown (%s)", async (locale, said) => {
 		const { w, run } = await asking(locale);
 		w.t.extensions.drain();

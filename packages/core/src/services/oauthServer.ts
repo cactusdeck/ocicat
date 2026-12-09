@@ -12,14 +12,14 @@ import {
 	OAUTH_REFRESH_TTL_MS,
 	OAUTH_REQUEST_TTL_MS,
 	type OAuthErrorBody,
-	PulsoError,
+	OcicatError,
 	parseToken,
 	TOKEN_PREFIX_LENGTH,
 	TOKEN_SECRET_LENGTH,
 	type TokenRequest,
 	type TokenResponse,
 	tokensEqual,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -223,7 +223,7 @@ type Pending = {
 };
 
 const badRequest = () =>
-	new PulsoError("validation", {
+	new OcicatError("validation", {
 		es: "La solicitud de autorización no es válida. Vuelve a empezar desde la aplicación que quiere conectarse.",
 		en: "The authorization request is not valid. Start again from the app that wants to connect.",
 	});
@@ -271,7 +271,7 @@ async function openRequest(
 	)
 		throw badRequest();
 	if (pending.exp <= ctx.now())
-		throw new PulsoError("expired", {
+		throw new OcicatError("expired", {
 			es: "La solicitud caducó. Vuelve a empezar desde la aplicación que quiere conectarse.",
 			en: "The request expired. Start again from the app that wants to connect.",
 		});
@@ -405,12 +405,12 @@ export async function decideAuthorization(
 		)
 		.limit(1);
 	if (!member)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos ese espacio de trabajo",
 			en: "We could not find that workspace",
 		});
 	if (scope === "write" && pending.s === "read")
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "La aplicación solo pidió lectura",
@@ -422,7 +422,7 @@ export async function decideAuthorization(
 			},
 		);
 	if (member.role === "guest" && scope === "write")
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "Un invitado solo puede dar acceso de lectura",
 			en: "A guest can only give read access",
 		});
@@ -433,7 +433,7 @@ export async function decideAuthorization(
 			await readableProjectIds(ctx, session, workspaceId),
 		);
 		if (projectIds.length === 0 || projectIds.some((id) => !readable.has(id)))
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				projectIds.length === 0
 					? {
@@ -462,7 +462,7 @@ export async function decideAuthorization(
 			)
 			.limit(1);
 		if (!still)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos ese espacio de trabajo",
 				en: "We could not find that workspace",
 			});

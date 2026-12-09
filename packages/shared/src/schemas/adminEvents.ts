@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * What an administrator (or a person acting on their own membership) did,
- * handed to extension listeners inside the transaction that did it. Pulso
+ * handed to extension listeners inside the transaction that did it. Ocicat
  * itself keeps no record of these; an extension may. The list is closed:
  * each kind is produced by the services named next to it.
  */

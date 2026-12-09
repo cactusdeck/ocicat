@@ -1,4 +1,4 @@
-import type { ProjectDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDTO } from "@ocicat/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";

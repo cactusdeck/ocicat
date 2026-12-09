@@ -1,5 +1,5 @@
-import type { InvitationDTO, Role } from "@cactusdeck/pulso-shared";
-import { CreateInvitationInput } from "@cactusdeck/pulso-shared";
+import type { InvitationDTO, Role } from "@ocicat/shared";
+import { CreateInvitationInput } from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router";
 import {

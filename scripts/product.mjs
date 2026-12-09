@@ -1,7 +1,7 @@
 // The product's names in one place: the release scripts and the release workflow read them
 // from here, so a rename changes one file.
-const name = "Pulso";
-const slug = "pulso";
+const name = "Ocicat";
+const slug = "ocicat";
 
 export const PRODUCT = Object.freeze({
 	name,

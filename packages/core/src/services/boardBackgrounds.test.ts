@@ -1,7 +1,7 @@
 import {
 	BOARD_BACKGROUND_MAX_BYTES,
 	BOARD_BACKGROUND_TYPES,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

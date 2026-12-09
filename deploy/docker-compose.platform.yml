@@ -1,38 +1,38 @@
-# Pulso alone, for platforms that put their own https in front
+# Ocicat alone, for platforms that put their own https in front
 # (Coolify, Easypanel, Railway): point the platform's domain at port 3000.
-# Set the variables in the platform; PULSO_PUBLIC_URL is the https address
+# Set the variables in the platform; OCICAT_PUBLIC_URL is the https address
 # people open, for example https://boards.example.com.
 
 services:
-  pulso:
-    image: ${PULSO_IMAGE:-ghcr.io/cactusdeck/pulso:latest}
+  ocicat:
+    image: ${OCICAT_IMAGE:-ghcr.io/cactusdeck/ocicat:latest}
     restart: unless-stopped
     init: true
     expose:
       - "3000"
     environment:
-      PULSO_PUBLIC_URL: ${PULSO_PUBLIC_URL:?Set PULSO_PUBLIC_URL, for example https://boards.example.com}
-      # Unset, Pulso trusts X-Forwarded-For only when it comes from a private
+      OCICAT_PUBLIC_URL: ${OCICAT_PUBLIC_URL:?Set OCICAT_PUBLIC_URL, for example https://boards.example.com}
+      # Unset, Ocicat trusts X-Forwarded-For only when it comes from a private
       # network (the platform's proxy). 1 = always, 0 = never.
-      PULSO_TRUST_PROXY: ${PULSO_TRUST_PROXY:-}
-      PULSO_SMTP_URL: ${PULSO_SMTP_URL:-}
-      PULSO_MAIL_FROM: ${PULSO_MAIL_FROM:-}
-      PULSO_GOOGLE_CLIENT_ID: ${PULSO_GOOGLE_CLIENT_ID:-}
-      PULSO_GOOGLE_CLIENT_SECRET: ${PULSO_GOOGLE_CLIENT_SECRET:-}
-      PULSO_GITHUB_CLIENT_ID: ${PULSO_GITHUB_CLIENT_ID:-}
-      PULSO_GITHUB_CLIENT_SECRET: ${PULSO_GITHUB_CLIENT_SECRET:-}
-      PULSO_S3_ENDPOINT: ${PULSO_S3_ENDPOINT:-}
-      PULSO_S3_BUCKET: ${PULSO_S3_BUCKET:-}
-      PULSO_S3_REGION: ${PULSO_S3_REGION:-}
-      PULSO_S3_ACCESS_KEY_ID: ${PULSO_S3_ACCESS_KEY_ID:-}
-      PULSO_S3_SECRET_ACCESS_KEY: ${PULSO_S3_SECRET_ACCESS_KEY:-}
-      PULSO_S3_PREFIX: ${PULSO_S3_PREFIX:-}
-      PULSO_S3_PATH_STYLE: ${PULSO_S3_PATH_STYLE:-}
-      PULSO_MIN_FREE_MB: ${PULSO_MIN_FREE_MB:-}
-      PULSO_TIMEZONE: ${PULSO_TIMEZONE:-}
+      OCICAT_TRUST_PROXY: ${OCICAT_TRUST_PROXY:-}
+      OCICAT_SMTP_URL: ${OCICAT_SMTP_URL:-}
+      OCICAT_MAIL_FROM: ${OCICAT_MAIL_FROM:-}
+      OCICAT_GOOGLE_CLIENT_ID: ${OCICAT_GOOGLE_CLIENT_ID:-}
+      OCICAT_GOOGLE_CLIENT_SECRET: ${OCICAT_GOOGLE_CLIENT_SECRET:-}
+      OCICAT_GITHUB_CLIENT_ID: ${OCICAT_GITHUB_CLIENT_ID:-}
+      OCICAT_GITHUB_CLIENT_SECRET: ${OCICAT_GITHUB_CLIENT_SECRET:-}
+      OCICAT_S3_ENDPOINT: ${OCICAT_S3_ENDPOINT:-}
+      OCICAT_S3_BUCKET: ${OCICAT_S3_BUCKET:-}
+      OCICAT_S3_REGION: ${OCICAT_S3_REGION:-}
+      OCICAT_S3_ACCESS_KEY_ID: ${OCICAT_S3_ACCESS_KEY_ID:-}
+      OCICAT_S3_SECRET_ACCESS_KEY: ${OCICAT_S3_SECRET_ACCESS_KEY:-}
+      OCICAT_S3_PREFIX: ${OCICAT_S3_PREFIX:-}
+      OCICAT_S3_PATH_STYLE: ${OCICAT_S3_PATH_STYLE:-}
+      OCICAT_MIN_FREE_MB: ${OCICAT_MIN_FREE_MB:-}
+      OCICAT_TIMEZONE: ${OCICAT_TIMEZONE:-}
     volumes:
       # ONE volume for all of /data: a restore swaps files/ inside it.
-      - pulso-data:/data
+      - ocicat-data:/data
 
 volumes:
-  pulso-data:
+  ocicat-data:

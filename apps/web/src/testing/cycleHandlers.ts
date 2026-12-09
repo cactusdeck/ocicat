@@ -14,7 +14,7 @@ import {
 	type ProjectDTO,
 	type TaskSummaryDTO,
 	UpdateCycleInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import type { TaskHandlerHelpers } from "./taskHandlers";

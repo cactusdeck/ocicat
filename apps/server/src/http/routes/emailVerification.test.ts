@@ -1,5 +1,5 @@
-import { schema } from "@cactusdeck/pulso-core";
-import type { MeDTO } from "@cactusdeck/pulso-shared";
+import { schema } from "@ocicat/core";
+import type { MeDTO } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";

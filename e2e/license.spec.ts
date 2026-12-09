@@ -24,7 +24,7 @@ import {
 } from "./support";
 
 // The signed sample module from the license screen to its removal, in a real browser under
-// Pulso's real Content Security Policy: paste the key, upload the module, open its tab (the
+// Ocicat's real Content Security Policy: paste the key, upload the module, open its tab (the
 // chunk is imported by URL from the server), use its route from that tab and its MCP tool from
 // an agent, replace it, remove it and get its data back with it, and, on a server of its own,
 // find it active again after a restart. The servers run the e2e entry, which trusts this run's
@@ -38,7 +38,7 @@ const SAMPLE_CHUNK = /^\/ext\/sample\/[0-9a-f]+\/main\.js$/;
 
 function setup(testInfo: TestInfo) {
 	const { locale } = testInfo.project.metadata as { locale: "es" | "en" };
-	const dir = process.env.PULSO_E2E_LICENSE_DIR;
+	const dir = process.env.OCICAT_E2E_LICENSE_DIR;
 	if (!dir) throw new Error("Run through e2e/run.mjs: it signs the module.");
 	const words: Record<string, string> = messages[locale];
 	const m = (key: string, vars: Record<string, string> = {}) =>
@@ -236,7 +236,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 			expect(reply.json).toEqual({ version: "1.1.0", notes: ["First note"] });
 		});
 
-		await test.step("removed: its tab, route and tool go, Pulso goes on", async () => {
+		await test.step("removed: its tab, route and tool go, Ocicat goes on", async () => {
 			await page.goto("/admin/license");
 			await page
 				.getByRole("button", { name: t("admin.license.module.remove") })
@@ -298,7 +298,7 @@ test("after a restart the module is active again from the first request, with it
 }, testInfo) => {
 	test.setTimeout(150_000);
 	const { locale, m, key, moduleFile } = setup(testInfo);
-	const dataDir = mkdtempSync(join(tmpdir(), "pulso-e2e-license-own-"));
+	const dataDir = mkdtempSync(join(tmpdir(), "ocicat-e2e-license-own-"));
 	let server: OwnServer | undefined;
 	let api: Api | undefined;
 	let session: Awaited<ReturnType<typeof openSession>> | undefined;
@@ -322,7 +322,7 @@ test("after a restart the module is active again from the first request, with it
 		await api.post("/ext/sample/notes", { body: "Before the restart" });
 
 		await server.stop();
-		// The module is activated before Pulso listens: from the moment the port takes
+		// The module is activated before Ocicat listens: from the moment the port takes
 		// connections (asked every 20 ms while it starts), every answer of its route is a 200.
 		let started = false;
 		const starting = server.start().finally(() => {

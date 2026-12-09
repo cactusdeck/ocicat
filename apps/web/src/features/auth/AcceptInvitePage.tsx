@@ -1,5 +1,5 @@
-import type { InvitationPreviewDTO } from "@cactusdeck/pulso-shared";
-import { AcceptInvitationInput } from "@cactusdeck/pulso-shared";
+import type { InvitationPreviewDTO } from "@ocicat/shared";
+import { AcceptInvitationInput } from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/client";

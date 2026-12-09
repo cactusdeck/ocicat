@@ -28,15 +28,15 @@ describe("projects in the sidebar", () => {
 		await renderApp("/w/acme");
 		const nav = await sidebar();
 		const links = await within(nav).findAllByRole("link");
-		expect(links.map((l) => l.textContent)).toEqual(["Operations", "Pulso"]);
-		expect(links[1]).toHaveAttribute("href", "/w/acme/p/PUL");
+		expect(links.map((l) => l.textContent)).toEqual(["Ocicat", "Operations"]);
+		expect(links[0]).toHaveAttribute("href", "/w/acme/p/PUL");
 		expect(within(nav).queryByText("Old archive")).not.toBeInTheDocument();
 	});
 
 	it("marks the project being looked at", async () => {
 		await renderApp("/w/acme/p/PUL/list");
 		expect(
-			await within(await sidebar()).findByRole("link", { name: "Pulso" }),
+			await within(await sidebar()).findByRole("link", { name: "Ocicat" }),
 		).toHaveAttribute("aria-current", "page");
 	});
 
@@ -48,7 +48,7 @@ describe("projects in the sidebar", () => {
 		first.view.unmount();
 
 		await renderApp("/w/acme", { db: asGuest(["p1"]) });
-		await within(await sidebar()).findByRole("link", { name: "Pulso" });
+		await within(await sidebar()).findByRole("link", { name: "Ocicat" });
 		expect(
 			screen.queryByRole("button", { name: "Añadir proyecto" }),
 		).not.toBeInTheDocument();
@@ -71,11 +71,11 @@ describe("projects page", () => {
 		const list = await screen.findByRole("list", { name: "Proyectos activos" });
 		const rows = within(list).getAllByRole("listitem");
 		expect(rows).toHaveLength(2);
-		const pulso = within(list).getByRole("link", { name: /Pulso/ });
-		expect(pulso).toHaveAttribute("href", "/w/acme/p/PUL");
-		expect(pulso).toHaveTextContent("PUL");
-		expect(pulso).toHaveTextContent("The team board");
-		expect(document.title).toBe("Inicio · Acme · Pulso");
+		const ocicat = within(list).getByRole("link", { name: /Ocicat/ });
+		expect(ocicat).toHaveAttribute("href", "/w/acme/p/PUL");
+		expect(ocicat).toHaveTextContent("PUL");
+		expect(ocicat).toHaveTextContent("The team board");
+		expect(document.title).toBe("Inicio · Acme · Ocicat");
 		await expectNoA11yViolations();
 	});
 
@@ -273,8 +273,8 @@ describe("project dialog", () => {
 		const name = within(dialog).getByRole("textbox", { name: /Nombre/ });
 		const key = within(dialog).getByRole("textbox", { name: /Clave/ });
 		expect(name).toHaveFocus();
-		await user.type(name, "Pulso Web");
-		expect(key).toHaveValue("PW");
+		await user.type(name, "Ocicat Web");
+		expect(key).toHaveValue("OW");
 		await user.clear(key);
 		await user.type(key, "web");
 		expect(key).toHaveValue("WEB");
@@ -286,7 +286,7 @@ describe("project dialog", () => {
 		const { user, dialog } = await openCreate();
 		await user.type(
 			within(dialog).getByRole("textbox", { name: /Nombre/ }),
-			"Pulso",
+			"Pulse",
 		);
 		expect(within(dialog).getByRole("textbox", { name: /Clave/ })).toHaveValue(
 			"PUL2",
@@ -295,7 +295,7 @@ describe("project dialog", () => {
 
 	it("creates with only the keyboard, sends the exact body and opens the project", async () => {
 		const { user, db, path, dialog } = await openCreate();
-		await user.keyboard("Pulso Web");
+		await user.keyboard("Ocicat Web");
 		await user.tab(); // key
 		await user.tab(); // first color
 		await user.keyboard("{ArrowRight}"); // green -> teal
@@ -306,13 +306,13 @@ describe("project dialog", () => {
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear proyecto" }),
 		);
-		await waitFor(() => expect(path()).toBe("/w/acme/p/PW"));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/OW"));
 		const call = db.calls.find((c) => c.path === "/workspaces/w1/projects");
 		expect(call).toMatchObject({
 			method: "POST",
 			body: {
-				name: "Pulso Web",
-				key: "PW",
+				name: "Ocicat Web",
+				key: "OW",
 				color: "teal",
 				icon: "code",
 				description: "The site",
@@ -349,7 +349,7 @@ describe("project dialog", () => {
 		const { user, db, dialog } = await openCreate();
 		await user.type(
 			within(dialog).getByRole("textbox", { name: /Nombre/ }),
-			"Pulso Web",
+			"Ocicat Web",
 		);
 		const key = within(dialog).getByRole("textbox", { name: /Clave/ });
 		await user.clear(key);
@@ -378,7 +378,7 @@ describe("project dialog", () => {
 		});
 		await user.type(
 			within(dialog).getByRole("textbox", { name: /Nombre/ }),
-			"Pulso Web",
+			"Ocicat Web",
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear proyecto" }),

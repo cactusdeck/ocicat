@@ -13,10 +13,10 @@ test("the throwaway PostgreSQL is postgres:16 (Debian: it sorts text by the lang
 });
 
 test("postgresRunArgs: the password comes from the environment, never from the command line", () => {
-	const args = postgresRunArgs({ name: "pulso-pg-1", port: 0 });
+	const args = postgresRunArgs({ name: "ocicat-pg-1", port: 0 });
 	assert.ok(args.includes("POSTGRES_PASSWORD"));
 	assert.ok(!args.some((a) => a.startsWith("POSTGRES_PASSWORD=")));
-	assert.deepEqual(args.slice(0, 4), ["run", "-d", "--name", "pulso-pg-1"]);
+	assert.deepEqual(args.slice(0, 4), ["run", "-d", "--name", "ocicat-pg-1"]);
 	// Published only on the loopback, on a port Docker picks.
 	assert.ok(args.includes("127.0.0.1::5432"));
 	// Data in memory: no volume is left behind.
@@ -26,14 +26,19 @@ test("postgresRunArgs: the password comes from the environment, never from the c
 });
 
 test("postgresRunArgs: on a Docker network it publishes nothing", () => {
-	const args = postgresRunArgs({ name: "pulso-pg-2", network: "pulso-net" });
+	const args = postgresRunArgs({ name: "ocicat-pg-2", network: "ocicat-net" });
 	assert.ok(args.includes("--network"));
-	assert.ok(args.includes("pulso-net"));
+	assert.ok(args.includes("ocicat-net"));
 	assert.ok(!args.includes("-p"));
 });
 
 test("removeArgs removes the container with its anonymous volumes", () => {
-	assert.deepEqual(removeArgs("pulso-pg-1"), ["rm", "-f", "-v", "pulso-pg-1"]);
+	assert.deepEqual(removeArgs("ocicat-pg-1"), [
+		"rm",
+		"-f",
+		"-v",
+		"ocicat-pg-1",
+	]);
 });
 
 test("databaseUrl swaps the database of a server URL and keeps the rest", () => {
@@ -62,7 +67,7 @@ test("e2eDatabases: all when PostgreSQL can be had, SQLite with a note when not"
 	const none = e2eDatabases({ asked: undefined, url: false, docker: false });
 	assert.equal(none.db, "sqlite");
 	assert.match(none.note, /Docker/);
-	assert.match(none.note, /PULSO_TEST_PG_URL/);
+	assert.match(none.note, /OCICAT_TEST_PG_URL/);
 	assert.deepEqual(
 		e2eDatabases({ asked: "sqlite", url: false, docker: false }),
 		{
@@ -80,7 +85,7 @@ test("e2eDatabases: all when PostgreSQL can be had, SQLite with a note when not"
 	// Asked for explicitly, PostgreSQL that cannot be had is an error, not a skip.
 	assert.throws(
 		() => e2eDatabases({ asked: "postgres", url: false, docker: false }),
-		/PULSO_TEST_PG_URL/,
+		/OCICAT_TEST_PG_URL/,
 	);
 	assert.throws(
 		() => e2eDatabases({ asked: "mysql", url: true, docker: true }),

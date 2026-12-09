@@ -8,39 +8,39 @@ Pulso se configura **con variables de entorno** (el correo también se puede con
 docker compose up -d
 ```
 
-Si una variable está mal escrita, Pulso no arranca y dice en una línea cuál y cómo corregirla (míralo con `docker compose logs pulso`). Las variables que no uses, déjalas comentadas o ausentes.
+Si una variable está mal escrita, Pulso no arranca y dice en una línea cuál y cómo corregirla (míralo con `docker compose logs ocicat`). Las variables que no uses, déjalas comentadas o ausentes.
 
 ## Lo que ya viene puesto
 
 Con `docker-compose.yml` no tienes que tocar estas; se explican para que sepas qué hacen.
 
-| Variable           | Qué hace                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PULSO_DOMAIN`     | El dominio, sin `https://` ni barra. Lo lee Caddy y el compose lo convierte en `PULSO_PUBLIC_URL`. Solo en la instalación con Caddy.                                                                                                                                                                                                                                    |
-| `ACME_EMAIL`       | Correo para los avisos del certificado. Puede ir vacío. Solo con Caddy.                                                                                                                                                                                                                                                                                                 |
-| `PULSO_IMAGE`      | Imagen de Pulso. Por defecto `ghcr.io/cactusdeck/pulso:latest`. Úsala para fijar una versión o para una imagen construida en local (`pulso:local`).                                                                                                                                                                                                                     |
-| `PULSO_PUBLIC_URL` | La dirección https con la que la gente abre Pulso, sin ruta ni barra final (`https://tablero.miempresa.com`). Con Caddy la pone el compose; en una plataforma la defines tú. Se usa para los enlaces de los correos, el MCP, el inicio de sesión con Google o GitHub y para comprobar de dónde vienen las conexiones en vivo. `http://` solo se admite con `localhost`. |
-| `PORT`             | Puerto en el que escucha Pulso dentro del contenedor. Por defecto `3000`. Si lo cambias, el proxy (Caddy o tu plataforma) tiene que apuntar al nuevo.                                                                                                                                                                                                                   |
-| `PULSO_DATA_DIR`   | Carpeta de los datos. La imagen la fija en `/data`. No la cambies.                                                                                                                                                                                                                                                                                                      |
-| `PULSO_WEB_DIR`    | Carpeta de la interfaz web. La imagen la fija en `/app/web`. No la cambies.                                                                                                                                                                                                                                                                                             |
-| `PULSO_IN_DOCKER`  | La pone la imagen; **no la cambies**. Hace que los mensajes de error den pistas de Docker.                                                                                                                                                                                                                                                                              |
+| Variable            | Qué hace                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_DOMAIN`     | El dominio, sin `https://` ni barra. Lo lee Caddy y el compose lo convierte en `OCICAT_PUBLIC_URL`. Solo en la instalación con Caddy.                                                                                                                                                                                                                                   |
+| `ACME_EMAIL`        | Correo para los avisos del certificado. Puede ir vacío. Solo con Caddy.                                                                                                                                                                                                                                                                                                 |
+| `OCICAT_IMAGE`      | Imagen de Pulso. Por defecto `ghcr.io/cactusdeck/ocicat:latest`. Úsala para fijar una versión o para una imagen construida en local (`ocicat:local`).                                                                                                                                                                                                                   |
+| `OCICAT_PUBLIC_URL` | La dirección https con la que la gente abre Pulso, sin ruta ni barra final (`https://tablero.miempresa.com`). Con Caddy la pone el compose; en una plataforma la defines tú. Se usa para los enlaces de los correos, el MCP, el inicio de sesión con Google o GitHub y para comprobar de dónde vienen las conexiones en vivo. `http://` solo se admite con `localhost`. |
+| `PORT`              | Puerto en el que escucha Pulso dentro del contenedor. Por defecto `3000`. Si lo cambias, el proxy (Caddy o tu plataforma) tiene que apuntar al nuevo.                                                                                                                                                                                                                   |
+| `OCICAT_DATA_DIR`   | Carpeta de los datos. La imagen la fija en `/data`. No la cambies.                                                                                                                                                                                                                                                                                                      |
+| `OCICAT_WEB_DIR`    | Carpeta de la interfaz web. La imagen la fija en `/app/web`. No la cambies.                                                                                                                                                                                                                                                                                             |
+| `OCICAT_IN_DOCKER`  | La pone la imagen; **no la cambies**. Hace que los mensajes de error den pistas de Docker.                                                                                                                                                                                                                                                                              |
 
 ## Base de datos
 
-Por defecto Pulso guarda los datos en un archivo SQLite, `/data/ocicat.db`, y no hace falta configurar nada. Si prefieres un servidor **PostgreSQL** (14 a 17), define `PULSO_DATABASE_URL`. Una instalación nueva empieza vacía y con **su propia carpeta de datos**: Pulso no pasa los datos de SQLite a PostgreSQL, y no arranca con una base que no es la de su carpeta de datos (lo apunta en `/data/database.json`) para que la limpieza no borre sus archivos. Cómo crear la base, el compose con PostgreSQL incluido y las copias de seguridad están en la guía [PostgreSQL](postgresql.md).
+Por defecto Pulso guarda los datos en un archivo SQLite, `/data/ocicat.db`, y no hace falta configurar nada. Si prefieres un servidor **PostgreSQL** (14 a 17), define `OCICAT_DATABASE_URL`. Una instalación nueva empieza vacía y con **su propia carpeta de datos**: Pulso no pasa los datos de SQLite a PostgreSQL, y no arranca con una base que no es la de su carpeta de datos (lo apunta en `/data/database.json`) para que la limpieza no borre sus archivos. Cómo crear la base, el compose con PostgreSQL incluido y las copias de seguridad están en la guía [PostgreSQL](postgresql.md).
 
-| Variable               | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PULSO_DATABASE_URL`   | La base PostgreSQL, como dirección: `postgres://usuario:clave@servidor:5432/pulso` (también vale `postgresql://`). Para cifrar la conexión añade `?sslmode=require`, o `?sslmode=verify-full` para comprobar además el certificado. Si la clave tiene caracteres especiales (`@`, `/`, `:`, `#`), escríbelos codificados (por ejemplo `@` es `%40`). Vacía o sin definir: SQLite. Otro esquema → Pulso no arranca.                                                                                                                                                                 |
-| `PULSO_DATABASE_POOL`  | Cuántas conexiones abre Pulso a PostgreSQL a la vez. Por defecto `10`; entre `2` y `50`. Pulso usa una más, aparte, para el bloqueo que se explica abajo.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `PULSO_ADOPT_DATABASE` | El código de un solo uso (12 caracteres) que da el mensaje de Pulso cuando se niega a arrancar con una base que no es la de su carpeta de datos. Con él, la carpeta pasa a ser de la base que se abre (los archivos de la otra instalación se borrarán). Otro valor no adopta nada. El código lleva un valor al azar guardado en `/data/.adopt-nonce` que se borra al adoptar: después ya no hace nada, ni aunque se restaure una copia o se borre `database.json`. Quítala. Ver [La carpeta de datos es de una sola base](postgresql.md#la-carpeta-de-datos-es-de-una-sola-base). |
+| Variable                | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_DATABASE_URL`   | La base PostgreSQL, como dirección: `postgres://usuario:clave@servidor:5432/ocicat` (también vale `postgresql://`). Para cifrar la conexión añade `?sslmode=require`, o `?sslmode=verify-full` para comprobar además el certificado. Si la clave tiene caracteres especiales (`@`, `/`, `:`, `#`), escríbelos codificados (por ejemplo `@` es `%40`). Vacía o sin definir: SQLite. Otro esquema → Pulso no arranca.                                                                                                                                                                |
+| `OCICAT_DATABASE_POOL`  | Cuántas conexiones abre Pulso a PostgreSQL a la vez. Por defecto `10`; entre `2` y `50`. Pulso usa una más, aparte, para el bloqueo que se explica abajo.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `OCICAT_ADOPT_DATABASE` | El código de un solo uso (12 caracteres) que da el mensaje de Pulso cuando se niega a arrancar con una base que no es la de su carpeta de datos. Con él, la carpeta pasa a ser de la base que se abre (los archivos de la otra instalación se borrarán). Otro valor no adopta nada. El código lleva un valor al azar guardado en `/data/.adopt-nonce` que se borra al adoptar: después ya no hace nada, ni aunque se restaure una copia o se borre `database.json`. Quítala. Ver [La carpeta de datos es de una sola base](postgresql.md#la-carpeta-de-datos-es-de-una-sola-base). |
 
 Al arrancar, Pulso:
 
 - **Prueba la conexión hasta 3 veces en unos 10 segundos.** Si el servidor no responde, o rechaza el usuario o la contraseña (eso no se reintenta), Pulso no arranca y dice en una línea a qué servidor (`servidor:puerto/base`) y por qué. **Nunca muestra la dirección completa ni la contraseña.**
-- **Toma un bloqueo para ser el único Pulso de esa base.** Pulso funciona como un solo proceso: un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar («Another Pulso is already using this database») hasta que el primero se detenga. Por eso la conexión tiene que ser de sesión: directa a PostgreSQL o a un PgBouncer en modo «session». Los agrupadores en modo «transaction» no se admiten.
+- **Toma un bloqueo para ser el único Pulso de esa base.** Pulso funciona como un solo proceso: un segundo Pulso con la misma `OCICAT_DATABASE_URL` se niega a arrancar («Another Ocicat is already using this database») hasta que el primero se detenga. Por eso la conexión tiene que ser de sesión: directa a PostgreSQL o a un PgBouncer en modo «session». Los agrupadores en modo «transaction» no se admiten.
 - **Comprueba la versión:** con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro.
-- **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor, y `pulso backup --files-only` para `secret.key` y los archivos ([PostgreSQL](postgresql.md#copias-de-seguridad)).
+- **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor, y `ocicat backup --files-only` para `secret.key` y los archivos ([PostgreSQL](postgresql.md#copias-de-seguridad)).
 
 `GET /api/v1/health` responde `{"ok":true,"database":"postgres"}` (o `"sqlite"`): dice qué base usa, pero no dónde está. Mientras Pulso se cierra responde **503**, como el resto de peticiones nuevas.
 
@@ -56,63 +56,63 @@ La contraseña se guarda cifrada con la clave de la instalación (`/data/secret.
 
 ### Con variables de entorno
 
-Si defines `PULSO_SMTP_URL`, **manda el entorno**: la pantalla muestra el servidor como «Configurado por el entorno», en solo lectura y sin la contraseña, y no deja guardar otro; el botón de prueba sigue funcionando. Para volver a la pantalla, quita estas variables y reinicia.
+Si defines `OCICAT_SMTP_URL`, **manda el entorno**: la pantalla muestra el servidor como «Configurado por el entorno», en solo lectura y sin la contraseña, y no deja guardar otro; el botón de prueba sigue funcionando. Para volver a la pantalla, quita estas variables y reinicia.
 
-| Variable          | Qué hace                                                                                                                                                                                                                                                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PULSO_SMTP_URL`  | Servidor de correo, como dirección: `smtps://usuario:clave@smtp.miempresa.com:465` (TLS) o `smtp://usuario:clave@smtp.miempresa.com:587` (STARTTLS). Tiene que empezar por `smtp://` o `smtps://`; si no, Pulso no arranca. Si la clave tiene caracteres especiales (`@`, `/`, `:`), escríbelos codificados (por ejemplo `@` es `%40`). |
-| `PULSO_MAIL_FROM` | Remitente: `Pulso <no-reply@miempresa.com>`. **Obligatoria si pones `PULSO_SMTP_URL`.**                                                                                                                                                                                                                                                 |
+| Variable           | Qué hace                                                                                                                                                                                                                                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_SMTP_URL`  | Servidor de correo, como dirección: `smtps://usuario:clave@smtp.miempresa.com:465` (TLS) o `smtp://usuario:clave@smtp.miempresa.com:587` (STARTTLS). Tiene que empezar por `smtp://` o `smtps://`; si no, Pulso no arranca. Si la clave tiene caracteres especiales (`@`, `/`, `:`), escríbelos codificados (por ejemplo `@` es `%40`). |
+| `OCICAT_MAIL_FROM` | Remitente: `Ocicat <no-reply@miempresa.com>`. **Obligatoria si pones `OCICAT_SMTP_URL`.**                                                                                                                                                                                                                                               |
 
 ## Entrar con Google o GitHub
 
 Es opcional. Para cada servicio hacen falta **las dos variables**; si falta una, ese botón no aparece.
 
-| Variable                     | Qué hace                      |
-| ---------------------------- | ----------------------------- |
-| `PULSO_GOOGLE_CLIENT_ID`     | ID de cliente de Google.      |
-| `PULSO_GOOGLE_CLIENT_SECRET` | Secreto de cliente de Google. |
-| `PULSO_GITHUB_CLIENT_ID`     | ID de cliente de GitHub.      |
-| `PULSO_GITHUB_CLIENT_SECRET` | Secreto de cliente de GitHub. |
+| Variable                      | Qué hace                      |
+| ----------------------------- | ----------------------------- |
+| `OCICAT_GOOGLE_CLIENT_ID`     | ID de cliente de Google.      |
+| `OCICAT_GOOGLE_CLIENT_SECRET` | Secreto de cliente de Google. |
+| `OCICAT_GITHUB_CLIENT_ID`     | ID de cliente de GitHub.      |
+| `OCICAT_GITHUB_CLIENT_SECRET` | Secreto de cliente de GitHub. |
 
 Al crear la aplicación en Google (consola de Google Cloud, «Credenciales», cliente OAuth de tipo «Aplicación web») o en GitHub («Settings», «Developer settings», «OAuth Apps»), te piden la **URL de vuelta** (también llamada «redirect URI» o «callback»). Tiene que ser exactamente:
 
-- Google: `<PULSO_PUBLIC_URL>/api/v1/auth/oauth/google/callback`
-- GitHub: `<PULSO_PUBLIC_URL>/api/v1/auth/oauth/github/callback`
+- Google: `<OCICAT_PUBLIC_URL>/api/v1/auth/oauth/google/callback`
+- GitHub: `<OCICAT_PUBLIC_URL>/api/v1/auth/oauth/github/callback`
 
 Por ejemplo, `https://tablero.miempresa.com/api/v1/auth/oauth/google/callback`. Si no coincide al carácter, el servicio rechaza el inicio de sesión.
 
 ## Almacenamiento S3
 
-Por defecto los adjuntos se guardan en el disco, dentro de `/data/files`. Si prefieres un servicio compatible con S3 (un tipo de almacenamiento de archivos en internet que ofrecen muchos proveedores: AWS S3, Cloudflare R2, Backblaze B2, DigitalOcean Spaces, Wasabi, MinIO…), define estas variables. **Las cuatro primeras son obligatorias en cuanto pones cualquiera de las `PULSO_S3_*`.**
+Por defecto los adjuntos se guardan en el disco, dentro de `/data/files`. Si prefieres un servicio compatible con S3 (un tipo de almacenamiento de archivos en internet que ofrecen muchos proveedores: AWS S3, Cloudflare R2, Backblaze B2, DigitalOcean Spaces, Wasabi, MinIO…), define estas variables. **Las cuatro primeras son obligatorias en cuanto pones cualquiera de las `OCICAT_S3_*`.**
 
-| Variable                     | Qué hace                                                                                                                                                                                                                                                                   |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PULSO_S3_ENDPOINT`          | El servidor del servicio, solo `https://servidor`, sin ruta (`https://s3.eu-west-1.amazonaws.com`).                                                                                                                                                                        |
-| `PULSO_S3_BUCKET`            | El nombre del bucket (el «cubo» donde el servicio S3 guarda los archivos, como una carpeta raíz). Tiene que existir ya.                                                                                                                                                    |
-| `PULSO_S3_ACCESS_KEY_ID`     | ID de la clave de acceso.                                                                                                                                                                                                                                                  |
-| `PULSO_S3_SECRET_ACCESS_KEY` | Secreto de la clave de acceso. Guárdalo solo en `.env` o en el panel de tu plataforma.                                                                                                                                                                                     |
-| `PULSO_S3_REGION`            | Región. Por defecto `auto`, que sirve para R2 y la mayoría. **En AWS tienes que ponerla** (`eu-west-1`…).                                                                                                                                                                  |
-| `PULSO_S3_PREFIX`            | Carpeta dentro del bucket. Por defecto `pulso/`. Sin `.` ni `..`.                                                                                                                                                                                                          |
-| `PULSO_S3_PATH_STYLE`        | `1`: el bucket va en la ruta (`https://servidor/bucket/…`). `0`: va en el nombre del servidor (`https://bucket.servidor/…`). Por defecto es `0` solo en `amazonaws.com` y `1` en los demás. **Un bucket de AWS con puntos en el nombre necesita `PULSO_S3_PATH_STYLE=1`.** |
+| Variable                      | Qué hace                                                                                                                                                                                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_S3_ENDPOINT`          | El servidor del servicio, solo `https://servidor`, sin ruta (`https://s3.eu-west-1.amazonaws.com`).                                                                                                                                                                         |
+| `OCICAT_S3_BUCKET`            | El nombre del bucket (el «cubo» donde el servicio S3 guarda los archivos, como una carpeta raíz). Tiene que existir ya.                                                                                                                                                     |
+| `OCICAT_S3_ACCESS_KEY_ID`     | ID de la clave de acceso.                                                                                                                                                                                                                                                   |
+| `OCICAT_S3_SECRET_ACCESS_KEY` | Secreto de la clave de acceso. Guárdalo solo en `.env` o en el panel de tu plataforma.                                                                                                                                                                                      |
+| `OCICAT_S3_REGION`            | Región. Por defecto `auto`, que sirve para R2 y la mayoría. **En AWS tienes que ponerla** (`eu-west-1`…).                                                                                                                                                                   |
+| `OCICAT_S3_PREFIX`            | Carpeta dentro del bucket. Por defecto `ocicat/`. Sin `.` ni `..`.                                                                                                                                                                                                          |
+| `OCICAT_S3_PATH_STYLE`        | `1`: el bucket va en la ruta (`https://servidor/bucket/…`). `0`: va en el nombre del servidor (`https://bucket.servidor/…`). Por defecto es `0` solo en `amazonaws.com` y `1` en los demás. **Un bucket de AWS con puntos en el nombre necesita `OCICAT_S3_PATH_STYLE=1`.** |
 
 Permisos de la clave: necesita **`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` y también `s3:ListBucket`** (la limpieza de archivos huérfanos recorre el bucket). Basta con que los tenga sobre el bucket (y el prefijo, si lo cambias).
 
 Al arrancar, Pulso prueba el almacenamiento (lista, escribe, lee y borra un archivo de prueba). Si algo falla, **no arranca** y dice cuál: `403 AccessDenied (list)` es que falta un permiso, `404 NoSuchBucket` que el bucket no existe, `ECONNREFUSED` que no llega al servidor.
 
-Con S3 no rige el mínimo de espacio libre en disco (`PULSO_MIN_FREE_MB`), y **la copia de seguridad de Pulso no incluye los adjuntos**: el bucket necesita su propia copia o su versionado ([Copias](backups-and-upgrades.md#qué-no-incluye)).
+Con S3 no rige el mínimo de espacio libre en disco (`OCICAT_MIN_FREE_MB`), y **la copia de seguridad de Pulso no incluye los adjuntos**: el bucket necesita su propia copia o su versionado ([Copias](backups-and-upgrades.md#qué-no-incluye)).
 
 ### Pasar de disco a S3
 
 Pulso **no mueve** por ti los adjuntos que ya están en el disco: al activar S3 empieza a guardar y a leer en el bucket, y los archivos antiguos de `/data/files` dejan de encontrarse. Lo más sencillo es activar S3 **antes** de que haya adjuntos. Si ya los hay:
 
 1. Haz una copia ([Copias](backups-and-upgrades.md)).
-2. Copia al bucket cada archivo de `/data/files/<dos letras>/<identificador>` con el nombre `<PULSO_S3_PREFIX><identificador>` (todos juntos, sin las carpetas de dos letras), con la herramienta de tu proveedor.
-3. Pon las variables `PULSO_S3_*` y reinicia con `docker compose up -d`.
+2. Copia al bucket cada archivo de `/data/files/<dos letras>/<identificador>` con el nombre `<OCICAT_S3_PREFIX><identificador>` (todos juntos, sin las carpetas de dos letras), con la herramienta de tu proveedor.
+3. Pon las variables `OCICAT_S3_*` y reinicia con `docker compose up -d`.
 4. Comprueba que se abre un adjunto antiguo. Solo entonces borra `/data/files`.
 
 ## Detrás de un proxy
 
-### `PULSO_TRUST_PROXY`
+### `OCICAT_TRUST_PROXY`
 
 Pulso necesita saber la dirección real de quien se conecta (para limitar intentos de entrada). Detrás de un proxy, esa dirección llega en la cabecera `X-Forwarded-For`.
 
@@ -124,7 +124,7 @@ Con `1` y Pulso expuesto sin proxy, cualquiera puede inventarse su dirección y 
 
 ## Cookie de sesión
 
-El nombre de la cookie de sesión sale **solo de `PULSO_PUBLIC_URL`**, nunca de lo que diga la petición (`Host`, `X-Forwarded-Proto`):
+El nombre de la cookie de sesión sale **solo de `OCICAT_PUBLIC_URL`**, nunca de lo que diga la petición (`Host`, `X-Forwarded-Proto`):
 
 - **Con `https://`** la sesión va en `__Host-ocicat_session`, con `Secure`, `Path=/` y sin `Domain`. El navegador no deja que otro sitio la ponga ni la pise, tampoco un subdominio hermano (`blog.miempresa.com` junto a `tablero.miempresa.com`). Una cookie `ocicat_session` sin prefijo no vale como sesión en https, aunque llegue: Pulso la ignora (y al cerrar sesión borra la que haya dejado su propio dominio).
 - **Con `http://localhost`** (desarrollo) va en `ocicat_session`, porque los navegadores rechazan una cookie `__Host-` que no sea `Secure`. Ahí un subdominio hermano sí podría plantar una cookie con ese nombre, pero `http://` solo se admite en `localhost`.
@@ -134,7 +134,7 @@ El nombre de la cookie de sesión sale **solo de `PULSO_PUBLIC_URL`**, nunca de 
 
 ## Zona horaria
 
-### `PULSO_TIMEZONE`
+### `OCICAT_TIMEZONE`
 
 La zona horaria con la que Pulso decide qué día es "hoy" para los **ciclos** y a qué hora sale el **resumen diario** por correo: un ciclo se cierra y sus tareas sin terminar pasan al siguiente cuando el día de su último día ya terminó en esa zona, y el resumen de cada persona sale a la hora que eligió, contada en esa zona. Es un nombre de zona IANA, como `America/Guayaquil`, `America/Mexico_City` o `Europe/Madrid`. Por defecto `UTC`.
 
@@ -142,13 +142,13 @@ Pónla en la zona de tu equipo: con `UTC`, un ciclo que termina el viernes se tr
 
 ## Módulo y licencia
 
-### `PULSO_EXTENSION_DISABLED`
+### `OCICAT_EXTENSION_DISABLED`
 
 Con `1`, Pulso arranca sin cargar el módulo que tenga guardado en la carpeta de datos (ni activa uno que se suba mientras tanto): sirve para arrancar si un módulo impide que Pulso funcione bien. El módulo y sus datos se quedan donde están, y la pantalla de la licencia dice que está desactivado. Sin definir, vacía o `0`, Pulso lo carga como siempre. Otro valor y Pulso no arranca y lo dice en una línea.
 
 ## Disco
 
-### `PULSO_MIN_FREE_MB`
+### `OCICAT_MIN_FREE_MB`
 
 Espacio libre, en megabytes, que debe quedar en el volumen tras cada subida de un archivo al disco. Por defecto `512`. Si queda menos, Pulso rechaza la subida con un aviso en vez de llenar el disco. `0` quita el mínimo. Bájala solo en volúmenes pequeños. No se aplica con S3.
 
@@ -156,7 +156,7 @@ Espacio libre, en megabytes, que debe quedar en el volumen tras cada subida de u
 
 ### `MALLOC_ARENA_MAX` y `MALLOC_MMAP_THRESHOLD_`
 
-La imagen ya las trae puestas: `MALLOC_ARENA_MAX=2` y `MALLOC_MMAP_THRESHOLD_=65536`. No son de Pulso sino del gestor de memoria de Linux (glibc), por eso no empiezan por `PULSO_`. El guion bajo final de `MALLOC_MMAP_THRESHOLD_` forma parte del nombre.
+La imagen ya las trae puestas: `MALLOC_ARENA_MAX=2` y `MALLOC_MMAP_THRESHOLD_=65536`. No son de Pulso sino del gestor de memoria de Linux (glibc), por eso no empiezan por `OCICAT_`. El guion bajo final de `MALLOC_MMAP_THRESHOLD_` forma parte del nombre.
 
 - `MALLOC_ARENA_MAX=2`: dos zonas de memoria («arenas») para todo el proceso, en vez de hasta ocho por núcleo.
 - `MALLOC_MMAP_THRESHOLD_=65536`: los bloques de 64 KB o más (trozos de archivos, exportaciones, subidas) se piden aparte y vuelven al sistema en cuanto se liberan.
@@ -175,7 +175,7 @@ Un tablero se puede publicar **en solo lectura** con un enlace: quien lo tenga l
 
 ### Quién puede crearlo
 
-Los **administradores del espacio** (y los de la instalación), en **Ajustes del proyecto → Compartir**. Los miembros y los invitados no ven esa pestaña, y los tokens de los agentes (MCP y API) no pueden crear, ver ni desactivar un enlace. Hay **un enlace activo por proyecto**, con la forma `<PULSO_PUBLIC_URL>/public/<código>`.
+Los **administradores del espacio** (y los de la instalación), en **Ajustes del proyecto → Compartir**. Los miembros y los invitados no ven esa pestaña, y los tokens de los agentes (MCP y API) no pueden crear, ver ni desactivar un enlace. Hay **un enlace activo por proyecto**, con la forma `<OCICAT_PUBLIC_URL>/public/<código>`.
 
 El enlace es del proyecto, no de quien lo creó: sigue funcionando aunque esa persona deje el espacio o deje de ser administradora. Cualquier administrador del espacio lo ve en Compartir y puede cambiarlo o desactivarlo.
 
@@ -212,7 +212,7 @@ Cada dirección IP tiene dos límites, que se cuentan por separado:
 - **600 lecturas cada 15 minutos** de enlaces que funcionan. Con la actualización de cada minuto, da para unas 40 pestañas abiertas desde la misma dirección. Si se pasa, la página sigue mostrando lo último que cargó, con un aviso discreto, y lo vuelve a intentar al minuto siguiente.
 - **30 códigos que no existen cada 15 minutos.** A partir del 31, esa dirección recibe «Demasiadas visitas» (429) hasta que pasen los 15 minutos. Esto frena el ruido de quien prueba direcciones al azar, pero **no es lo que protege el enlace** (lo protege el código, imposible de adivinar). Pulso busca el código **antes** de contar el fallo: desde una dirección ya bloqueada, un enlace bueno se sigue abriendo, y cada intento le sigue costando a la base una consulta (rápida, por índice).
 
-La dirección es la que ve Pulso según [`PULSO_TRUST_PROXY`](#pulso_trust_proxy). Si Pulso no confía en tu proxy, todos los visitantes llegan con la dirección del proxy y **comparten** los dos límites: las 600 lecturas dan entonces para unas 40 pantallas abiertas en total, y quien pruebe 30 códigos falsos bloquea a todos los que abran un enlace equivocado. Comprueba que el proxy está bien configurado si vas a dejar el tablero abierto en muchas pantallas.
+La dirección es la que ve Pulso según [`OCICAT_TRUST_PROXY`](#ocicat_trust_proxy). Si Pulso no confía en tu proxy, todos los visitantes llegan con la dirección del proxy y **comparten** los dos límites: las 600 lecturas dan entonces para unas 40 pantallas abiertas en total, y quien pruebe 30 códigos falsos bloquea a todos los que abran un enlace equivocado. Comprueba que el proxy está bien configurado si vas a dejar el tablero abierto en muchas pantallas.
 
 ## Imagen de la pantalla de inicio de sesión
 
@@ -231,7 +231,7 @@ Sin imagen, las pantallas de entrada quedan como siempre: la tarjeta centrada.
 
 Estas dos variables existen para las pruebas automáticas de Pulso (las e2e del correo), que no pueden esperar minutos. **No las pongas en una instalación de verdad**: sin ellas, Pulso usa los valores pensados para el uso real. Si una no es un número entero válido, Pulso no arranca y lo dice en una línea.
 
-| Variable              | Qué hace                                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PULSO_MAIL_DELAY_MS` | Cuánto espera un aviso en la bandeja de salida para salir agrupado con otros, en milisegundos. Por defecto `120000` (2 minutos). `0` o más.       |
-| `PULSO_MAIL_EVERY_MS` | Cada cuánto revisa Pulso el correo pendiente y los resúmenes diarios que tocan, en milisegundos. Por defecto `30000` (30 segundos). `1000` o más. |
+| Variable               | Qué hace                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_MAIL_DELAY_MS` | Cuánto espera un aviso en la bandeja de salida para salir agrupado con otros, en milisegundos. Por defecto `120000` (2 minutos). `0` o más.       |
+| `OCICAT_MAIL_EVERY_MS` | Cada cuánto revisa Pulso el correo pendiente y los resúmenes diarios que tocan, en milisegundos. Por defecto `30000` (30 segundos). `1000` o más. |

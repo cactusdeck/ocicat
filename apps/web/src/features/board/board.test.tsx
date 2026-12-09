@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -535,7 +535,7 @@ describe("the default layout", () => {
 		);
 		first.view.unmount();
 		const second = await renderApp("/w/acme/p/PUL/list");
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		expect(second.path()).toBe("/w/acme/p/PUL/list");
 		second.view.unmount();
 		const third = await renderApp("/w/acme/p/PUL");
@@ -650,11 +650,11 @@ describe("focus, announcements and notices around a move", () => {
 		await open(user, "PUL-1");
 		await choose(user, "En curso · Al principio");
 		await waitFor(() =>
-			expect(document.getElementById("pulso-live")).toHaveTextContent(
+			expect(document.getElementById("ocicat-live")).toHaveTextContent(
 				"PUL-1 se movió a En curso",
 			),
 		);
-		expect(document.getElementById("pulso-live")).toHaveAttribute(
+		expect(document.getElementById("ocicat-live")).toHaveAttribute(
 			"aria-live",
 			"polite",
 		);

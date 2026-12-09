@@ -4,7 +4,7 @@ import {
 	type ProjectDTO,
 	TOKEN_EXPIRY_DAYS,
 	type TokenScope,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type FormEvent,
 	type RefObject,

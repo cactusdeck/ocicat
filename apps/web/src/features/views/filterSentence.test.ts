@@ -1,4 +1,4 @@
-import type { TaskFilter } from "@cactusdeck/pulso-shared";
+import type { TaskFilter } from "@ocicat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { activateLocale, t } from "../../i18n";
 import {
@@ -14,7 +14,7 @@ const lookups: SentenceLookups = {
 		["u2", { name: "Beto Ruiz" }],
 	]),
 	labels: new Map([["l1", { name: "Bug" }]]),
-	projects: new Map([["p1", { name: "Pulso" }]]),
+	projects: new Map([["p1", { name: "Ocicat" }]]),
 };
 const flat = (filter: TaskFilter) =>
 	filterSentence(filter, lookups, t).map((c) => ({
@@ -73,7 +73,7 @@ describe("filterSentence", () => {
 				op: "is",
 				values: ["sin etiqueta", "Bug"],
 			},
-			{ field: "project", label: "proyecto", op: "is", values: ["Pulso"] },
+			{ field: "project", label: "proyecto", op: "is", values: ["Ocicat"] },
 		]);
 	});
 

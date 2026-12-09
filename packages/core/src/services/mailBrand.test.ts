@@ -25,12 +25,12 @@ const BRAND: MailBrand = {
 	logoUrl: null,
 	accent: "#1a7f55",
 	accentText: "#ffffff",
-	publicUrl: "https://pulso.test",
+	publicUrl: "https://ocicat.test",
 	footer: undefined,
 };
-const CREDIT = { es: "Enviado con Pulso", en: "Sent with Pulso" };
+const CREDIT = { es: "Enviado con Ocicat", en: "Sent with Ocicat" };
 const CUSTOM = { subject: "Asunto", html: "<p>Custom</p>", text: "Custom" };
-const SECRET = "https://pulso.test/invite/the-secret-token";
+const SECRET = "https://ocicat.test/invite/the-secret-token";
 const MARKER = "the template failed on purpose";
 
 /** What a module could throw that cannot be read. */
@@ -77,11 +77,11 @@ describe("renderMail's footer", () => {
 		expect(text).not.toContain(CREDIT[locale]);
 		expect(text).not.toContain("null");
 		expect(html).not.toContain("null");
-		expect(text).toContain("Acme: https://pulso.test");
+		expect(text).toContain("Acme: https://ocicat.test");
 	});
 
 	it("null keeps the unsubscribe link", () => {
-		const url = "https://pulso.test/unsubscribe/x";
+		const url = "https://ocicat.test/unsubscribe/x";
 		const { html, text } = renderMail({ ...BRAND, footer: null }, "es", BODY, {
 			unsubscribeUrl: url,
 		});
@@ -392,7 +392,7 @@ describe("renderBrandedMail", () => {
 	});
 });
 
-describe("the six mails Pulso writes", () => {
+describe("the six mails Ocicat writes", () => {
 	const KEYS: Record<MailTemplateName, string[]> = {
 		invitation: ["inviteUrl", "inviterName", "workspaceName"],
 		notice: ["inboxUrl", "items", "more", "unsubscribeUrl"],
@@ -439,7 +439,7 @@ describe("the six mails Pulso writes", () => {
 				true,
 				true,
 			]);
-			// Pulso's own headers stay whatever the template.
+			// Ocicat's own headers stay whatever the template.
 			expect(Object.keys(m.headers ?? {})).toEqual(
 				name === "notice" || name === "digest"
 					? ["List-Unsubscribe", "List-Unsubscribe-Post"]
@@ -489,11 +489,11 @@ describe("the six mails Pulso writes", () => {
 			expect(Object.values(vars).every((v) => typeof v === "string")).toBe(
 				true,
 			);
-			expect(vars.instanceUrl).toBe("https://pulso.test");
+			expect(vars.instanceUrl).toBe("https://ocicat.test");
 			const link = LINKS[name];
 			const others = Object.entries(vars).filter(([k]) => k !== link?.[0]);
 			if (link)
-				expect(vars[link[0]]?.startsWith(`https://pulso.test${link[1]}`)).toBe(
+				expect(vars[link[0]]?.startsWith(`https://ocicat.test${link[1]}`)).toBe(
 					true,
 				);
 			// Random tokens are 43 characters of base64url; nothing else carries one.
@@ -518,7 +518,7 @@ describe("the six mails Pulso writes", () => {
 		});
 		await w.send.notice();
 		await w.send.digest();
-		const url = `https://pulso.test/w/${w.ws.slug}/t/PUL-1`;
+		const url = `https://ocicat.test/w/${w.ws.slug}/t/PUL-1`;
 		expect(JSON.parse(seen.notice?.items ?? "")).toEqual([
 			expect.objectContaining({ text: `PUL-1 · ${title}`, url }),
 		]);

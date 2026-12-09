@@ -1,8 +1,8 @@
 import { Agent, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createTask, type Policy, runTx, schema } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
+import { createTask, type Policy, runTx, schema } from "@ocicat/core";
+import { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -16,7 +16,7 @@ import { createClient, TEST_SESSION_COOKIE } from "../../testing/client";
 import { bootWork } from "../../testing/work";
 import { sessionCookieName } from "../session";
 
-// The boundary between Pulso and a module's routes: who the caller is, what
+// The boundary between Ocicat and a module's routes: who the caller is, what
 // crosses it in both directions, and what a deactivation may leave behind.
 // No assertion here prints a token, a cookie or an Authorization header:
 // those are compared as booleans and counts.
@@ -101,7 +101,7 @@ afterEach(async () => {
 	}
 });
 
-/** What Pulso logged as an error, kept off the console. */
+/** What Ocicat logged as an error, kept off the console. */
 function capturedErrors() {
 	const lines: string[] = [];
 	vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
@@ -225,7 +225,7 @@ describe("who host.auth.signIn believes is calling", {
 		"a nested fetch with another env": (c, signIn) =>
 			nested(signIn).fetch(c.req.raw, { actor: null }),
 	};
-	/** A request Pulso never handed over. */
+	/** A request Ocicat never handed over. */
 	const otherRequest: Record<string, Shape> = {
 		"a rebuilt Request": (c, signIn) =>
 			nested(signIn).fetch(new Request(c.req.raw)),
@@ -295,7 +295,7 @@ describe("who host.auth.signIn believes is calling", {
 	);
 
 	describe.each(Object.entries(otherRequest))(
-		"a request Pulso did not hand over, %s",
+		"a request Ocicat did not hand over, %s",
 		(_name, shape) => {
 			it("is refused, whoever sent it, and changes nothing", async () => {
 				const w = await entering(shape);
@@ -312,7 +312,7 @@ describe("who host.auth.signIn believes is calling", {
 		},
 	);
 
-	it("refuses a request that carried a Bearer Pulso could not read", async () => {
+	it("refuses a request that carried a Bearer Ocicat could not read", async () => {
 		const w = await entering((c, signIn) => signIn(c));
 		w.ext.probe.signInAs = w.gus.user.id;
 		const before = await w.sessions(w.gus.user.id);
@@ -356,7 +356,7 @@ describe("who host.auth.signIn believes is calling", {
 		const res = await w.script().get(`${EXT}/enter`);
 		// Not a path a header can carry: not an in-app path, so `/`.
 		expect(res.status).toBe(302);
-		expect(res.res.headers.get("location")).toBe("https://pulso.test/");
+		expect(res.res.headers.get("location")).toBe("https://ocicat.test/");
 		expect(logged).toEqual([]);
 	});
 
@@ -369,7 +369,7 @@ describe("who host.auth.signIn believes is calling", {
 		w.ext.probe.signInAs = w.gus.user.id;
 		const res = await w.script().get(`${EXT}/enter`);
 		expect(res.res.headers.get("location")).toBe(
-			"https://pulso.test/w/%E6%97%A5%E6%9C%AC",
+			"https://ocicat.test/w/%E6%97%A5%E6%9C%AC",
 		);
 	});
 });
@@ -674,7 +674,7 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 		expect((await send(port, `${EXT}/body`).done).text).toBe("one,two");
 	});
 
-	// A response whose own fields throw when read: Pulso reads them while the
+	// A response whose own fields throw when read: Ocicat reads them while the
 	// call is still its own, never later in the Node listener.
 	const malformed: Record<string, () => Response> = {
 		"a statusText that throws, no body": () =>
@@ -700,7 +700,7 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 		return res;
 	}
 	it.each(Object.entries(malformed))(
-		"a response with %s is Pulso's 500 on the wire, logged, and lets go at once",
+		"a response with %s is Ocicat's 500 on the wire, logged, and lets go at once",
 		async (_name, make) => {
 			const logged = capturedErrors();
 			const w = await world((routes) => {
@@ -742,7 +742,7 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 		["a rejected object", () => Promise.reject({ password: "hunter2" })],
 	];
 	it.each(notErrors)(
-		"%s thrown by a route or a file is Pulso's 500, logged",
+		"%s thrown by a route or a file is Ocicat's 500, logged",
 		async (_name, fail) => {
 			const logged = capturedErrors();
 			const w = await world(
@@ -933,7 +933,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 			["a session", { origin: FOREIGN, ...session }],
 			[
 				"a session of this origin",
-				{ origin: "https://pulso.test", ...session },
+				{ origin: "https://ocicat.test", ...session },
 			],
 			["a session without Origin", session],
 			["another cookie", { origin: FOREIGN, cookie: "own=1" }],
@@ -994,7 +994,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 		const c = w.script();
 		const res = await c.post(ACS, "SAMLResponse=abc", { origin: FOREIGN });
 		expect(res.status).toBe(302);
-		expect(res.res.headers.get("location")).toBe("https://pulso.test/w/acme");
+		expect(res.res.headers.get("location")).toBe("https://ocicat.test/w/acme");
 		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(true);
 		const me = await c.get("/auth/me");
 		expect(me.status).toBe(200);
@@ -1120,7 +1120,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 		expect(w.seen.filter((s) => s.signedIn)).toEqual([]);
 	});
 
-	it("no other route of the module or of Pulso skips it", async () => {
+	it("no other route of the module or of Ocicat skips it", async () => {
 		const w = await sso();
 		const headers = { ...w.cookieOf(w.ana), origin: FOREIGN };
 		for (const path of [
@@ -1589,7 +1589,7 @@ describe("a module's errors in the request's language", {
 	it("a plain string thrown by its route is the same in both", async () => {
 		const w = await world((routes, host) => {
 			routes.get("/plain", () => {
-				throw new host.shared.PulsoError("conflict", "Plain text");
+				throw new host.shared.OcicatError("conflict", "Plain text");
 			});
 		});
 		for (const lang of ["es", "en"] as const) {
@@ -1601,11 +1601,11 @@ describe("a module's errors in the request's language", {
 		}
 	});
 
-	it("both sides of a PulsoError its policy throws survive the way back", async () => {
+	it("both sides of an OcicatError its policy throws survive the way back", async () => {
 		let armed = false;
 		const policy: Policy = async (_q, next) => {
 			if (armed)
-				throw new PulsoError("forbidden", {
+				throw new OcicatError("forbidden", {
 					es: "El módulo no lo permite",
 					en: "The module does not allow it",
 				});
@@ -1640,7 +1640,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 	const unreadable: Record<string, () => unknown> = {
 		"a message getter that throws": () => withGetter("message", boom),
 		"a message getter that throws an API error": () =>
-			withGetter("message", () => new PulsoError("conflict", SECRET)),
+			withGetter("message", () => new OcicatError("conflict", SECRET)),
 		"a stack getter that throws": () => withGetter("stack", boom),
 		"a message whose toString throws": () =>
 			withMessage({
@@ -1736,7 +1736,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 		);
 
 		it.each(["route", "rethrown", "asset"] as const)(
-			"thrown by a %s is Pulso's 500, and the call leaves",
+			"thrown by a %s is Ocicat's 500, and the call leaves",
 			async (from) => {
 				const logged = logging();
 				const w = await world(
@@ -1778,7 +1778,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 			},
 		);
 
-		it("thrown by its policy on a route of Pulso's is Pulso's 500", async () => {
+		it("thrown by its policy on a route of Ocicat's is Ocicat's 500", async () => {
 			logging();
 			let armed = false;
 			const policy: Policy = async (_q, next) => {
@@ -1801,7 +1801,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 			expect(res.headers["cache-control"]).toBe("no-store");
 		});
 
-		it("thrown by its listener inside a write of Pulso's is Pulso's 500, undone", async () => {
+		it("thrown by its listener inside a write of Ocicat's is Ocicat's 500, undone", async () => {
 			logging();
 			let armed = false;
 			const taskEvents = async () => {
@@ -1920,19 +1920,19 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 		db.select = select;
 		if (res === "late") throw new Error("the socket did not close");
 		expect(tells(res.text)).toBe(false);
-		// For who runs Pulso it is still in the log.
+		// For who runs Ocicat it is still in the log.
 		expect(w.t.ctx.warnings.join("\n")).toContain("s3cr3t");
 	});
 
 	const apiErrors: Record<string, () => unknown> = {
 		"details that cannot be read": () =>
-			Object.defineProperty(new PulsoError("conflict", "x"), "details", {
+			Object.defineProperty(new OcicatError("conflict", "x"), "details", {
 				get() {
 					throw boom();
 				},
 			}),
 		"details that cannot be written": () =>
-			new PulsoError("conflict", "x", {
+			new OcicatError("conflict", "x", {
 				toJSON() {
 					throw boom();
 				},
@@ -1945,7 +1945,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 			}),
 	};
 	it.each(Object.entries(apiErrors))(
-		"an API error with %s is Pulso's 500",
+		"an API error with %s is Ocicat's 500",
 		async (_name, make) => {
 			logging();
 			const w = await world((routes) => {
@@ -1967,7 +1967,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 				{},
 				{
 					getPrototypeOf() {
-						throw new PulsoError("conflict", SECRET);
+						throw new OcicatError("conflict", SECRET);
 					},
 				},
 			);
@@ -2011,7 +2011,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 		await releasedAtOnce(w);
 	});
 
-	it("a bodiless response that cannot be read is Pulso's 500", async () => {
+	it("a bodiless response that cannot be read is Ocicat's 500", async () => {
 		const logged = logging();
 		const w = await world((routes) => {
 			// Not a `Response` of the process's own: that one copies its inner state.

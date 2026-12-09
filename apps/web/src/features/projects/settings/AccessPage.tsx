@@ -2,7 +2,7 @@ import type {
 	MemberDTO,
 	ProjectAccessDTO,
 	ProjectVisibility,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useState } from "react";
 import { useProjectAccess, useSetProjectAccess } from "../../../api/projects";
 import { useMembers, useTeams } from "../../../api/queries";

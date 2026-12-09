@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fireIntersection } from "../../test/intersection";
@@ -399,7 +399,7 @@ describe("grouped and sortable task list", () => {
 				},
 			},
 		);
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		await user.click(screen.getByRole("link", { name: "Tablero" }));
 		await waitFor(() => expect(path()).toContain("/board"));
 		expect(query(path()).get("view")).toBe("v9");

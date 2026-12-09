@@ -7,7 +7,7 @@ import {
 	ImportSource,
 	StartImportInput,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { makeProject, makeStatuses } from "./fixtures";
 import type { FakeDb } from "./handlers";

@@ -1,5 +1,5 @@
 // One PostgreSQL for the checks that need a real one (`pnpm e2e`, `pnpm check:perf` with
-// PULSO_PERF_DB=postgres, `pnpm check:rss --postgres`): the superuser URL in PULSO_TEST_PG_URL
+// OCICAT_PERF_DB=postgres, `pnpm check:rss --postgres`): the superuser URL in OCICAT_TEST_PG_URL
 // (CI's postgres service), or else, with Docker, a throwaway `postgres:16` started here and
 // removed at the end (`docker rm -f -v`). The Debian image on purpose: it sorts text by the
 // language (not by bytes, like Alpine's musl does), so a text column that escaped COLLATE "C"
@@ -50,8 +50,8 @@ export function databaseUrl(serverUrl, name) {
 }
 
 /**
- * Which databases `pnpm e2e` runs on, from PULSO_E2E_DB (`sqlite`, `postgres` or `all`).
- * Unset: `all` when PostgreSQL can be had (PULSO_TEST_PG_URL or Docker), else `sqlite` with a
+ * Which databases `pnpm e2e` runs on, from OCICAT_E2E_DB (`sqlite`, `postgres` or `all`).
+ * Unset: `all` when PostgreSQL can be had (OCICAT_TEST_PG_URL or Docker), else `sqlite` with a
  * note. Asked for explicitly, PostgreSQL that cannot be had is an error.
  */
 export function e2eDatabases({ asked, url, docker }) {
@@ -60,16 +60,16 @@ export function e2eDatabases({ asked, url, docker }) {
 		if (can) return { db: "all", note: null };
 		return {
 			db: "sqlite",
-			note: "The PostgreSQL chain (light-es-pg) is skipped: Docker is not available and PULSO_TEST_PG_URL is not set. Start Docker, or set PULSO_TEST_PG_URL to a superuser URL of a PostgreSQL for tests.",
+			note: "The PostgreSQL chain (light-es-pg) is skipped: Docker is not available and OCICAT_TEST_PG_URL is not set. Start Docker, or set OCICAT_TEST_PG_URL to a superuser URL of a PostgreSQL for tests.",
 		};
 	}
 	if (!["sqlite", "postgres", "all"].includes(asked))
 		throw new Error(
-			`PULSO_E2E_DB=${asked}: use sqlite|postgres|all (unset: all when PostgreSQL can be had).`,
+			`OCICAT_E2E_DB=${asked}: use sqlite|postgres|all (unset: all when PostgreSQL can be had).`,
 		);
 	if (asked !== "sqlite" && !can)
 		throw new Error(
-			`PULSO_E2E_DB=${asked} needs PostgreSQL: set PULSO_TEST_PG_URL to a superuser URL, or start Docker.`,
+			`OCICAT_E2E_DB=${asked} needs PostgreSQL: set OCICAT_TEST_PG_URL to a superuser URL, or start Docker.`,
 		);
 	return { db: asked, note: null };
 }
@@ -82,8 +82,8 @@ export function hasDocker() {
 	return r.status === 0;
 }
 
-/** The URL in PULSO_TEST_PG_URL, or null. */
-export const urlFromEnv = () => process.env.PULSO_TEST_PG_URL?.trim() || null;
+/** The URL in OCICAT_TEST_PG_URL, or null. */
+export const urlFromEnv = () => process.env.OCICAT_TEST_PG_URL?.trim() || null;
 
 // postgres-js, as the server has it (the repository root does not depend on it).
 let postgresJs;
@@ -164,7 +164,7 @@ export function removeContainer(name) {
  * network, with the container's name as host). `stop()` removes it with its volumes.
  */
 export async function startPostgres({ label = "check", network } = {}) {
-	const name = `pulso-pg-${label}-${process.pid}-${randomBytes(3).toString("hex")}`;
+	const name = `ocicat-pg-${label}-${process.pid}-${randomBytes(3).toString("hex")}`;
 	const password = randomBytes(18).toString("hex");
 	const stop = () => removeContainer(name);
 	try {
@@ -225,12 +225,12 @@ async function waitForConnections(url) {
 }
 
 /**
- * The PostgreSQL to use: PULSO_TEST_PG_URL, or a throwaway container when Docker is there,
- * or null. `stop()` removes what this started (nothing for PULSO_TEST_PG_URL).
+ * The PostgreSQL to use: OCICAT_TEST_PG_URL, or a throwaway container when Docker is there,
+ * or null. `stop()` removes what this started (nothing for OCICAT_TEST_PG_URL).
  */
 export async function postgresSource({ label } = {}) {
 	const url = urlFromEnv();
-	if (url) return { url, from: "PULSO_TEST_PG_URL", stop: () => {} };
+	if (url) return { url, from: "OCICAT_TEST_PG_URL", stop: () => {} };
 	if (!hasDocker()) return null;
 	const started = await startPostgres({ label });
 	return {

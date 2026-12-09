@@ -2,7 +2,7 @@ import {
 	LICENSE_PROBLEMS,
 	type LicenseProblem,
 	type LicenseStatus,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type ChangeEvent,
 	type FormEvent,
@@ -79,7 +79,7 @@ type UploadFailure = { message: string; detail: string | null };
 const isProblem = (value: unknown): value is LicenseProblem =>
 	LICENSE_PROBLEMS.some((p) => p === value);
 
-/** Why the server refused a key or a file: its `details.problem`, or 413 (from Pulso or a proxy in front). */
+/** Why the server refused a key or a file: its `details.problem`, or 413 (from Ocicat or a proxy in front). */
 function refusalOf(error: unknown): Refusal | null {
 	if (!(error instanceof ApiError)) return null;
 	if (error.status === 413) return { problem: "too_large", detail: null };
@@ -100,7 +100,7 @@ function fullDate(day: string, locale: Locale): string {
 	}).format(Date.UTC(year, month - 1, date));
 }
 
-/** The words of a problem; `other_version` names the `<major>.<minor>` of the Pulso that runs. */
+/** The words of a problem; `other_version` names the `<major>.<minor>` of the Ocicat that runs. */
 function useProblemWords(): (problem: LicenseProblem) => string {
 	const t = useT();
 	const version = useInstance().data?.version ?? "";

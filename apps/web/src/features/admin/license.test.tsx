@@ -2,7 +2,7 @@ import {
 	LICENSE_PROBLEMS,
 	type LicenseProblem,
 	type LicenseStatus,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { activateLocale } from "../../i18n";
@@ -293,7 +293,7 @@ describe("the module", () => {
 		).toBeInTheDocument();
 	});
 
-	it("for another version, it says which one to download (the Pulso that runs)", async () => {
+	it("for another version, it says which one to download (the Ocicat that runs)", async () => {
 		const { user } = await open({
 			modules: { another: { problem: "other_version" } },
 		});
@@ -340,7 +340,7 @@ describe("the module", () => {
 			"the server",
 			{ code: "too_large", message: "La petición es demasiado grande" },
 		],
-		// A proxy's own page: no code of Pulso's, only the status says it.
+		// A proxy's own page: no code of Ocicat's, only the status says it.
 		["a proxy before it", { code: "", message: "" }],
 	])("413 from %s reads as too large", async (_, body) => {
 		const { user, db } = await open();
@@ -470,7 +470,7 @@ describe("the module", () => {
 		expect(
 			await screen.findByText("Desactivado por el entorno"),
 		).toBeInTheDocument();
-		expect(screen.getByText(/PULSO_EXTENSION_DISABLED=1/)).toBeInTheDocument();
+		expect(screen.getByText(/OCICAT_EXTENSION_DISABLED=1/)).toBeInTheDocument();
 	});
 
 	it("a saved file that no longer verifies shows its problem, with no name", async () => {

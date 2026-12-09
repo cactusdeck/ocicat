@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
@@ -45,7 +45,7 @@ async function fire(rt: FakeRealtime, e: LiveEvent) {
 		rt.event(e);
 	});
 }
-const said = () => document.getElementById("pulso-live")?.textContent ?? "";
+const said = () => document.getElementById("ocicat-live")?.textContent ?? "";
 const link = (title: string) =>
 	screen.getByRole("link", { name: title }) as HTMLElement;
 const moveTo = (db: Seeded, n: number, statusId: string) => {
@@ -55,7 +55,7 @@ const moveTo = (db: Seeded, n: number, statusId: string) => {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
-	document.getElementById("pulso-live")?.remove();
+	document.getElementById("ocicat-live")?.remove();
 	vi.restoreAllMocks();
 });
 

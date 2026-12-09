@@ -1,9 +1,4 @@
-import {
-	MCP_TOOL_INPUTS,
-	PulsoError,
-	type Text,
-	z,
-} from "@cactusdeck/pulso-shared";
+import { MCP_TOOL_INPUTS, OcicatError, type Text, z } from "@ocicat/shared";
 import type { ExtensionTool } from "./types";
 
 /** A tool's final name. */
@@ -43,7 +38,7 @@ export function invalidParts(what: Text | string): Text {
 export function plannedTools(id: string, tools: unknown): ModuleTool[] {
 	if (tools === undefined) return [];
 	const bad = (what: Text): never => {
-		throw new PulsoError("validation", invalidParts(what));
+		throw new OcicatError("validation", invalidParts(what));
 	};
 	if (!Array.isArray(tools))
 		return bad({ es: "tools no es una lista", en: "tools is not a list" });
@@ -74,8 +69,8 @@ export function plannedTools(id: string, tools: unknown): ModuleTool[] {
 			});
 		if (Object.hasOwn(MCP_TOOL_INPUTS, name))
 			return wrong({
-				es: "ya es una herramienta de Pulso",
-				en: "is already a Pulso tool",
+				es: "ya es una herramienta de Ocicat",
+				en: "is already an Ocicat tool",
 			});
 		if (names.has(name))
 			return wrong({ es: "está repetida", en: "is repeated" });

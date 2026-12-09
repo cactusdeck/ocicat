@@ -5,12 +5,12 @@ import {
 	type CycleDTO,
 	type LabelDTO,
 	MCP_LIST_MAX,
+	OcicatError,
 	type ProjectDTO,
-	PulsoError,
 	type StatusDTO,
 	type TaskPageDTO,
 	type TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -56,7 +56,7 @@ import { resolveWorkspace } from "./workspaces";
 const DEFAULT_QUEUE_LIMIT = 20;
 
 const badCursor = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{ es: "El cursor no es válido", en: "The cursor is not valid" },
 		{ field: "cursor" },
@@ -219,7 +219,7 @@ export async function claimTask(
 	return runTx(ctx, async (tx) => {
 		const { task, project } = await loadForClaim(ctx, actor, taskRef, tx, opts);
 		if (actor.kind !== "user")
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: "Solo una persona o un agente puede tomar una tarea",
 				en: "Only a person or an agent can take a task",
 			});
@@ -229,7 +229,7 @@ export async function claimTask(
 			.where(eq(statuses.id, task.statusId))
 			.limit(1);
 		if (category?.category === "done" || category?.category === "canceled")
-			throw new PulsoError(
+			throw new OcicatError(
 				"conflict",
 				{ es: "Esa tarea ya está cerrada", en: "That task is already closed" },
 				{
@@ -239,7 +239,7 @@ export async function claimTask(
 		const now = ctx.now();
 		const current = (await activeClaims(tx, [task.id], now)).get(task.id);
 		if (current && current.userId !== actor.userId)
-			throw new PulsoError(
+			throw new OcicatError(
 				"conflict",
 				{
 					es: `${current.name} ya tiene tomada esta tarea`,
@@ -264,7 +264,7 @@ export async function claimTask(
 			await canSeeMilestones(ctx, actor, project.workspaceId, tx),
 		);
 		if (!summary)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos esa tarea",
 				en: "We could not find that task",
 			});
@@ -316,7 +316,7 @@ export async function releaseClaim(
 					.from(users)
 					.where(eq(users.id, row.userId))
 					.limit(1);
-				throw new PulsoError(
+				throw new OcicatError(
 					"forbidden",
 					{
 						es: "Esa tarea la tiene tomada otra persona",

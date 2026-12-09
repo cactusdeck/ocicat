@@ -1,4 +1,3 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import {
 	type Announcements,
 	DndContext,
@@ -13,6 +12,7 @@ import {
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import {
 	type DragEvent,
 	memo,

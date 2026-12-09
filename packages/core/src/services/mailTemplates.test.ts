@@ -2,7 +2,7 @@ import {
 	DEFAULT_ACCENT,
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { instanceSettings } from "../db/schema";
 import { createTestCtx } from "../testing/harness";
@@ -14,7 +14,7 @@ const brand: MailBrand = {
 	logoUrl: null,
 	accent: "#1a7f55",
 	accentText: "#ffffff",
-	publicUrl: "https://pulso.test",
+	publicUrl: "https://ocicat.test",
 	footer: undefined,
 };
 
@@ -25,11 +25,11 @@ describe("renderMail", () => {
 		const { text, html } = renderMail(brand, "es", [
 			{ kind: "heading", text: HOSTILE },
 			{ kind: "paragraph", text: HOSTILE },
-			{ kind: "button", text: HOSTILE, url: "https://pulso.test/a?b=1&c=2" },
+			{ kind: "button", text: HOSTILE, url: "https://ocicat.test/a?b=1&c=2" },
 			{
 				kind: "list",
 				items: [
-					{ text: HOSTILE, meta: HOSTILE, url: "https://pulso.test/t/1" },
+					{ text: HOSTILE, meta: HOSTILE, url: "https://ocicat.test/t/1" },
 				],
 			},
 		]);
@@ -37,10 +37,10 @@ describe("renderMail", () => {
 		expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
 		expect(html).toContain("Acme &lt;Team&gt;");
 		expect(html).not.toContain("Acme <Team>");
-		expect(html).toContain('href="https://pulso.test/a?b=1&amp;c=2"');
+		expect(html).toContain('href="https://ocicat.test/a?b=1&amp;c=2"');
 		expect(text).toContain(HOSTILE);
-		expect(text).toContain("https://pulso.test/a?b=1&c=2");
-		expect(text).toContain("https://pulso.test/t/1");
+		expect(text).toContain("https://ocicat.test/a?b=1&c=2");
+		expect(text).toContain("https://ocicat.test/t/1");
 		expect(text).not.toContain("&lt;");
 	});
 
@@ -48,7 +48,7 @@ describe("renderMail", () => {
 		const { html } = renderMail(
 			{ ...brand, accent: "#ffeb3b", accentText: "#1c1c1c" },
 			"es",
-			[{ kind: "button", text: "Open", url: "https://pulso.test/x" }],
+			[{ kind: "button", text: "Open", url: "https://ocicat.test/x" }],
 		);
 		expect(html).toMatch(/background(-color)?:\s*#ffeb3b/);
 		expect(html).toMatch(/[^-]color:\s*#1c1c1c/);
@@ -56,11 +56,11 @@ describe("renderMail", () => {
 
 	it("shows the installation's logo by its public URL, or its name without one", () => {
 		const withLogo = renderMail(
-			{ ...brand, logoUrl: "https://pulso.test/brand/abc" },
+			{ ...brand, logoUrl: "https://ocicat.test/brand/abc" },
 			"es",
 			[{ kind: "paragraph", text: "Hello" }],
 		);
-		expect(withLogo.html).toContain('src="https://pulso.test/brand/abc"');
+		expect(withLogo.html).toContain('src="https://ocicat.test/brand/abc"');
 		expect(withLogo.html).toContain('alt="Acme &lt;Team&gt;"');
 		const noLogo = renderMail(brand, "es", [
 			{ kind: "paragraph", text: "Hello" },
@@ -80,21 +80,21 @@ describe("renderMail", () => {
 		expect(text).not.toContain("javascript:");
 	});
 
-	it("signs every mail with the fixed Pulso line, in Spanish and in English", () => {
+	it("signs every mail with the fixed Ocicat line, in Spanish and in English", () => {
 		const body = [{ kind: "paragraph" as const, text: "x" }];
 		const es = renderMail(brand, "es", body);
 		const en = renderMail(brand, "en", body);
-		expect(es.text).toContain("Enviado con Pulso");
-		expect(es.html).toContain("Enviado con Pulso");
-		expect(en.text).toContain("Sent with Pulso");
-		expect(en.html).toContain("Sent with Pulso");
+		expect(es.text).toContain("Enviado con Ocicat");
+		expect(es.html).toContain("Enviado con Ocicat");
+		expect(en.text).toContain("Sent with Ocicat");
+		expect(en.html).toContain("Sent with Ocicat");
 		expect(es.html).toContain('lang="es"');
 		expect(en.html).toContain('lang="en"');
 	});
 
 	it("adds the unsubscribe link to the footer only when given, in the reader's language", () => {
 		const body = [{ kind: "paragraph" as const, text: "x" }];
-		const url = "https://pulso.test/unsubscribe/tok";
+		const url = "https://ocicat.test/unsubscribe/tok";
 		const es = renderMail(brand, "es", body, { unsubscribeUrl: url });
 		const en = renderMail(brand, "en", body, { unsubscribeUrl: url });
 		expect(es.text).toContain(`Dejar de recibir estos correos: ${url}`);
@@ -110,10 +110,10 @@ describe("renderMail", () => {
 	it("puts the body's first link before any other URL of the text", () => {
 		const { text } = renderMail(brand, "es", [
 			{ kind: "paragraph", text: "Hello" },
-			{ kind: "button", text: "Accept", url: "https://pulso.test/invite/t" },
+			{ kind: "button", text: "Accept", url: "https://ocicat.test/invite/t" },
 		]);
 		expect(text.match(/https:\/\/\S+/)?.[0]).toBe(
-			"https://pulso.test/invite/t",
+			"https://ocicat.test/invite/t",
 		);
 	});
 
@@ -123,28 +123,28 @@ describe("renderMail", () => {
 				kind: "list",
 				items: [
 					{ text: "PUL-1 Fix it", meta: "Ana mentioned you" },
-					{ text: "PUL-2 Ship", url: "https://pulso.test/w/a/t/PUL-2" },
+					{ text: "PUL-2 Ship", url: "https://ocicat.test/w/a/t/PUL-2" },
 				],
 			},
 		]);
 		expect(text).toContain("- PUL-1 Fix it (Ana mentioned you)");
-		expect(text).toContain("- PUL-2 Ship\n  https://pulso.test/w/a/t/PUL-2");
+		expect(text).toContain("- PUL-2 Ship\n  https://ocicat.test/w/a/t/PUL-2");
 		expect(html).toContain("<li");
-		expect(html).toContain('href="https://pulso.test/w/a/t/PUL-2"');
+		expect(html).toContain('href="https://ocicat.test/w/a/t/PUL-2"');
 	});
 });
 
 describe("loadMailBrand", () => {
-	it("defaults: the name Pulso, the default accent, no logo", async () => {
+	it("defaults: the name Ocicat, the default accent, no logo", async () => {
 		const ctx = await createTestCtx();
 		const b = await loadMailBrand(ctx, "es");
 		const light = resolveTheme(DEFAULT_ACCENT).colors.light;
 		expect(b).toEqual({
-			instanceName: "Pulso",
+			instanceName: "Ocicat",
 			logoUrl: null,
 			accent: light.accent,
 			accentText: light.accentContrast,
-			publicUrl: "https://pulso.test",
+			publicUrl: "https://ocicat.test",
 			footer: undefined,
 		});
 	});
@@ -169,7 +169,7 @@ describe("loadMailBrand", () => {
 		const b = await loadMailBrand(ctx, "es");
 		const light = resolveTheme("#ffeb3b").colors.light;
 		expect(b.instanceName).toBe("Acme");
-		expect(b.logoUrl).toBe(`https://pulso.test/brand/${logo}`);
+		expect(b.logoUrl).toBe(`https://ocicat.test/brand/${logo}`);
 		expect(b.accent).toBe(light.accent);
 		expect(b.accentText).toBe(light.accentContrast);
 	});

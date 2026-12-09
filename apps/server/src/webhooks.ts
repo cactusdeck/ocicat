@@ -24,13 +24,13 @@ import {
 	WEBHOOK_BATCH,
 	type WebhookAddressCheck,
 	webhookDeliveryById,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	DEFAULT_APP_NAME,
-	PulsoError,
+	OcicatError,
 	type Text,
 	type WebhookDeliveryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Config } from "./config";
 
 /**
@@ -40,7 +40,7 @@ import type { Config } from "./config";
  * `buildWebhookBody` with the creator's permissions). This loop posts both,
  * signed, and records what came back (core decides retries and the pause).
  * Delivery is at least once: a crash between the POST and the record sends it
- * again with the same `Pulso-Delivery` id, so the receiver can drop duplicates.
+ * again with the same `Ocicat-Delivery` id, so the receiver can drop duplicates.
  *
  * Nothing here logs a URL, a secret or a signature.
  */
@@ -114,7 +114,7 @@ export class TargetRefused extends Error {
 }
 
 export type Lookup = (host: string) => Promise<string[]>;
-/** Is this address and port the server itself (so a webhook would call back into Pulso)? */
+/** Is this address and port the server itself (so a webhook would call back into Ocicat)? */
 export type IsSelf = (
 	address: string,
 	port: number,
@@ -198,7 +198,7 @@ export async function checkTarget(
 		isSelf: IsSelf;
 		/** Longest wait for the name to resolve (defaults to `POST_TIMEOUT_MS`). */
 		timeoutMs?: number;
-		/** What the app is called, for the refusal that names it ("Pulso" by default). */
+		/** What the app is called, for the refusal that names it ("Ocicat" by default). */
 		appName?: () => string;
 	},
 ): Promise<WebhookTarget> {
@@ -270,7 +270,7 @@ export async function checkTarget(
 				true,
 			);
 		// Before "private": behind a proxy the public host may resolve to a
-		// private or loopback address, and "it is Pulso" is the useful answer.
+		// private or loopback address, and "it is Ocicat" is the useful answer.
 		if (await opts.isSelf(address, port, host))
 			throw new TargetRefused(
 				"self",
@@ -703,14 +703,14 @@ export function createWebhookRunner(
 	async function deliverNow(deliveryId: string): Promise<WebhookDeliveryDTO> {
 		const d = await loadPendingEventDelivery(ctx, deliveryId);
 		if (!d)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos esa entrega",
 				en: "We could not find that delivery",
 			});
 		await deliverEvent(d, true);
 		const dto = await webhookDeliveryById(ctx, deliveryId);
 		if (!dto)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos esa entrega",
 				en: "We could not find that delivery",
 			});
@@ -788,7 +788,7 @@ export function webhookAddressCheck(opts: {
 	appName?: () => string;
 	log?: (line: string) => void;
 }): WebhookAddressCheck {
-	const { log = (line) => console.warn(`[pulso] ${line}`), ...rules } = opts;
+	const { log = (line) => console.warn(`[ocicat] ${line}`), ...rules } = opts;
 	return async (url, allowPrivate, who) => {
 		try {
 			await checkTarget(url, { allowPrivate, ...rules });
@@ -798,7 +798,7 @@ export function webhookAddressCheck(opts: {
 				log(
 					`Webhook address rejected on save (${who.subject}, the person saving does not administer the installation): ${e.reason}, ${e.message}`,
 				);
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "No se puede usar esa dirección",
@@ -810,7 +810,7 @@ export function webhookAddressCheck(opts: {
 					},
 				);
 			}
-			throw new PulsoError("validation", e.text, {
+			throw new OcicatError("validation", e.text, {
 				field: "url",
 				reason: e.reason,
 			});

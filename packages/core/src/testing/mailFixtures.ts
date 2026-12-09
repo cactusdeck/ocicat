@@ -16,7 +16,7 @@ import { as, setupTasks } from "./taskFixtures";
 export const MAIL_DAY = "2026-01-01";
 
 /**
- * A world where each of the six mails Pulso writes has something to say, all
+ * A world where each of the six mails Ocicat writes has something to say, all
  * in `locale`: Ana (admin) assigns Bob a task due today, and Cyra has an
  * address to verify. Each entry of `send` makes one and answers it.
  */
@@ -28,7 +28,7 @@ export async function mailWorld(
 	const { ctx, ana, bob, ws, project } = s;
 	const cyra = await seedUser(ctx, {
 		name: "Cyra",
-		email: "cyra@pulso.test",
+		email: "cyra@ocicat.test",
 		emailVerifiedAt: null,
 	});
 	await ctx.db.update(users).set({ locale });
@@ -56,7 +56,7 @@ export async function mailWorld(
 		invitation: () =>
 			mailed(() =>
 				createInvitation(ctx, as(ana.id), ws.id, {
-					email: "new@pulso.test",
+					email: "new@ocicat.test",
 					role: "member",
 					teamIds: [],
 				}),

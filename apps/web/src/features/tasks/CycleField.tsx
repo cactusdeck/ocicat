@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO } from "@ocicat/shared";
 import { useCycles } from "../../api/cycles";
 import { useT } from "../../i18n";
 import { Field, Select, type SelectOption } from "../../ui";

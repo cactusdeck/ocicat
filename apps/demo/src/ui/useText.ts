@@ -1,6 +1,6 @@
 // The demo's words in the language the app shows.
-import type { Text } from "@cactusdeck/pulso-shared";
-import { useLocale } from "@cactusdeck/pulso-web/src/i18n";
+import type { Text } from "@ocicat/shared";
+import { useLocale } from "@ocicat/web/src/i18n";
 
 export function useText() {
 	const { locale } = useLocale();

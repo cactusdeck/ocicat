@@ -9,7 +9,7 @@ import {
 	type TaskType,
 	type TemplateBody,
 	type TemplateDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { useCustomFields } from "../../../api/customFields";
 import { useLabels } from "../../../api/labels";

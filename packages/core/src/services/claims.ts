@@ -1,4 +1,4 @@
-import type { TaskClaimDTO } from "@cactusdeck/pulso-shared";
+import type { TaskClaimDTO } from "@ocicat/shared";
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { taskClaims, users } from "../db/schema";
 import type { DbOrTx, Tx } from "../db/types";

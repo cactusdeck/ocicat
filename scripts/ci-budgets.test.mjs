@@ -46,14 +46,14 @@ test("the postgres job has a postgres:16 service and points the tests at it", ()
 	);
 	assert.match(
 		postgresJob,
-		/PULSO_TEST_PG_URL: postgres:\/\/\S+@localhost:5432\/postgres/,
+		/OCICAT_TEST_PG_URL: postgres:\/\/\S+@localhost:5432\/postgres/,
 	);
 	assert.doesNotMatch(postgresJob, /image: postgres:16-alpine/);
 });
 
 test("the postgres job runs both suites twice, the e2e chain, check:perf and check:rss on PostgreSQL", () => {
 	const runs = stepsOf(postgresJob);
-	for (const pkg of ["@cactusdeck/pulso-core", "@cactusdeck/pulso-server"])
+	for (const pkg of ["@ocicat/core", "@ocicat/server"])
 		for (const script of ["test:pg", "test:postgres"])
 			assert.ok(
 				runs.includes(`pnpm --filter ${pkg} ${script} --maxWorkers=50%`),
@@ -65,10 +65,10 @@ test("the postgres job runs both suites twice, the e2e chain, check:perf and che
 		"pnpm check:rss --postgres",
 	])
 		assert.ok(runs.includes(step), step);
-	assert.match(postgresJob, /PULSO_E2E_DB: postgres\s*\n\s+run: pnpm e2e/);
+	assert.match(postgresJob, /OCICAT_E2E_DB: postgres\s*\n\s+run: pnpm e2e/);
 	assert.match(
 		postgresJob,
-		/PULSO_PERF_DB: postgres\s*\n\s+run: pnpm check:perf/,
+		/OCICAT_PERF_DB: postgres\s*\n\s+run: pnpm check:perf/,
 	);
 });
 
@@ -78,7 +78,7 @@ test("the postgres job runs both suites twice, the e2e chain, check:perf and che
 test("the postgres job runs the bulk_update budget (R1) strictly against the service", () => {
 	assert.match(
 		postgresJob,
-		/PULSO_PERF: "1"\s*\n\s+PULSO_TEST_DB: postgres\s*\n\s+run: pnpm --filter @cactusdeck\/pulso-core exec vitest run src\/services\/noticeMail\.perf\.test\.ts/,
+		/OCICAT_PERF: "1"\s*\n\s+OCICAT_TEST_DB: postgres\s*\n\s+run: pnpm --filter @ocicat\/core exec vitest run src\/services\/noticeMail\.perf\.test\.ts/,
 	);
 });
 
@@ -88,19 +88,19 @@ test("the session undo budget runs in check:perf:core and strictly against the s
 	const perfCore = JSON.parse(
 		readFileSync(new URL("package.json", root), "utf8"),
 	).scripts["check:perf:core"];
-	assert.match(perfCore, /^PULSO_PERF=1 /);
+	assert.match(perfCore, /^OCICAT_PERF=1 /);
 	assert.ok(
 		perfCore.includes("src/services/undoSession.perf.test.ts"),
 		"check:perf:core",
 	);
 	assert.match(
 		postgresJob,
-		/PULSO_PERF: "1"\s*\n\s+PULSO_TEST_DB: postgres\s*\n\s+run: pnpm --filter @cactusdeck\/pulso-core exec vitest run [^\n]*src\/services\/undoSession\.perf\.test\.ts/,
+		/OCICAT_PERF: "1"\s*\n\s+OCICAT_TEST_DB: postgres\s*\n\s+run: pnpm --filter @ocicat\/core exec vitest run [^\n]*src\/services\/undoSession\.perf\.test\.ts/,
 	);
 });
 
 test("the ci job's e2e stays on SQLite (PostgreSQL is the postgres job's)", () => {
-	assert.match(ciJob, /PULSO_E2E_DB: sqlite\s*\n\s+run: pnpm e2e/);
+	assert.match(ciJob, /OCICAT_E2E_DB: sqlite\s*\n\s+run: pnpm e2e/);
 });
 
 test("both PostgreSQL test scripts exist in core and server", () => {
@@ -108,10 +108,10 @@ test("both PostgreSQL test scripts exist in core and server", () => {
 		const own = JSON.parse(
 			readFileSync(new URL(`${dir}/package.json`, root), "utf8"),
 		).scripts;
-		assert.equal(own["test:pg"], "PULSO_TEST_DB=pglite vitest run", dir);
+		assert.equal(own["test:pg"], "OCICAT_TEST_DB=pglite vitest run", dir);
 		assert.equal(
 			own["test:postgres"],
-			"PULSO_TEST_DB=postgres vitest run",
+			"OCICAT_TEST_DB=postgres vitest run",
 			dir,
 		);
 	}

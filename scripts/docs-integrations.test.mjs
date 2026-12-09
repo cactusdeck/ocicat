@@ -256,7 +256,7 @@ for (const l of LANGS) {
 const nodeExample = (l) => {
 	const [code] = blocks(guide(l, "webhooks"), "js");
 	assert.ok(
-		code?.includes("verifyPulsoSignature"),
+		code?.includes("verifyOcicatSignature"),
 		"the Node example is missing",
 	);
 	return code;
@@ -271,17 +271,17 @@ async function loadNodeExample(code) {
 
 for (const l of LANGS) {
 	test(`${l.lang}: the Node example accepts a good signature and refuses every bad one`, async () => {
-		const { verifyPulsoSignature } = await loadNodeExample(nodeExample(l));
+		const { verifyOcicatSignature } = await loadNodeExample(nodeExample(l));
 		const secret = "whsec_test_secret";
 		const body = '{"id":"e1","event":"task.created","note":"ñ é"}';
 		const now = 1_790_000_000_000;
 		const t = Math.floor(now / 1000);
 		assert.equal(
-			verifyPulsoSignature(secret, sign(secret, t, body), body, now),
+			verifyOcicatSignature(secret, sign(secret, t, body), body, now),
 			true,
 		);
 		assert.equal(
-			verifyPulsoSignature(
+			verifyOcicatSignature(
 				secret,
 				sign(secret, t, body),
 				Buffer.from(body),
@@ -291,31 +291,31 @@ for (const l of LANGS) {
 			"a Buffer body",
 		);
 		assert.equal(
-			verifyPulsoSignature("other", sign(secret, t, body), body, now),
+			verifyOcicatSignature("other", sign(secret, t, body), body, now),
 			false,
 		);
 		assert.equal(
-			verifyPulsoSignature(secret, sign(secret, t, body), `${body} `, now),
+			verifyOcicatSignature(secret, sign(secret, t, body), `${body} `, now),
 			false,
 			"a changed body",
 		);
 		assert.equal(
-			verifyPulsoSignature(secret, sign(secret, t - 301, body), body, now),
+			verifyOcicatSignature(secret, sign(secret, t - 301, body), body, now),
 			false,
 			"too old",
 		);
 		assert.equal(
-			verifyPulsoSignature(secret, sign(secret, t + 301, body), body, now),
+			verifyOcicatSignature(secret, sign(secret, t + 301, body), body, now),
 			false,
 			"too new",
 		);
 		assert.equal(
-			verifyPulsoSignature(secret, sign(secret, t - 299, body), body, now),
+			verifyOcicatSignature(secret, sign(secret, t - 299, body), body, now),
 			true,
 		);
 		for (const bad of [undefined, "", "garbage", `t=${t},v1=zz`, `t=${t}`])
 			assert.equal(
-				verifyPulsoSignature(secret, bad, body, now),
+				verifyOcicatSignature(secret, bad, body, now),
 				false,
 				String(bad),
 			);
@@ -333,7 +333,7 @@ for (const l of LANGS) {
 			return t.skip("Python 3.10 or newer is not installed");
 		const [code] = blocks(guide(l, "webhooks"), "python");
 		assert.ok(
-			code?.includes("verify_pulso_signature"),
+			code?.includes("verify_ocicat_signature"),
 			"the Python example is missing",
 		);
 		const secret = "whsec_test_secret";
@@ -345,7 +345,7 @@ for (const l of LANGS) {
 				[
 					"-I",
 					"-c",
-					`${code}\nimport sys\nprint(verify_pulso_signature(sys.argv[1], sys.argv[2], sys.argv[3].encode(), float(sys.argv[4])))`,
+					`${code}\nimport sys\nprint(verify_ocicat_signature(sys.argv[1], sys.argv[2], sys.argv[3].encode(), float(sys.argv[4])))`,
 					secret,
 					header,
 					text,

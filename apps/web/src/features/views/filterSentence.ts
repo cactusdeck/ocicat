@@ -9,7 +9,7 @@ import {
 	STATUS_CATEGORIES,
 	TASK_TYPES,
 	type TaskFilter,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { MessageKey, t as translate } from "../../i18n";
 
 type Translate = typeof translate;

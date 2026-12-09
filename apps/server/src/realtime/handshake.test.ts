@@ -127,7 +127,7 @@ describe("GET /api/v1/realtime: handshake, auth and origin", () => {
 	});
 
 	it("watching a real workspace the person does not belong to says bye access", async () => {
-		const { createWorkspace } = await import("@cactusdeck/pulso-core");
+		const { createWorkspace } = await import("@ocicat/core");
 		const r = await bootRealtime();
 		const other = await createWorkspace(r.t.ctx, r.admin, {
 			name: "Another team",

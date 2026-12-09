@@ -18,7 +18,7 @@ import { TemplateBody } from "./template";
  * workspace export, no milestones for guests. Instants are milliseconds since
  * epoch (as in the API); calendar days `YYYY-MM-DD`.
  */
-export const PULSO_EXPORT_FORMAT = 1;
+export const OCICAT_EXPORT_FORMAT = 1;
 
 export const ExportWorkspace = z.object({
 	id: z.string(),
@@ -163,10 +163,10 @@ export const ExportTask = z.object({
 });
 export type ExportTask = z.infer<typeof ExportTask>;
 
-export const PulsoExport = z
+export const OcicatExport = z
 	.object({
 		format: z.literal("ocicat-export"),
-		version: z.literal(PULSO_EXPORT_FORMAT),
+		version: z.literal(OCICAT_EXPORT_FORMAT),
 		scope: z.enum(["workspace", "project"]),
 		generatedAt: z.number(),
 		workspace: ExportWorkspace,
@@ -187,7 +187,7 @@ export const PulsoExport = z
 		people: z.array(ExportPerson),
 	})
 	.strict();
-export type PulsoExport = z.infer<typeof PulsoExport>;
+export type OcicatExport = z.infer<typeof OcicatExport>;
 
 /** CSV columns, one row per task (Spanish; `CSV_COLUMNS_EN` in the same order). */
 export const CSV_COLUMNS = [
@@ -266,14 +266,14 @@ const fileSafe = (text: string): string =>
 
 /**
  * `<app>-<workspace slug or project key>-<YYYY-MM-DD>.<ext>`, where `<app>` is
- * `pulso`, or the app's name in lowercase when an extension renames it (left
+ * `ocicat`, or the app's name in lowercase when an extension renames it (left
  * out when none of it is safe in a file name).
  */
 export function exportFileName(
 	name: string,
 	day: string,
 	ext: "json" | "csv",
-	app = "Pulso",
+	app = "Ocicat",
 ): string {
 	const prefix = fileSafe(app).toLowerCase();
 	const base = `${fileSafe(name) || "export"}-${day}.${ext}`;

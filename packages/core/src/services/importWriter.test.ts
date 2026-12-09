@@ -3,7 +3,7 @@ import {
 	IMPORT_CHUNK_TASKS,
 	type ImportJobDTO,
 	type StartImportInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { asc, eq, isNotNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { dialectOf } from "../db/dialect";
@@ -222,7 +222,7 @@ describe("writing an import", () => {
 			(await s.ctx.db.select().from(labels)).map((l) => l.name).sort(),
 		).toEqual(["BUG", "frontend", "payments"]);
 
-		// Comments in order, with their dates; an author not mapped writes through Pulso.
+		// Comments in order, with their dates; an author not mapped writes through Ocicat.
 		const said = await s.ctx.db
 			.select()
 			.from(comments)

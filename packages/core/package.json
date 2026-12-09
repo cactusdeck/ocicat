@@ -1,5 +1,5 @@
 {
-	"name": "@cactusdeck/pulso-core",
+	"name": "@ocicat/core",
 	"version": "1.0.0-rc.1",
 	"private": true,
 	"license": "AGPL-3.0-only",
@@ -8,8 +8,8 @@
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
 		"test": "vitest run",
-		"test:pg": "PULSO_TEST_DB=pglite vitest run",
-		"test:postgres": "PULSO_TEST_DB=postgres vitest run",
+		"test:pg": "OCICAT_TEST_DB=pglite vitest run",
+		"test:postgres": "OCICAT_TEST_DB=postgres vitest run",
 		"build": "tsc -p tsconfig.json",
 		"db:generate": "node scripts/generate-migrations.mjs",
 		"db:generate:sqlite": "drizzle-kit generate",
@@ -23,7 +23,7 @@
 		"postgres": "3.4.9"
 	},
 	"dependencies": {
-		"@cactusdeck/pulso-shared": "workspace:*",
+		"@ocicat/shared": "workspace:*",
 		"drizzle-orm": "^0.45.4"
 	},
 	"exports": {

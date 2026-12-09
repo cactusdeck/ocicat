@@ -5,8 +5,8 @@ import type {
 	StatusEventSource,
 	TaskEventDTO,
 	TaskEventKind,
-} from "@cactusdeck/pulso-shared";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
+import { OcicatError } from "@ocicat/shared";
 import type { Actor, Ctx } from "../ctx";
 import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
@@ -54,7 +54,7 @@ export function actorVia(actor: Actor): ActorVia {
 }
 
 /**
- * The id of one system run (`Actor.runId`): the id of the extension (or of the part of Pulso)
+ * The id of one system run (`Actor.runId`): the id of the extension (or of the part of Ocicat)
  * that runs it, `:`, and up to 160 characters of its own. An agent session never has a `:`
  * (`<prefix>.mcp-…` or `<prefix>.<name>`), so the two never meet in `agent_session_id`.
  */
@@ -80,7 +80,7 @@ export function eventOrigin(actor: Actor): {
 } {
 	if (actor.kind !== "user") {
 		if (actor.runId !== undefined && !SYSTEM_RUN_ID.test(actor.runId))
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				"A system run id must look like `<extension id>:<id of the run>`",
 				{ field: "runId", reason: BAD_RUN_ID },

@@ -1,8 +1,4 @@
-import type {
-	ByeReason,
-	ClientMessage,
-	LiveEvent,
-} from "@cactusdeck/pulso-shared";
+import type { ByeReason, ClientMessage, LiveEvent } from "@ocicat/shared";
 import { ws } from "msw";
 
 /**

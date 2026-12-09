@@ -4,7 +4,7 @@ import {
 	closedEndDate,
 	daysBetween,
 	nextCycleStart,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Locale, t as translate } from "../../i18n";
 import { formatCalendarDate } from "../tasks/taskDates";
 

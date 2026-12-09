@@ -1,6 +1,6 @@
 /*
  * What each client needs to reach this installation's MCP endpoint. Pure text builders: the
- * address is the one the installation publishes in `ocicat.json` (built from `PULSO_PUBLIC_URL`, not
+ * address is the one the installation publishes in `ocicat.json` (built from `OCICAT_PUBLIC_URL`, not
  * from where the page was opened), the token is optional: without one, clients that speak OAuth
  * ask the person to sign in. `server` is the name the MCP server gives itself (`/instance`'s
  * `branding.mcpName`).
@@ -70,8 +70,8 @@ export function windsurfJson(
 
 /** The stdio bridge reads the token from the environment, so it never shows in a process list. */
 export function bridgeCommand(url: string, token: string | null): string {
-	const run = `npx @cactusdeck/pulso-mcp --url ${url}`;
-	return token ? `PULSO_TOKEN=${token} ${run}` : run;
+	const run = `npx ocicat-mcp --url ${url}`;
+	return token ? `OCICAT_TOKEN=${token} ${run}` : run;
 }
 
 /**

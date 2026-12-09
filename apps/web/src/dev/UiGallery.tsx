@@ -1,5 +1,5 @@
-import type { ColorName, ProjectIcon } from "@cactusdeck/pulso-shared";
-import { PRIORITY_ICON_NAMES } from "@cactusdeck/pulso-shared";
+import type { ColorName, ProjectIcon } from "@ocicat/shared";
+import { PRIORITY_ICON_NAMES } from "@ocicat/shared";
 import { type ReactNode, useState } from "react";
 import { useDensity } from "../app/density";
 import { useTheme } from "../app/theme";

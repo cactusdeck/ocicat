@@ -1,8 +1,8 @@
 import {
 	type ActivityItemDTO,
 	type ActivityPageDTO,
-	PulsoError,
-} from "@cactusdeck/pulso-shared";
+	OcicatError,
+} from "@ocicat/shared";
 import { and, desc, eq, inArray, lt, notInArray, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { comments, taskEvents } from "../db/schema";
@@ -16,7 +16,7 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
 const invalidCursor = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{ es: "El cursor no es válido", en: "The cursor is not valid" },
 		{ field: "cursor" },

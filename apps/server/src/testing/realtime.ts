@@ -1,8 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createTask, listStatuses, moveTask } from "@cactusdeck/pulso-core";
-import type { LiveEvent, ServerMessage } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
+import { createTask, listStatuses, moveTask } from "@ocicat/core";
+import type { LiveEvent, ServerMessage } from "@ocicat/shared";
 import { afterEach } from "vitest";
 import WebSocket from "ws";
 import type { Config } from "../config";

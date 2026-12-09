@@ -193,7 +193,7 @@ describe("connecting a repository", () => {
 		expect(
 			within(items[1] as HTMLElement).getByText(/\/events$/),
 		).toHaveTextContent(
-			/^https:\/\/pulso\.example\.com\/api\/v1\/integrations\/github\/gh\d+\/events$/,
+			/^https:\/\/ocicat\.example\.com\/api\/v1\/integrations\/github\/gh\d+\/events$/,
 		);
 		expect(items[2]).toHaveTextContent(/application\/json/);
 		expect(within(items[3] as HTMLElement).getByText(/^whsec_/)).toBeVisible();
@@ -376,7 +376,7 @@ describe("moves, rotating and disconnecting", () => {
 				.getAllByRole("listitem")
 				.map((li) => li.textContent),
 		).toEqual([
-			expect.stringMatching(/edita el webhook de Pulso/),
+			expect.stringMatching(/edita el webhook de Ocicat/),
 			expect.stringMatching(/Secret/),
 			expect.stringMatching(/Update webhook/),
 		]);

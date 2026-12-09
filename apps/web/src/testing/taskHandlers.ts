@@ -5,12 +5,8 @@ import type {
 	TaskDetailDTO,
 	TaskRefDTO,
 	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
-import {
-	STATUS_CATEGORIES,
-	TASK_TYPES,
-	type TaskType,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
+import { STATUS_CATEGORIES, TASK_TYPES, type TaskType } from "@ocicat/shared";
 import { delay, HttpResponse, http } from "msw";
 import { cycleProblem } from "./cycleHandlers";
 import {

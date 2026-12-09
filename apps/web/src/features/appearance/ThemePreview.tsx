@@ -4,7 +4,7 @@ import {
 	resolveTheme,
 	type ThemeMode,
 	themeVars,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type CSSProperties, useId, useMemo } from "react";
 import { useT } from "../../i18n";
 import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
@@ -16,7 +16,7 @@ export interface ThemePreviewProps {
 	/** A valid `#rrggbb`: the form keeps the last one that was. */
 	accent: string;
 	name: string;
-	/** `/brand/<id>` paths (or null for the Pulso tile). */
+	/** `/brand/<id>` paths (or null for the Ocicat tile). */
 	logo: { light: string | null; dark: string | null };
 	priorities: PrioritiesAppearance;
 }

@@ -129,8 +129,8 @@ describe("renderNotice", () => {
 		expect(m.subject).toContain("PUL-1");
 		expect(m.subject).toContain("Fix the login");
 		expect(m.text).toContain("Ana assigned it to you");
-		expect(m.text).toContain(`https://pulso.test/w/${s.ws.slug}/t/PUL-1`);
-		expect(m.html).toContain(`https://pulso.test/w/${s.ws.slug}/t/PUL-1`);
+		expect(m.text).toContain(`https://ocicat.test/w/${s.ws.slug}/t/PUL-1`);
+		expect(m.html).toContain(`https://ocicat.test/w/${s.ws.slug}/t/PUL-1`);
 	});
 
 	it("in the person's language", async () => {
@@ -238,14 +238,14 @@ describe("renderNotice", () => {
 		const m = await render(s);
 		const header = expectDefined(m.headers?.["List-Unsubscribe"]);
 		expect(header).toMatch(
-			/^<https:\/\/pulso\.test\/api\/v1\/unsubscribe\/[\w-]+>$/,
+			/^<https:\/\/ocicat\.test\/api\/v1\/unsubscribe\/[\w-]+>$/,
 		);
 		expect(m.headers?.["List-Unsubscribe-Post"]).toBe(
 			"List-Unsubscribe=One-Click",
 		);
 		const token = expectDefined(header.match(/unsubscribe\/([\w-]+)>/)?.[1]);
-		expect(m.text).toContain(`https://pulso.test/unsubscribe/${token}`);
-		expect(m.html).toContain(`https://pulso.test/unsubscribe/${token}`);
+		expect(m.text).toContain(`https://ocicat.test/unsubscribe/${token}`);
+		expect(m.html).toContain(`https://ocicat.test/unsubscribe/${token}`);
 	});
 
 	it("never carries the text of a comment, only who commented and on which task", async () => {

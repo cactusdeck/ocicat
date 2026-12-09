@@ -3,7 +3,7 @@ import type {
 	RelationDTO,
 	RelationType,
 	TaskDetailDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAddRelation, useRemoveRelation } from "../../api/tasks";

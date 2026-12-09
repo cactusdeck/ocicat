@@ -3,7 +3,7 @@ import {
 	type Locale,
 	type Priority,
 	type StatusCategory,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { CsvHeader, parseCsv } from "./csv";
 import {
 	assignProjectKeys,

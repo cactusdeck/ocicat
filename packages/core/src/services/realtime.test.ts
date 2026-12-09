@@ -1,4 +1,4 @@
-import { type LiveEvent, parseServerMessage } from "@cactusdeck/pulso-shared";
+import { type LiveEvent, parseServerMessage } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { workspaces } from "../db/schema";
 import { runTx } from "../db/tx";

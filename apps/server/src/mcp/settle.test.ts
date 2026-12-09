@@ -1,5 +1,5 @@
-import { createTask, schema } from "@cactusdeck/pulso-core";
-import { z } from "@cactusdeck/pulso-shared";
+import { createTask, schema } from "@ocicat/core";
+import { z } from "@ocicat/shared";
 import { describe, expect, it, vi } from "vitest";
 import { sampleExtension } from "../extensions/testing/sampleExtension";
 import type { BeforeTool, ExtensionTool } from "../extensions/types";

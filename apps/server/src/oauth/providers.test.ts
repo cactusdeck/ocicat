@@ -36,7 +36,7 @@ const hdr = (c: Call | undefined, name: string) =>
 const form = (c: Call | undefined) =>
 	Object.fromEntries(new URLSearchParams(String(c?.init.body)));
 
-const URI = "https://pulso.test/api/v1/auth/oauth/google/callback";
+const URI = "https://ocicat.test/api/v1/auth/oauth/google/callback";
 const CFG = { clientId: "cid", clientSecret: "csecret" };
 
 describe("state and PKCE", () => {
@@ -207,7 +207,7 @@ const GH_EMAILS = [
 		visibility: null,
 	},
 ];
-const GH_URI = "https://pulso.test/api/v1/auth/oauth/github/callback";
+const GH_URI = "https://ocicat.test/api/v1/auth/oauth/github/callback";
 
 describe("GitHub client", () => {
 	it("builds the authorization URL (state, no PKCE)", () => {
@@ -348,8 +348,8 @@ describe("identityFromGitHub", () => {
 
 describe("redirectUri", () => {
 	it("is the callback under the public URL", () => {
-		expect(redirectUri("https://pulso.test", "github")).toBe(
-			"https://pulso.test/api/v1/auth/oauth/github/callback",
+		expect(redirectUri("https://ocicat.test", "github")).toBe(
+			"https://ocicat.test/api/v1/auth/oauth/github/callback",
 		);
 	});
 });

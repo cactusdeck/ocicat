@@ -2,7 +2,7 @@ import {
 	type ColorName,
 	CreateLabelInput,
 	type LabelDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateLabel,

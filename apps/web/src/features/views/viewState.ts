@@ -14,7 +14,7 @@ import {
 	type TaskSort,
 	type ViewConfig,
 	type ViewLayout,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useCallback, useContext, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { ShellContext } from "../shell/ShellContext";

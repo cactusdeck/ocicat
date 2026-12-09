@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { createComment, createTask } from "@cactusdeck/pulso-core";
-import { InstanceDTO, PulsoJson, z } from "@cactusdeck/pulso-shared";
+import { createComment, createTask } from "@ocicat/core";
+import { InstanceDTO, OcicatJson, z } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { createDiskFileStore } from "../adapters/files";
 import { todayIn } from "../cycleJobs";
@@ -23,20 +23,20 @@ const branded = (brand: BrandParts, parts: Record<string, unknown> = {}) =>
 	sampleExtension({ parts: { ...parts, brand } });
 
 describe("the installation's default name", () => {
-	it("is Pulso without an extension, and the extension's app name with one", async () => {
+	it("is Ocicat without an extension, and the extension's app name with one", async () => {
 		const t = await makeTestApp();
 		const anon = t.client({ origin: null });
 		const name = async () =>
 			InstanceDTO.parse((await anon.get("/instance")).body).name;
-		await expect(name()).resolves.toBe("Pulso");
+		await expect(name()).resolves.toBe("Ocicat");
 		await t.extensions.activate(branded({ appName: "Acme" }));
 		await expect(name()).resolves.toBe("Acme");
-		const doc = PulsoJson.parse(
+		const doc = OcicatJson.parse(
 			(await anon.get("/.well-known/ocicat.json")).body,
 		);
 		expect(doc.name).toBe("Acme");
 		await t.extensions.deactivate();
-		await expect(name()).resolves.toBe("Pulso");
+		await expect(name()).resolves.toBe("Ocicat");
 	});
 
 	it('named after the installation ("instance"), it is its name from the start', async () => {
@@ -66,7 +66,7 @@ describe("errors the server answers", () => {
 		const anon = t.client({ origin: null, lang: "es" });
 		t.intake.refuseNew();
 		const plain = await anon.get<ErrorBody>("/instance");
-		expect(plain.body.error.message).toBe("Pulso se está cerrando");
+		expect(plain.body.error.message).toBe("Ocicat se está cerrando");
 		const u = await makeTestApp();
 		await u.extensions.activate(branded({ appName: "Acme" }));
 		u.intake.refuseNew();
@@ -78,7 +78,7 @@ describe("errors the server answers", () => {
 
 	it("the setup's missing link", async () => {
 		for (const [appName, said] of [
-			[undefined, "Pulso"],
+			[undefined, "Ocicat"],
 			["Acme", "Acme"],
 		] as const) {
 			const t = await makeTestApp({}, { setupToken: "a-test-token" });
@@ -94,14 +94,14 @@ describe("errors the server answers", () => {
 
 	it("a webhook to the server itself", async () => {
 		for (const [appName, said] of [
-			[undefined, "Pulso"],
+			[undefined, "Ocicat"],
 			["Acme", "Acme"],
 		] as const) {
 			const w = await bootWork();
 			if (appName) await w.t.extensions.activate(branded({ appName }));
 			const res = await w.ana.post<ErrorBody>(
 				`/workspaces/${w.ws.id}/webhooks`,
-				{ url: "https://pulso.test/hook", events: ["task.created"] },
+				{ url: "https://ocicat.test/hook", events: ["task.created"] },
 			);
 			expect(res.status).toBe(422);
 			expect(res.body.error.message).toBe(
@@ -112,7 +112,7 @@ describe("errors the server answers", () => {
 
 	it("a full disk", async () => {
 		for (const [name, said] of [
-			[undefined, "Pulso"],
+			[undefined, "Ocicat"],
 			["Acme", "Acme"],
 		] as const) {
 			const files = createDiskFileStore(join(tempDir(), "files"), {
@@ -132,7 +132,7 @@ describe("errors the server answers", () => {
 
 	it("the OAuth error page", async () => {
 		for (const [appName, title] of [
-			[undefined, "<title>Pulso</title>"],
+			[undefined, "<title>Ocicat</title>"],
 			["Acme & <Co>", "<title>Acme &amp; &lt;Co&gt;</title>"],
 		] as const) {
 			const t = await makeTestApp();
@@ -153,7 +153,7 @@ describe("export file names", () => {
 				"content-disposition",
 			);
 		expect(await disposition()).toBe(
-			`attachment; filename="pulso-${w.ws.slug}-${day}.json"`,
+			`attachment; filename="ocicat-${w.ws.slug}-${day}.json"`,
 		);
 		await w.t.extensions.activate(branded({ appName: "Acme Board" }));
 		expect(await disposition()).toBe(
@@ -189,7 +189,7 @@ describe("the MCP server", () => {
 	}
 
 	it.each([
-		[undefined, "Pulso"],
+		[undefined, "Ocicat"],
 		[{ appName: "Acme" }, "Acme"],
 	] as const)("speaks of the app (%j)", async (brand, said) => {
 		const { r, client } = await agent(brand);
@@ -212,7 +212,7 @@ describe("the MCP server", () => {
 		const comments = full.data.comments as Array<{ body: string }>;
 		expect(comments[0]?.body).toContain(`la web de ${said}`);
 		expect(comments[0]?.body).not.toContain(
-			said === "Pulso" ? "Acme" : "Pulso",
+			said === "Ocicat" ? "Acme" : "Ocicat",
 		);
 	});
 });

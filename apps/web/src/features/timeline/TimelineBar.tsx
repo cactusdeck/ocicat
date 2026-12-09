@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import {
 	type KeyboardEvent,
 	memo,

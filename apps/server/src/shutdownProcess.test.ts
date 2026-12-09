@@ -40,9 +40,9 @@ beforeAll(async () => {
 		platform: "node",
 		target: "node22",
 		format: "esm",
-		define: { __PULSO_VERSION__: JSON.stringify("0.0.0-probe") },
+		define: { __OCICAT_VERSION__: JSON.stringify("0.0.0-probe") },
 		external: Object.keys(pkg.dependencies).filter(
-			(d) => !d.startsWith("@cactusdeck/"),
+			(d) => !d.startsWith("@ocicat/"),
 		),
 		logLevel: "silent",
 		plugins: [
@@ -89,14 +89,14 @@ async function boot(
 		cwd: scratch,
 		env: {
 			PATH: process.env.PATH,
-			PULSO_PUBLIC_URL: origin,
+			OCICAT_PUBLIC_URL: origin,
 			PORT: String(port),
-			PULSO_DATA_DIR: dataDir,
-			PULSO_PROBE: probe.join(","),
+			OCICAT_DATA_DIR: dataDir,
+			OCICAT_PROBE: probe.join(","),
 			...(options.databaseUrl
-				? { PULSO_DATABASE_URL: options.databaseUrl }
+				? { OCICAT_DATABASE_URL: options.databaseUrl }
 				: {}),
-			...(options.webDir ? { PULSO_WEB_DIR: options.webDir } : {}),
+			...(options.webDir ? { OCICAT_WEB_DIR: options.webDir } : {}),
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});

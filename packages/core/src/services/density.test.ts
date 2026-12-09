@@ -1,4 +1,4 @@
-import { DENSITIES } from "@cactusdeck/pulso-shared";
+import { DENSITIES } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { seedUser } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";

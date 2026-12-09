@@ -10,7 +10,7 @@ import {
 	ReactionEmoji,
 	type TaskSummaryDTO,
 	UpdateCommentInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import { autoFollow } from "./subscriptionHandlers";

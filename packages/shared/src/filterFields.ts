@@ -61,7 +61,7 @@ export const EXT_LAYOUT = new RegExp(
 	`^${EXTENSION_ID.source.slice(1, -1)}\\.[a-z][a-z0-9-]{1,30}$`,
 );
 
-/** True for a layout of Pulso's own (`board`, `list`); false for an extension's `ext:…`. */
+/** True for a layout of Ocicat's own (`board`, `list`); false for an extension's `ext:…`. */
 export function isBuiltInLayout(
 	layout: string,
 ): layout is (typeof LAYOUTS)[number] {

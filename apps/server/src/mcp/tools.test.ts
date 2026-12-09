@@ -25,7 +25,7 @@ import {
 	updateProject,
 	updateStatus,
 	updateWorkspace,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { describe, expect, it } from "vitest";
 import { mintToken } from "../testing/bearer";
 import { bootMcp, call } from "../testing/mcp";
@@ -1966,7 +1966,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 			projectId: b.r.secret.id,
 			title: "With an attachment",
 		});
-		const { addAttachment } = await import("@cactusdeck/pulso-core");
+		const { addAttachment } = await import("@ocicat/core");
 		const att = await addAttachment(
 			b.r.t.ctx,
 			b.r.admin,
@@ -2284,7 +2284,7 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 		);
 	});
 
-	it("today is the server's PULSO_TIMEZONE day, not plain UTC", async () => {
+	it("today is the server's OCICAT_TIMEZONE day, not plain UTC", async () => {
 		// 2026-01-01T00:00Z is still 2025-12-31 in Pago Pago (UTC-11).
 		const r = await bootMcp({ timeZone: "Pacific/Pago_Pago" });
 		const tok = await mintToken(r.ana, r.ws.id);

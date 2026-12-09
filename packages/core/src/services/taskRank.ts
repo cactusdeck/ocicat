@@ -1,4 +1,4 @@
-import { generateKeyBetween, PulsoError } from "@cactusdeck/pulso-shared";
+import { generateKeyBetween, OcicatError } from "@ocicat/shared";
 import { and, asc, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { tasks } from "../db/schema";
 import type { DbOrTx } from "../db/types";
@@ -49,7 +49,7 @@ export async function rankAfter(
 			)
 			.limit(1);
 		if (!after)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "La tarea de referencia no está en esa columna de este proyecto",

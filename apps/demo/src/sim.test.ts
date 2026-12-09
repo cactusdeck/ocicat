@@ -1,6 +1,6 @@
 // The simulations of the demo, on the real app, hub and MCP tools.
-import { webhookEventDeliveries } from "@cactusdeck/pulso-core";
-import { TEST_EPOCH } from "@cactusdeck/pulso-core/testing";
+import { webhookEventDeliveries } from "@ocicat/core";
+import { TEST_EPOCH } from "@ocicat/core/testing";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { scriptBlocker } from "./agent/readiness";
 import { runAgent } from "./agent/runAgent";

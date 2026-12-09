@@ -21,9 +21,9 @@ function boot(outfile: string, dataDir: string, port: number) {
 		cwd: scratch,
 		env: {
 			PATH: process.env.PATH,
-			PULSO_PUBLIC_URL: PUBLIC_URL,
+			OCICAT_PUBLIC_URL: PUBLIC_URL,
 			PORT: String(port),
-			PULSO_DATA_DIR: dataDir,
+			OCICAT_DATA_DIR: dataDir,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -67,9 +67,9 @@ it("a fresh instance on a public URL prints a setup link and demands its token",
 	const output = await boot(outfile, dataDir, port);
 	const line = output
 		.split("\n")
-		.find((l) => l.startsWith("To set up Pulso, open: "));
+		.find((l) => l.startsWith("To set up Ocicat, open: "));
 	expect(line).toBeDefined();
-	const link = new URL((line ?? "").replace("To set up Pulso, open: ", ""));
+	const link = new URL((line ?? "").replace("To set up Ocicat, open: ", ""));
 	expect(`${link.origin}${link.pathname}`).toBe(`${PUBLIC_URL}/setup`);
 	const token = link.searchParams.get("token") ?? "";
 	expect(token.length).toBeGreaterThanOrEqual(32);
@@ -102,5 +102,5 @@ it("a fresh instance on a public URL prints a setup link and demands its token",
 	await new Promise((r) => setTimeout(r, 200));
 	const again = await boot(outfile, dataDir, port);
 	expect(again).toContain("listening");
-	expect(again).not.toContain("To set up Pulso");
+	expect(again).not.toContain("To set up Ocicat");
 }, 60000);

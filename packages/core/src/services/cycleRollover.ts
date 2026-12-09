@@ -4,7 +4,7 @@ import {
 	type CycleSummary,
 	closedEndDate,
 	nextCycleStart,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq, inArray, isNull, lt, max } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { cycles, projects, statuses, tasks } from "../db/schema";

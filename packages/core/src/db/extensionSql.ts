@@ -1,4 +1,4 @@
-import type { Text } from "@cactusdeck/pulso-shared";
+import type { Text } from "@ocicat/shared";
 import type { Dialect } from "./dialect";
 
 // What an extension's migration may say. Every chunk (between drizzle-kit's

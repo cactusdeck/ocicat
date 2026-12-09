@@ -1,4 +1,4 @@
-import type { NotificationDTO } from "@cactusdeck/pulso-shared";
+import type { NotificationDTO } from "@ocicat/shared";
 import type { MessageKey } from "../../i18n";
 
 type Translate = (

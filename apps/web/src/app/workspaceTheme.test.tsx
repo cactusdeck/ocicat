@@ -1,4 +1,4 @@
-import { resolveTheme, themeToCss } from "@cactusdeck/pulso-shared";
+import { resolveTheme, themeToCss } from "@ocicat/shared";
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTheme } from "../testing/fixtures";
@@ -6,7 +6,7 @@ import { expectNoA11yViolations, renderApp } from "../testing/render";
 import { installRealtime } from "../testing/server";
 import { applyWorkspaceTheme, setThemeLinkVersion } from "./workspaceTheme";
 
-const STYLE = "#pulso-workspace-theme";
+const STYLE = "#ocicat-workspace-theme";
 const violet = "#7c3aed";
 const accentOf = (hex: string, mode: "light" | "dark" = "light") =>
 	resolveTheme(hex).colors[mode].accent;

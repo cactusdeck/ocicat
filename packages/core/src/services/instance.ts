@@ -4,13 +4,13 @@ import {
 	DEFAULT_LOCALE,
 	DEFAULT_MCP_NAME,
 	type InstanceDTO,
-	PulsoError,
+	OcicatError,
 	type SetupInput,
 	SetupInput as SetupInputSchema,
 	slugify,
 	type UserDTO,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
@@ -97,7 +97,7 @@ export async function claimInstallationId(
 }
 
 const alreadySetUp = () =>
-	new PulsoError("conflict", {
+	new OcicatError("conflict", {
 		es: "Esta instalación ya está configurada",
 		en: "This installation is already set up",
 	});
@@ -178,7 +178,7 @@ export async function setup(
 			};
 		});
 	} catch (err) {
-		if (err instanceof PulsoError) throw err;
+		if (err instanceof OcicatError) throw err;
 		// A concurrent setup may surface as a driver error (busy/constraint);
 		// if the installation is now configured, report that instead.
 		if ((await getInstance(ctx)).setupDone) throw alreadySetUp();

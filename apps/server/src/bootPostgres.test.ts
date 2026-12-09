@@ -64,10 +64,10 @@ async function start(
 		cwd: scratch,
 		env: {
 			PATH: process.env.PATH,
-			PULSO_PUBLIC_URL: `http://localhost:${port}`,
+			OCICAT_PUBLIC_URL: `http://localhost:${port}`,
 			PORT: String(port),
-			PULSO_DATA_DIR: dataDir,
-			PULSO_DATABASE_URL: databaseUrl,
+			OCICAT_DATA_DIR: dataDir,
+			OCICAT_DATABASE_URL: databaseUrl,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -112,17 +112,17 @@ describe("switching databases over the same data directory", () => {
 		expect(await sqlite.exit).toBe(0);
 		// The first boot marked the directory, without a word about it.
 		expect(existsSync(join(dataDir, "database.json"))).toBe(true);
-		expect(sqlite.output()).not.toMatch(/database\.json|PULSO_ADOPT_DATABASE/);
+		expect(sqlite.output()).not.toMatch(/database\.json|OCICAT_ADOPT_DATABASE/);
 		const file = oldFile(dataDir);
 
 		const port = await freePort();
 		const pg = await start(
-			`postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`,
+			`postgres://ocicat:${PASSWORD}@127.0.0.1:${port}/ocicat`,
 			dataDir,
 		);
 		expect(await pg.exit).toBe(1);
 		const out = pg.output();
-		expect(out).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}\b/);
+		expect(out).toMatch(/OCICAT_ADOPT_DATABASE=[0-9a-f]{12}\b/);
 		expect(out).toContain("SQLite");
 		expect(out).not.toContain(PASSWORD);
 		expect(out).not.toContain("attempts");
@@ -139,8 +139,8 @@ describe("switching databases over the same data directory", () => {
 		const file = oldFile(dataDir);
 		const run = await start("", dataDir);
 		expect(await run.exit).toBe(1);
-		expect(run.output()).toContain("PULSO_DATABASE_URL");
-		expect(run.output()).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}\b/);
+		expect(run.output()).toContain("OCICAT_DATABASE_URL");
+		expect(run.output()).toMatch(/OCICAT_ADOPT_DATABASE=[0-9a-f]{12}\b/);
 		expect(existsSync(join(dataDir, "ocicat.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 	});
@@ -199,12 +199,12 @@ describe("a server that is closing says so", () => {
 	);
 });
 
-describe("booting with PULSO_DATABASE_URL", () => {
+describe("booting with OCICAT_DATABASE_URL", () => {
 	it("exits 1 with one line, without the password, on a URL that is not PostgreSQL", async () => {
-		const run = await start(`mysql://pulso:${PASSWORD}@db/pulso`);
+		const run = await start(`mysql://ocicat:${PASSWORD}@db/ocicat`);
 		expect(await run.exit).toBe(1);
 		const out = run.output().trim();
-		expect(out).toContain("PULSO_DATABASE_URL");
+		expect(out).toContain("OCICAT_DATABASE_URL");
 		expect(out).not.toContain(PASSWORD);
 		expect(out.split("\n")).toHaveLength(1);
 	});
@@ -212,11 +212,11 @@ describe("booting with PULSO_DATABASE_URL", () => {
 	it("exits 1 after its attempts when nothing answers, without the password", async () => {
 		const port = await freePort();
 		const run = await start(
-			`postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`,
+			`postgres://ocicat:${PASSWORD}@127.0.0.1:${port}/ocicat`,
 		);
 		expect(await run.exit).toBe(1);
 		const out = run.output().trim();
-		expect(out).toContain(`127.0.0.1:${port}/pulso`);
+		expect(out).toContain(`127.0.0.1:${port}/ocicat`);
 		expect(out).toContain("3 attempts");
 		expect(out).not.toContain(PASSWORD);
 		expect(out.split("\n")).toHaveLength(1);
@@ -224,7 +224,7 @@ describe("booting with PULSO_DATABASE_URL", () => {
 });
 
 describe.skipIf(!PG_TEST_URL)(
-	"booting on a real PostgreSQL (needs PULSO_TEST_PG_URL)",
+	"booting on a real PostgreSQL (needs OCICAT_TEST_PG_URL)",
 	() => {
 		it("serves, refuses a second process on the same database and closes every connection on SIGTERM", async () => {
 			const url = await tempPgDatabase();
@@ -238,7 +238,7 @@ describe.skipIf(!PG_TEST_URL)(
 
 			const second = await start(url);
 			expect(await second.exit).toBe(1);
-			expect(second.output()).toContain("Another Pulso");
+			expect(second.output()).toContain("Another Ocicat");
 
 			first.child.kill("SIGTERM");
 			expect(await first.exit).toBe(0);
@@ -278,7 +278,7 @@ describe.skipIf(!PG_TEST_URL)(
 				const taking = other.unsafe(`SELECT pg_advisory_lock(${PG_LOCK_KEY})`);
 				await new Promise((r) => setTimeout(r, 100));
 				const health = await healthInFlight(run.port);
-				// No new connection meanwhile, so Pulso cannot win the race to the lock
+				// No new connection meanwhile, so Ocicat cannot win the race to the lock
 				// (its attempts fail and it retries, as when PostgreSQL does not answer).
 				await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
 				try {
@@ -292,7 +292,7 @@ describe.skipIf(!PG_TEST_URL)(
 				expect(answer).toContain("HTTP/1.1 503");
 				expect(answer).not.toContain('"ok"');
 				expect(await run.exit).toBe(3);
-				expect(run.output()).toContain("Another Pulso took the lock");
+				expect(run.output()).toContain("Another Ocicat took the lock");
 				expect(run.output()).not.toContain(url);
 			} finally {
 				await other.end();

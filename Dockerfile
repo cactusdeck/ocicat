@@ -1,5 +1,5 @@
-# Pulso: one image with the server, the web app and the `pulso` command line.
-# Build:  docker build -t pulso --build-arg PULSO_VERSION=<version> .
+# Ocicat: one image with the server, the web app and the `ocicat` command line.
+# Build:  docker build -t ocicat --build-arg OCICAT_VERSION=<version> .
 # Run:    deploy/docker-compose.yml (with Caddy) or deploy/docker-compose.platform.yml.
 
 # Base images by digest (the multi-platform index): a tag can move, a digest cannot.
@@ -29,36 +29,36 @@ RUN node scripts/third-party.mjs --web apps/web/dist --server apps/server/node_m
 # type packages are for the editor, and the image is glibc (Debian), not musl.
 # PGlite (core's test database, 26 MB) rides in through drizzle-orm's optional peer: it goes
 # with every link to it, and the build fails if it is still there.
-RUN pnpm --filter @cactusdeck/pulso-server deploy --prod --legacy /out \
+RUN pnpm --filter @ocicat/server deploy --prod --legacy /out \
 	&& cd /out/node_modules \
-	&& rm -rf @cactusdeck .pnpm/@cactusdeck+* .pnpm/@types+* .pnpm/@libsql+linux-*-musl@* \
+	&& rm -rf @ocicat .pnpm/@ocicat+* .pnpm/@types+* .pnpm/@libsql+linux-*-musl@* \
 	&& find . \( -name '@electric-sql' -o -name '@electric-sql+*' \) -prune -exec rm -rf {} + \
 	&& if ls -d .pnpm/@electric-sql+pglite@* 2>/dev/null; then echo 'PGlite is left in the image' >&2; exit 1; fi
 
 # ---- runtime
 FROM ${NODE_IMAGE}
 # No default: an image always says which version it is (the last RUN fails without it).
-ARG PULSO_VERSION
-LABEL org.opencontainers.image.title="Pulso" \
+ARG OCICAT_VERSION
+LABEL org.opencontainers.image.title="Ocicat" \
 	org.opencontainers.image.description="Work boards with MCP, self-hosted" \
 	org.opencontainers.image.licenses="AGPL-3.0-only" \
-	org.opencontainers.image.version="${PULSO_VERSION}" \
+	org.opencontainers.image.version="${OCICAT_VERSION}" \
 	org.opencontainers.image.vendor="Cactus Deck"
 # Fixed ids, so a host folder can be prepared with `chown -R 10001:10001`.
-RUN groupadd --system --gid 10001 pulso \
-	&& useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin pulso \
+RUN groupadd --system --gid 10001 ocicat \
+	&& useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin ocicat \
 	&& mkdir -p /data \
-	&& chown pulso:pulso /data
+	&& chown ocicat:ocicat /data
 WORKDIR /app
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /src/apps/server/package.json ./package.json
 COPY --from=build /src/apps/server/dist ./dist
 COPY --from=build /src/apps/web/dist ./web
 COPY --from=build /src/THIRD-PARTY.txt ./THIRD-PARTY.txt
-# `pulso backup` / `pulso restore` (dist/cli.js has a shebang and the executable bit).
-RUN test -n "${PULSO_VERSION}" || { echo 'Build with --build-arg PULSO_VERSION=<version>' >&2; exit 1; } \
-	&& ln -s /app/dist/cli.js /usr/local/bin/pulso
-# In the environment (not only in CMD): `docker compose exec|run pulso pulso …` needs them too.
+# `ocicat backup` / `ocicat restore` (dist/cli.js has a shebang and the executable bit).
+RUN test -n "${OCICAT_VERSION}" || { echo 'Build with --build-arg OCICAT_VERSION=<version>' >&2; exit 1; } \
+	&& ln -s /app/dist/cli.js /usr/local/bin/ocicat
+# In the environment (not only in CMD): `docker compose exec|run ocicat ocicat …` needs them too.
 # glibc's allocator: two arenas instead of eight per core, and blocks of 64 KB or more (file
 # chunks, exports, uploads) mapped on their own so they return to the system once freed. Without
 # them the server keeps 80–100 MB more resident (`pnpm check:rss --docker`).
@@ -66,18 +66,18 @@ RUN test -n "${PULSO_VERSION}" || { echo 'Build with --build-arg PULSO_VERSION=<
 # collections. Without it, on a host with lots of memory V8 lets garbage pile up to ~4x the live
 # data first; a PostgreSQL import (rows kept across round trips get promoted) reached ~300 MB.
 ENV NODE_ENV=production \
-	PULSO_DATA_DIR=/data \
-	PULSO_WEB_DIR=/app/web \
+	OCICAT_DATA_DIR=/data \
+	OCICAT_WEB_DIR=/app/web \
 	PORT=3000 \
-	PULSO_IN_DOCKER=1 \
+	OCICAT_IN_DOCKER=1 \
 	MALLOC_ARENA_MAX=2 \
 	MALLOC_MMAP_THRESHOLD_=65536 \
 	NODE_OPTIONS=--max-old-space-size=512
-USER pulso
+USER ocicat
 # One volume for everything: restore swaps files/ inside it by renaming.
 VOLUME /data
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
 	CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-# No ENTRYPOINT: `docker compose run --rm --no-deps pulso pulso restore …` replaces this command.
+# No ENTRYPOINT: `docker compose run --rm --no-deps ocicat ocicat restore …` replaces this command.
 CMD ["node", "dist/main.js"]

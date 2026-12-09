@@ -1,4 +1,4 @@
-import type { TaskType } from "@cactusdeck/pulso-shared";
+import type { TaskType } from "@ocicat/shared";
 import { BoltIcon, BookmarkIcon, BugIcon, SquareIcon } from "../../ui/icons";
 import styles from "./Tasks.module.css";
 

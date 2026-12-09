@@ -1,9 +1,5 @@
-import {
-	removeMember,
-	setProjectAccess,
-	setUserDisabled,
-} from "@cactusdeck/pulso-core";
-import { REVALIDATE_MS } from "@cactusdeck/pulso-shared";
+import { removeMember, setProjectAccess, setUserDisabled } from "@ocicat/core";
+import { REVALIDATE_MS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	bootRealtime,

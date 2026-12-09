@@ -816,7 +816,7 @@ export const notifications = sqliteTable(
 			.references(() => tasks.id, cascade),
 		commentId: text("comment_id").references(() => comments.id, setNull),
 		actorId: text("actor_id").references(() => users.id, setNull),
-		/** A `NotificationKind` of `@cactusdeck/pulso-shared`. */
+		/** A `NotificationKind` of `@ocicat/shared`. */
 		kind: text("kind").notNull(),
 		createdAt: integer("created_at").notNull(),
 		readAt: integer("read_at"),
@@ -1032,7 +1032,7 @@ export const webhooks = sqliteTable(
 			.default(false),
 		secretEnc: text("secret_enc").notNull(),
 		failures: integer("failures").notNull().default(0),
-		/** Why Pulso stopped it: 10 failures in a row, or a secret the installation key cannot read. */
+		/** Why Ocicat stopped it: 10 failures in a row, or a secret the installation key cannot read. */
 		pausedReason: text("paused_reason", { enum: ["failures", "secret"] }),
 		lastStatus: integer("last_status"),
 		lastAt: integer("last_at"),
@@ -1260,7 +1260,7 @@ export const importJobs = sqliteTable(
 /**
  * What an import already wrote, by the source's id (`task:<ext>`,
  * `comments:<ext>:<n>`, `project:<ext>`, `status:<project>:<ext>`): the map
- * from the source's ids to Pulso's, and the guard that nothing is written twice.
+ * from the source's ids to Ocicat's, and the guard that nothing is written twice.
  */
 export const importItems = sqliteTable(
 	"import_items",

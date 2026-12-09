@@ -5,14 +5,14 @@ import {
 	type TaskLinkDTO,
 	UpdateGithubIntegrationInput,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 
 const BASE = "/api/v1";
 
-/** `PULSO_PUBLIC_URL` of the fake installation: the events address starts with it. */
-export const FAKE_PUBLIC_URL = "https://pulso.example.com";
+/** `OCICAT_PUBLIC_URL` of the fake installation: the events address starts with it. */
+export const FAKE_PUBLIC_URL = "https://ocicat.example.com";
 
 const eventsUrlOf = (id: string) =>
 	`${FAKE_PUBLIC_URL}/api/v1/integrations/github/${id}/events`;

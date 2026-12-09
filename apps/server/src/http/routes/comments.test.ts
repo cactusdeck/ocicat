@@ -1,4 +1,4 @@
-import type { CommentDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { CommentDTO, TaskDetailDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

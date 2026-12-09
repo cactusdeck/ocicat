@@ -5,7 +5,7 @@ import type {
 	TaskCountsDTO,
 	TaskFilter,
 	ViewConfig,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useInfiniteQuery,

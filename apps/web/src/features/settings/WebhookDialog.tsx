@@ -5,7 +5,7 @@ import {
 	WEBHOOK_EVENTS,
 	type WebhookDTO,
 	type WebhookEvent,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type FormEvent,
 	type RefObject,

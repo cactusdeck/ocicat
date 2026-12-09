@@ -4,11 +4,11 @@ import {
 	listInvitations,
 	previewInvitation,
 	revokeInvitation,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import type {
 	AcceptInvitationInput,
 	CreateInvitationInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

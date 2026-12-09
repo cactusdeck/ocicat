@@ -1,4 +1,4 @@
-import { CYCLE_WEEKS_MAX, CYCLE_WEEKS_MIN } from "@cactusdeck/pulso-shared";
+import { CYCLE_WEEKS_MAX, CYCLE_WEEKS_MIN } from "@ocicat/shared";
 import { useState } from "react";
 import { useUpdateProject } from "../../api/projects";
 import { useT } from "../../i18n";

@@ -3,7 +3,7 @@ import {
 	IMPORT_MAX_BYTES,
 	JIRA_ENGLISH_COLUMNS,
 	TRELLO_ARCHIVED_STATUS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	act,
 	fireEvent,
@@ -160,7 +160,7 @@ describe("choosing the source and the file", () => {
 		await user.click(send);
 		expect(
 			await screen.findByText(
-				"El archivo pesa más de 25 MB, el máximo que Pulso importa.",
+				"El archivo pesa más de 25 MB, el máximo que Ocicat importa.",
 			),
 		).toBeInTheDocument();
 

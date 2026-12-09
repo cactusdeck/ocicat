@@ -1,8 +1,4 @@
-import type {
-	AttachmentDTO,
-	PersonDTO,
-	TaskDetailDTO,
-} from "@cactusdeck/pulso-shared";
+import type { AttachmentDTO, PersonDTO, TaskDetailDTO } from "@ocicat/shared";
 import { useRef, useState } from "react";
 import { useDeleteAttachment, useUploadAttachment } from "../../api/tasks";
 import { useLocale, useT } from "../../i18n";

@@ -1,8 +1,4 @@
-import {
-	addDays,
-	daysBetween,
-	type TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+import { addDays, daysBetween, type TaskSummaryDTO } from "@ocicat/shared";
 import type { EpicInfo } from "../../api/search";
 import { DENSITY_METRICS, type Density } from "../../app/density";
 import {

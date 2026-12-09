@@ -19,7 +19,7 @@ const beto = makeUser({
 	email: "beto@example.com",
 });
 const PAGE = "/w/acme/settings/integrations/webhooks";
-const HOOK = "https://hooks.example.com/pulso";
+const HOOK = "https://hooks.example.com/ocicat";
 
 const open = (db: Partial<FakeDb> = {}, locale?: "en") =>
 	renderApp(PAGE, { db, ...(locale ? { locale } : {}) });
@@ -471,7 +471,7 @@ describe("pausing, rotating and deleting", () => {
 		});
 	});
 
-	it("resumes a webhook Pulso paused after failures", async () => {
+	it("resumes a webhook Ocicat paused after failures", async () => {
 		const { user, db } = await open({
 			webhooks: [makeFakeWebhook({ pausedReason: "failures" })],
 		});
@@ -596,7 +596,7 @@ describe("the signature example", () => {
 		`t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
 	const now = () => Math.floor(Date.now() / 1000);
 
-	it("accepts what Pulso signs and refuses a changed body, another secret or an old signature", () => {
+	it("accepts what Ocicat signs and refuses a changed body, another secret or an old signature", () => {
 		const body = JSON.stringify({ id: "e1", event: "ping" });
 		const req = (header: string) => ({
 			headers: { "ocicat-signature": header },

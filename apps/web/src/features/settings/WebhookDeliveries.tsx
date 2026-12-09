@@ -1,7 +1,4 @@
-import type {
-	WebhookDeliveryDTO,
-	WebhookDeliveryState,
-} from "@cactusdeck/pulso-shared";
+import type { WebhookDeliveryDTO, WebhookDeliveryState } from "@ocicat/shared";
 import { useId, useState } from "react";
 import { useSendWebhookNow, useWebhookDeliveries } from "../../api/webhooks";
 import { type MessageKey, useLocale, useT } from "../../i18n";

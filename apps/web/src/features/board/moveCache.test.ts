@@ -4,7 +4,7 @@ import type {
 	TaskFilter,
 	TaskSort,
 	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { searchKeys } from "../../api/search";

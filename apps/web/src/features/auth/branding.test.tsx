@@ -13,7 +13,7 @@ const WHITE = { showPoweredBy: false, appName: "Acme", mcpName: "acme" };
 const admin = makeUser({ isInstanceAdmin: true });
 
 afterEach(() => {
-	setAppName("Pulso");
+	setAppName("Ocicat");
 });
 
 describe("powered by", () => {
@@ -28,7 +28,7 @@ describe("powered by", () => {
 				db: { ...out, instance: makeInstance({ setupDone, branding: WHITE }) },
 			});
 			await screen.findByRole("heading", { level: 1 });
-			expect(screen.queryByText("Funciona con Pulso")).toBeNull();
+			expect(screen.queryByText("Funciona con Ocicat")).toBeNull();
 			await expectNoA11yViolations();
 		},
 	);
@@ -43,12 +43,12 @@ describe("powered by", () => {
 			},
 			locale: "en",
 		});
-		expect(await screen.findByText("Powered by Pulso")).toBeInTheDocument();
+		expect(await screen.findByText("Powered by Ocicat")).toBeInTheDocument();
 	});
 });
 
 describe("the app's name", () => {
-	it("is Pulso without an extension, whatever the installation is called", async () => {
+	it("is Ocicat without an extension, whatever the installation is called", async () => {
 		await renderApp("/setup", {
 			db: {
 				...out,
@@ -57,10 +57,10 @@ describe("the app's name", () => {
 		});
 		expect(
 			await screen.findByRole("heading", {
-				name: "Te damos la bienvenida a Pulso",
+				name: "Te damos la bienvenida a Ocicat",
 			}),
 		).toBeInTheDocument();
-		expect(screen.getByText("Funciona con Pulso")).toBeInTheDocument();
+		expect(screen.getByText("Funciona con Ocicat")).toBeInTheDocument();
 	});
 
 	it.each([
@@ -93,7 +93,7 @@ describe("the app's name", () => {
 	it("follows /instance when it is read again", async () => {
 		const realtime = installRealtime();
 		const { db } = await renderApp("/settings/profile");
-		await screen.findByText("Tu bandeja de Pulso", { exact: false });
+		await screen.findByText("Tu bandeja de Ocicat", { exact: false });
 		db.instance = makeInstance({ branding: WHITE });
 		while (realtime.open === 0) await new Promise((r) => setTimeout(r, 10));
 		act(() =>
@@ -110,7 +110,7 @@ describe("with the app renamed", () => {
 		});
 		await screen.findByRole("heading", { level: 1 });
 		await waitFor(() => expect(document.title.endsWith(" · Acme")).toBe(true));
-		expect(document.title).not.toContain("Pulso");
+		expect(document.title).not.toContain("Ocicat");
 	});
 
 	it("the agent's connection snippets name the MCP server as the brand does", async () => {

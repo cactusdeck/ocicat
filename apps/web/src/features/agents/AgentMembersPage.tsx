@@ -1,4 +1,4 @@
-import type { AgentDTO } from "@cactusdeck/pulso-shared";
+import type { AgentDTO } from "@ocicat/shared";
 import { useState } from "react";
 import { useAgents, useSetAgentDisabled } from "../../api/agents";
 import { useProjects } from "../../api/projects";

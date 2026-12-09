@@ -1,8 +1,4 @@
-import type {
-	CreateViewInput,
-	UpdateViewInput,
-	ViewDTO,
-} from "@cactusdeck/pulso-shared";
+import type { CreateViewInput, UpdateViewInput, ViewDTO } from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

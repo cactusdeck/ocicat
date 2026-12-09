@@ -1,4 +1,4 @@
-import { LoginInput } from "@cactusdeck/pulso-shared";
+import { LoginInput } from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useInstance, useLogin, useMe } from "../../api/queries";

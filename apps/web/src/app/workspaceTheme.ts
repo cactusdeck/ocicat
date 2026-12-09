@@ -1,7 +1,7 @@
-import type { ThemeDTO } from "@cactusdeck/pulso-shared";
-import { themeToCss } from "@cactusdeck/pulso-shared";
+import type { ThemeDTO } from "@ocicat/shared";
+import { themeToCss } from "@ocicat/shared";
 import { useEffect } from "react";
-import { usePulsoJson, useWorkspaceTheme } from "../api/queries";
+import { useOcicatJson, useWorkspaceTheme } from "../api/queries";
 
 /*
  * The installation's colors arrive as `/theme.css` (a stylesheet link in `index.html`, so the first
@@ -11,7 +11,7 @@ import { usePulsoJson, useWorkspaceTheme } from "../api/queries";
  * the chunk of the appearance settings.
  */
 
-const STYLE_ID = "pulso-workspace-theme";
+const STYLE_ID = "ocicat-workspace-theme";
 
 /** Paints a workspace's theme over the installation's; `null` takes it away. */
 export function applyWorkspaceTheme(theme: ThemeDTO | null): void {
@@ -40,7 +40,7 @@ export function setThemeLinkVersion(version: number): void {
 
 /** Keeps the page's `/theme.css` link on the version `ocicat.json` reports (mounted once, for every screen). */
 export function ThemeLinkSync() {
-	const version = usePulsoJson().data?.theme.version;
+	const version = useOcicatJson().data?.theme.version;
 	useEffect(() => {
 		if (version !== undefined) setThemeLinkVersion(version);
 	}, [version]);

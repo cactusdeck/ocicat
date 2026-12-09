@@ -38,7 +38,7 @@ describe("the Roadmap page", () => {
 		const box = screen.getByRole("region", { name: "Línea de tiempo" });
 		expect(box).toHaveAttribute("tabindex", "0");
 		expect(box).toContainElement(bar);
-		expect(screen.getByRole("button", { name: "Pulso" })).toHaveAttribute(
+		expect(screen.getByRole("button", { name: "Ocicat" })).toHaveAttribute(
 			"aria-expanded",
 			"true",
 		);
@@ -192,7 +192,7 @@ describe("the Roadmap page", () => {
 			within(epic).getByRole("link", { name: "PUL-1 Launch" }),
 		).toHaveAttribute("href", "/w/acme/t/PUL-1");
 		expect(within(epic).getByText("Épica")).toBeInTheDocument();
-		expect(within(epic).getByText("Pulso")).toBeInTheDocument();
+		expect(within(epic).getByText("Ocicat")).toBeInTheDocument();
 		expect(within(epic).getByText("40 %")).toBeInTheDocument();
 		const beta = within(table).getByRole("row", { name: /Beta/ });
 		expect(within(beta).getByText("Hito")).toBeInTheDocument();
@@ -253,7 +253,7 @@ describe("the Roadmap page", () => {
 		await user.tab();
 		expect(screen.getByRole("link", { name: /^Hito Beta/ })).toHaveFocus();
 		await user.tab();
-		expect(screen.getByRole("button", { name: "Pulso" })).toHaveFocus();
+		expect(screen.getByRole("button", { name: "Ocicat" })).toHaveFocus();
 		await user.tab();
 		expect(screen.getByRole("link", { name: PLATFORM })).toHaveFocus();
 		await user.tab();

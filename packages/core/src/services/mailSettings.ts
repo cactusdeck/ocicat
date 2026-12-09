@@ -1,7 +1,7 @@
 import {
 	ClearSmtpSettingsInput,
 	type Locale,
-	PulsoError,
+	OcicatError,
 	SaveSmtpSettingsInput,
 	SMTP_SECURITIES,
 	type SmtpSecurity,
@@ -9,7 +9,7 @@ import {
 	type SmtpTestResult,
 	textIn,
 	type UpdateSmtpSettingsInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { instanceSettings, users } from "../db/schema";
@@ -29,7 +29,7 @@ import { parseInput } from "./validate";
 /**
  * The installation's SMTP server, saved from the admin screen in the
  * `instance_settings` row `smtp` (JSON; the password encrypted with
- * `ctx.secrets`). `PULSO_SMTP_URL` in the environment wins over it: then the
+ * `ctx.secrets`). `OCICAT_SMTP_URL` in the environment wins over it: then the
  * screen only shows it (`ctx.mailEnv`) and saving is refused. The server's
  * mailer reads the row on every send, so a change applies without a restart.
  */
@@ -131,9 +131,9 @@ export async function getSmtpSettings(
 }
 
 const setByEnvironment = () =>
-	new PulsoError("conflict", {
-		es: "El correo lo configura el entorno (PULSO_SMTP_URL): cámbialo allí.",
-		en: "Email is configured by the environment (PULSO_SMTP_URL): change it there.",
+	new OcicatError("conflict", {
+		es: "El correo lo configura el entorno (OCICAT_SMTP_URL): cámbialo allí.",
+		en: "Email is configured by the environment (OCICAT_SMTP_URL): change it there.",
 	});
 
 const isClear = (input: unknown): boolean =>
@@ -299,7 +299,7 @@ export async function sendTestMail(
 	} catch (e) {
 		// The mailer's own refusals come in both languages; an SMTP error as it is.
 		const message =
-			e instanceof PulsoError
+			e instanceof OcicatError
 				? textIn(e.text, locale)
 				: e instanceof Error
 					? e.message

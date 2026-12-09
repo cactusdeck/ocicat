@@ -1,4 +1,4 @@
-import type { LicenseKeyInput, LicenseStatus } from "@cactusdeck/pulso-shared";
+import type { LicenseKeyInput, LicenseStatus } from "@ocicat/shared";
 import {
 	keepPreviousData,
 	type QueryClient,

@@ -146,7 +146,7 @@ describe("POST /workspaces/:ws/members/:userId/password-reset", () => {
 			{},
 		);
 		expect(res.status).toBe(201);
-		expect(res.body.url).toMatch(/^https:\/\/pulso\.test\/reset\//);
+		expect(res.body.url).toMatch(/^https:\/\/ocicat\.test\/reset\//);
 	});
 
 	it("answers 404 for an unknown workspace and for a target outside that workspace", async () => {

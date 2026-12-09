@@ -4,7 +4,7 @@ import {
 	HEARTBEAT_MS,
 	type LiveEvent,
 	MAX_OUTBOX_BYTES,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootRealtime, waitUntil } from "../testing/realtime";
 

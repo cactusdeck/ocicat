@@ -78,7 +78,7 @@ export const UNDO_SESSION_MAX = 500;
 export const ActorVia = z.enum(["web", "api", "mcp", "system"]);
 export type ActorVia = z.infer<typeof ActorVia>;
 
-/** What made a status change happen outside Pulso: GitHub's pull request. */
+/** What made a status change happen outside Ocicat: GitHub's pull request. */
 export const StatusEventSource = z.object({
 	provider: z.literal("github"),
 	kind: z.literal("pr"),

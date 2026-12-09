@@ -1,9 +1,5 @@
 import { readFileSync } from "node:fs";
-import {
-	DEFAULT_ACCENT,
-	resolveTheme,
-	themeToCss,
-} from "@cactusdeck/pulso-shared";
+import { DEFAULT_ACCENT, resolveTheme, themeToCss } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 
 /*

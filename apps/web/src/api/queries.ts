@@ -9,7 +9,7 @@ import type {
 	MeDTO,
 	MemberDTO,
 	MeUserDTO,
-	PulsoJson,
+	OcicatJson,
 	ResetConfirmInput,
 	ResetRequestInput,
 	Role,
@@ -20,7 +20,7 @@ import type {
 	UpdateWorkspaceInput,
 	UserDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,
@@ -42,7 +42,7 @@ export const queryKeys = {
 	invitations: (ws: string) => ["workspaces", ws, "invitations"] as const,
 	invitation: (token: string) => ["invitation", token] as const,
 	/** `/.well-known/ocicat.json`: public and about the installation, so it outlives a change of person. */
-	pulsoJson: ["pulso-json"] as const,
+	ocicatJson: ["ocicat-json"] as const,
 	workspaceTheme: (ws: string) => ["workspaces", ws, "theme"] as const,
 };
 
@@ -53,7 +53,7 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 	return failureCount < 2;
 }
 
-type Shared = typeof import("@cactusdeck/pulso-shared");
+type Shared = typeof import("@ocicat/shared");
 type Schema = { parse(value: unknown): unknown };
 
 /**
@@ -65,7 +65,7 @@ export async function checked<T>(
 	pick: (shared: Shared) => Schema,
 ): Promise<T> {
 	if (import.meta.env.DEV) {
-		pick(await import("@cactusdeck/pulso-shared")).parse(data);
+		pick(await import("@ocicat/shared")).parse(data);
 	}
 	return data;
 }
@@ -103,13 +103,13 @@ export function useInstance() {
 }
 
 /** What the installation publishes without a session: its name, theme, MCP address and sign-in methods. */
-export function usePulsoJson() {
+export function useOcicatJson() {
 	return useQuery({
-		queryKey: queryKeys.pulsoJson,
+		queryKey: queryKeys.ocicatJson,
 		queryFn: async ({ signal }) =>
 			checked(
-				await publicGet<PulsoJson>("/.well-known/ocicat.json", signal),
-				(s) => s.PulsoJson,
+				await publicGet<OcicatJson>("/.well-known/ocicat.json", signal),
+				(s) => s.OcicatJson,
 			),
 	});
 }
@@ -220,7 +220,7 @@ export function clearUserCaches(qc: QueryClient) {
 		predicate: (q) =>
 			q.queryKey[0] !== "instance" &&
 			q.queryKey[0] !== "invitation" &&
-			q.queryKey[0] !== "pulso-json",
+			q.queryKey[0] !== "ocicat-json",
 	});
 }
 
@@ -250,7 +250,7 @@ export function useSetup() {
 			clearUserCaches(qc);
 			await qc.invalidateQueries({ queryKey: queryKeys.instance });
 			// Setup names the installation, which is what the entry screens show.
-			await qc.invalidateQueries({ queryKey: queryKeys.pulsoJson });
+			await qc.invalidateQueries({ queryKey: queryKeys.ocicatJson });
 			await loadMe(qc);
 		},
 	});

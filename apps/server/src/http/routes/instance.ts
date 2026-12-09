@@ -1,4 +1,4 @@
-import { getInstance } from "@cactusdeck/pulso-core";
+import { getInstance } from "@ocicat/core";
 import { Hono } from "hono";
 import { publishedExtension } from "../../extensions/published";
 import type { RouteDeps } from "../app";

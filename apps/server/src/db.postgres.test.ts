@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
-import { resolveSession, runTx, schema, setup } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { resolveSession, runTx, schema, setup } from "@ocicat/core";
+import { OcicatError } from "@ocicat/shared";
 import { eq, inArray, type SQL, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -12,7 +12,7 @@ import { PG_TEST_URL, tempPgDatabase, testConfig } from "./testing";
 import { SETUP_BODY } from "./testing/client";
 
 const PASSWORD = "s3cr3t-Cl4ve";
-const URL_ = `postgres://pulso:${PASSWORD}@db.internal:6543/board`;
+const URL_ = `postgres://ocicat:${PASSWORD}@db.internal:6543/board`;
 
 /** A Config on PostgreSQL at `url` (the fake one unless given). */
 function pgConfig(url = URL_, pool = 10) {
@@ -161,7 +161,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(err.message).toContain("db.internal:6543/board");
 		expect(err.message).toContain("3 attempts");
 		expect(err.message).toContain("ECONNREFUSED");
-		expect(err.message).toContain("PULSO_DATABASE_URL");
+		expect(err.message).toContain("OCICAT_DATABASE_URL");
 	});
 
 	it("connects on the second attempt when the server comes up", async () => {
@@ -182,7 +182,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 			connectErrors: [
 				new postgres.PostgresError({
 					code: "28P01",
-					message: `password authentication failed for user "pulso"`,
+					message: `password authentication failed for user "ocicat"`,
 				} as never),
 			],
 		});
@@ -194,15 +194,15 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(err.message).toContain("db.internal:6543/board");
 		expect(err.message).toContain("password authentication failed");
 		expect(err.message).toContain("28P01");
-		expect(err.message).toContain("PULSO_DATABASE_URL");
+		expect(err.message).toContain("OCICAT_DATABASE_URL");
 	});
 
-	it("refuses to start while another Pulso holds the lock", async () => {
+	it("refuses to start while another Ocicat holds the lock", async () => {
 		const fake = fakePostgres({ locked: false });
 		const err = await failure(
 			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
 		);
-		expect(err.message).toContain("Another Pulso");
+		expect(err.message).toContain("Another Ocicat");
 		expect(err.message).toContain("db.internal:6543/board");
 		expect(fake.made).toHaveLength(1);
 		expect(fake.made[0]?.ended).toBe(1);
@@ -359,7 +359,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 			}),
 		);
 		expect(err.message).toContain("gssencmode");
-		expect(err.message).toContain("PULSO_DATABASE_URL");
+		expect(err.message).toContain("OCICAT_DATABASE_URL");
 		expect(err.message).not.toMatch(/password/);
 	});
 
@@ -424,7 +424,7 @@ function errorResponse(code: string, message: string): Buffer {
 
 /** Boots against `port`; the error, and how long the boot took. */
 async function bootAgainst(port: number) {
-	const url = `postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`;
+	const url = `postgres://ocicat:${PASSWORD}@127.0.0.1:${port}/ocicat`;
 	const started = Date.now();
 	const err = await failure(openDatabase(pgConfig(url)));
 	return { err, ms: Date.now() - started };
@@ -443,7 +443,7 @@ describe("openDatabase on PostgreSQL (real client, no server)", () => {
 		await new Promise((r) => probe.close(r));
 		const { err, ms } = await bootAgainst(port);
 		expect(ms).toBeLessThan(BOUND_MS);
-		expect(err.message).toContain(`127.0.0.1:${port}/pulso`);
+		expect(err.message).toContain(`127.0.0.1:${port}/ocicat`);
 		expect(err.message).toContain("3 attempts");
 		expect(err.message).toContain("ECONNREFUSED");
 	});
@@ -481,7 +481,7 @@ describe("openDatabase on PostgreSQL (real client, no server)", () => {
 });
 
 describe.skipIf(!PG_TEST_URL)(
-	"openDatabase on a real PostgreSQL (needs PULSO_TEST_PG_URL)",
+	"openDatabase on a real PostgreSQL (needs OCICAT_TEST_PG_URL)",
 	() => {
 		it("migrates, reads instants as numbers and booleans as booleans", async () => {
 			const config = pgConfig(await tempPgDatabase());
@@ -623,12 +623,12 @@ describe.skipIf(!PG_TEST_URL)(
 			}
 		});
 
-		it("refuses a second Pulso on the same database until the first one closes", async () => {
+		it("refuses a second Ocicat on the same database until the first one closes", async () => {
 			const url = await tempPgDatabase();
 			const first = await openDatabase(pgConfig(url));
 			try {
 				const err = await failure(openDatabase(pgConfig(url)));
-				expect(err.message).toContain("Another Pulso");
+				expect(err.message).toContain("Another Ocicat");
 			} finally {
 				await first.close();
 			}
@@ -688,7 +688,7 @@ describe.skipIf(!PG_TEST_URL)(
 			expect(log).toHaveLength(1);
 			expect(log[0]).toContain("without a prior backup");
 			expect(log[0]).toContain("pg_dump");
-			expect(log[0]).toContain("pulso backup --files-only");
+			expect(log[0]).toContain("ocicat backup --files-only");
 			expect(log[0]).not.toContain(new URL(url).password);
 			expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
 		});
@@ -701,8 +701,8 @@ describe.skipIf(!PG_TEST_URL)(
 			const err = await openDatabase(pgConfig(url), { migrations: [a] }).catch(
 				(e: unknown) => e,
 			);
-			expect(err).toBeInstanceOf(PulsoError);
-			expect((err as PulsoError).message).toContain("newer version");
+			expect(err).toBeInstanceOf(OcicatError);
+			expect((err as OcicatError).message).toContain("newer version");
 			// the failed boot let go of the lock
 			await (await openDatabase(pgConfig(url), { migrations: [a, b] })).close();
 		});

@@ -2,7 +2,7 @@ import type {
 	CountTasksInput,
 	FilterCondition,
 	SearchTasksInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

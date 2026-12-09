@@ -1,12 +1,12 @@
-// Resident memory of Pulso in the project's Linux image with the signed sample module of the
+// Resident memory of Ocicat in the project's Linux image with the signed sample module of the
 // e2e installed and then replaced three times (C12 of E3 plan 03: every distinct version stays
 // in memory until a restart). A measurement for developers, not a budget: `check:rss` measures
 // Community, without a module.
 //   node scripts/rss-module.mjs [--postgres]
-// Needs `docker build -t pulso:check --build-arg PULSO_VERSION=local .`.
+// Needs `docker build -t ocicat:check --build-arg OCICAT_VERSION=local .`.
 // The image runs the e2e entry (e2e/.build/mainE2e.js,
 // mounted read-only, never copied into an image) with the public keys of a run of
-// e2e/license.mjs, whose pairs live only in this process's memory. It sets Pulso up, pastes the
+// e2e/license.mjs, whose pairs live only in this process's memory. It sets Ocicat up, pastes the
 // license key, uploads 1.0.0 and replaces it with 1.0.1–1.0.3 (each one writes a note through
 // its route), and prints VmRSS of the server after a forced collection each time. The
 // container, its volume, the PostgreSQL (with --postgres, on a Docker network of its own) and
@@ -29,8 +29,8 @@ import { startPostgres } from "./test-postgres.mjs";
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const postgres = process.argv.includes("--postgres");
 const VERSIONS = ["1.0.0", "1.0.1", "1.0.2", "1.0.3"];
-const name = `pulso-rssmod-${process.pid}`;
-const network = `pulso-rssmod-net-${process.pid}`;
+const name = `ocicat-rssmod-${process.pid}`;
+const network = `ocicat-rssmod-net-${process.pid}`;
 let run;
 let pg;
 let networkMade = false;
@@ -99,7 +99,7 @@ const mb = (kb) => `${(kb / 1024).toFixed(1)} MB`;
 
 try {
 	run = await prepareLicenseRun({ versions: VERSIONS });
-	const dir = run.env.PULSO_E2E_LICENSE_DIR;
+	const dir = run.env.OCICAT_E2E_LICENSE_DIR;
 	const port = await freePort();
 	const origin = `http://localhost:${port}`;
 	let dbEnv = {};
@@ -107,7 +107,7 @@ try {
 		spawnSync("docker", ["network", "create", network], { stdio: "ignore" });
 		networkMade = true;
 		pg = await startPostgres({ label: "rssmod", network });
-		dbEnv = { PULSO_DATABASE_URL: pg.url };
+		dbEnv = { OCICAT_DATABASE_URL: pg.url };
 	}
 	await exec(
 		"docker",
@@ -119,22 +119,22 @@ try {
 			"-p",
 			`127.0.0.1:${port}:3000`,
 			"-e",
-			`PULSO_PUBLIC_URL=${origin}`,
+			`OCICAT_PUBLIC_URL=${origin}`,
 			"-e",
-			"PULSO_E2E_TRUSTED_KEYS",
-			...(postgres ? ["--network", network, "-e", "PULSO_DATABASE_URL"] : []),
+			"OCICAT_E2E_TRUSTED_KEYS",
+			...(postgres ? ["--network", network, "-e", "OCICAT_DATABASE_URL"] : []),
 			"-v",
 			`${E2E_ENTRY}:/app/e2e/mainE2e.js:ro`,
 			"-v",
 			`${join(repo, "scripts/rss-gc.cjs")}:/check/rss-gc.cjs:ro`,
-			"pulso:check",
+			"ocicat:check",
 			"node",
 			"--expose-gc",
 			"--require",
 			"/check/rss-gc.cjs",
 			"/app/e2e/mainE2e.js",
 		],
-		{ PULSO_E2E_TRUSTED_KEYS: run.env.PULSO_E2E_TRUSTED_KEYS, ...dbEnv },
+		{ OCICAT_E2E_TRUSTED_KEYS: run.env.OCICAT_E2E_TRUSTED_KEYS, ...dbEnv },
 	);
 	let ok = false;
 	for (let i = 0; i < 150; i++) {
@@ -166,7 +166,7 @@ try {
 	const headers = { origin, cookie };
 	const base = await settle();
 	console.log(
-		`${postgres ? "PostgreSQL" : "SQLite"} · pulso:check · e2e entry`,
+		`${postgres ? "PostgreSQL" : "SQLite"} · ocicat:check · e2e entry`,
 	);
 	console.log(`without a module (after setup, forced GC): ${mb(base)}`);
 	const key = await fetch(`${origin}/api/v1/admin/license/key`, {

@@ -1,4 +1,4 @@
-import { type Db, migrate, schema } from "@cactusdeck/pulso-core";
+import { type Db, migrate, schema } from "@ocicat/core";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { is, sql } from "drizzle-orm";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";

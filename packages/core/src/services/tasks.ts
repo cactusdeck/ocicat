@@ -10,7 +10,7 @@ import {
 	type MoveTaskInput,
 	MoveTaskInput as MoveTaskInputSchema,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type StatusCategory,
 	type StatusEventSource,
 	type TaskDetailDTO,
@@ -21,7 +21,7 @@ import {
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
 	withDetails,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -116,8 +116,8 @@ async function projectStatuses(
 		.orderBy(asc(statuses.position));
 }
 
-function invalidStatus(list: StatusRow[]): PulsoError {
-	return new PulsoError(
+function invalidStatus(list: StatusRow[]): OcicatError {
+	return new OcicatError(
 		"validation",
 		{
 			es: "Ese estado no pertenece a este proyecto",
@@ -166,7 +166,7 @@ async function insertTask(
 			.where(eq(tasks.id, data.parentId))
 			.limit(1);
 		if (!parent || parent.projectId !== project.id || parent.deletedAt)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "La tarea padre debe existir en este mismo proyecto",
@@ -184,7 +184,7 @@ async function insertTask(
 	await assertValidCycle(tx, project.id, data.cycleId ?? null);
 	await assertValidMilestone(tx, project.workspaceId, data.milestoneId ?? null);
 	// Numbering is read-then-write on purpose: `runTx` serializes every writer
-	// of a database and Pulso runs one process per database, so nobody can
+	// of a database and Ocicat runs one process per database, so nobody can
 	// take `next_number` between the read in `loadProjectFor` and the update
 	// below. A database shared by several processes must switch to an atomic
 	// increment (`update ... returning`) before it is supported.
@@ -218,7 +218,7 @@ async function insertTask(
 		await tx.insert(tasks).values(row);
 	} catch (e) {
 		if (isUniqueViolation(e))
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Prueba de nuevo: otra persona creó una tarea a la vez",
 				en: "Try again: someone else created a task at the same time",
 			});
@@ -315,11 +315,11 @@ export interface TaskToolFields {
 
 /** Adds the position of the failing item to a rejection, keeping its code and details. */
 function withDetail(e: unknown, extra: Record<string, unknown>): unknown {
-	return e instanceof PulsoError ? withDetails(e, extra) : e;
+	return e instanceof OcicatError ? withDetails(e, extra) : e;
 }
 
 const wrongCount = (max: number) =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: `Indica entre 1 y ${max} tareas`,
@@ -402,7 +402,7 @@ export async function assertValidParent(
 	parentId: string,
 ) {
 	const invalid = (message: Text) =>
-		new PulsoError("validation", message, { field: "parentId" });
+		new OcicatError("validation", message, { field: "parentId" });
 	if (parentId === task.id) throw invalid(CYCLE_MESSAGE);
 	const [parent] = await db
 		.select({
@@ -450,7 +450,7 @@ export async function assertValidEpic(
 ): Promise<void> {
 	if (epicId === null) return;
 	const invalid = (message: Text) =>
-		new PulsoError("validation", message, { field: "epicId" });
+		new OcicatError("validation", message, { field: "epicId" });
 	if (task.type === "epic")
 		throw invalid({
 			es: "Una épica no puede tener épica",
@@ -688,7 +688,7 @@ async function applyUpdate(
 			data.startDate !== undefined ? data.startDate : task.startDate;
 		const due = data.dueDate !== undefined ? data.dueDate : task.dueDate;
 		if (start && due && start > due)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "La fecha límite no puede ser anterior a la de inicio",
@@ -729,7 +729,7 @@ async function applyUpdate(
 				.where(and(eq(tasks.epicId, task.id), isNull(tasks.deletedAt)));
 			const n = linked?.n ?? 0;
 			if (n > 0)
-				throw new PulsoError(
+				throw new OcicatError(
 					"conflict",
 					{
 						es: `Esta épica tiene ${n} ${n === 1 ? "tarea" : "tareas"}; quítalas primero`,
@@ -812,7 +812,7 @@ async function applyUpdate(
 	const addedUsers = [...finalSet].filter((id) => !current.includes(id));
 	const removedUsers = current.filter((id) => !finalSet.has(id));
 	if (addedUsers.length > 0 && finalSet.size > MAX_ASSIGNEES)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: `Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
@@ -841,7 +841,7 @@ async function applyUpdate(
 	if (primary !== null && !finalSet.has(primary)) {
 		if (data.primaryAssigneeId === undefined) primary = null;
 		else
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "El responsable principal debe estar entre los asignados",
@@ -872,7 +872,7 @@ async function applyUpdate(
 	);
 	const removedLabels = currentLabels.filter((id) => !finalLabels.has(id));
 	if (addedLabels.length > 0 && finalLabels.size > MAX_LABELS)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: `Una tarea admite como máximo ${MAX_LABELS} etiquetas`,
@@ -1199,7 +1199,7 @@ async function resolveCategory(
 			? own
 			: list.find((s) => s.category === statusCategory);
 	if (!target)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Este proyecto no tiene ningún estado de esa categoría",
@@ -1240,7 +1240,7 @@ async function placeOf(
 				)
 				.limit(1);
 			if (!ref)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "La tarea de referencia no está en este proyecto",
@@ -1271,7 +1271,7 @@ async function placeOf(
 		)
 		.limit(1);
 	if (!ref)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "La tarea de referencia no está en este proyecto",
@@ -1280,7 +1280,7 @@ async function placeOf(
 			{ field: "beforeTaskId" },
 		);
 	if (data.statusId !== undefined && data.statusId !== ref.statusId)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "La tarea de referencia está en otra columna que el estado pedido",
@@ -1334,7 +1334,7 @@ async function keepStatusRank(
 			)
 			.limit(1);
 		if (!ref)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "La tarea de referencia no está en este proyecto",
@@ -1416,7 +1416,7 @@ export async function moveTask(
 			);
 			const [one] = await toTaskSummaries(tx, [row], project, showMilestone);
 			if (!one)
-				throw new PulsoError("not_found", {
+				throw new OcicatError("not_found", {
 					es: "No encontramos esa tarea",
 					en: "We could not find that task",
 				});
@@ -1429,7 +1429,7 @@ export async function moveTask(
 				await tx.update(tasks).set({ rank }).where(eq(tasks.id, task.id));
 			} catch (e) {
 				if (isUniqueViolation(e))
-					throw new PulsoError("conflict", {
+					throw new OcicatError("conflict", {
 						es: "Prueba de nuevo: otra persona movió tareas a la vez",
 						en: "Try again: someone else moved tasks at the same time",
 					});
@@ -1543,7 +1543,7 @@ export async function changeStatusInTx(
 		await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
 	} catch (e) {
 		if (isUniqueViolation(e))
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Prueba de nuevo: otra persona movió tareas a la vez",
 				en: "Try again: someone else moved tasks at the same time",
 			});
@@ -1624,7 +1624,7 @@ export async function deleteTask(
 				.where(eq(workspaces.id, project.workspaceId))
 				.limit(1);
 			if (!ws?.allow)
-				throw new PulsoError("forbidden", {
+				throw new OcicatError("forbidden", {
 					es: "Borrar tareas con un token está desactivado en este espacio; una persona administradora puede activarlo en los ajustes",
 					en: "Deleting tasks with a token is turned off in this workspace; an administrator can turn it on in the settings",
 				});
@@ -1657,8 +1657,8 @@ export async function findDeletedTask(
 			})
 		).task;
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
-			throw new PulsoError(
+		if (e instanceof OcicatError && e.code === "not_found")
+			throw new OcicatError(
 				"validation",
 				{
 					es: `No encontramos la tarea «${ref.trim()}»`,

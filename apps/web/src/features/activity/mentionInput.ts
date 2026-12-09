@@ -1,4 +1,4 @@
-import { MENTION_SOURCE, type PersonDTO } from "@cactusdeck/pulso-shared";
+import { MENTION_SOURCE, type PersonDTO } from "@ocicat/shared";
 
 /** "@Ana Pérez" (as typed in the box) to the id it stands for. */
 export type MentionMap = Map<string, string>;

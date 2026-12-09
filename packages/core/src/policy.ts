@@ -1,4 +1,4 @@
-import { PulsoError, unauthenticated } from "@cactusdeck/pulso-shared";
+import { OcicatError, unauthenticated } from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import type { Action, Actor, ActorToken, Ctx, Policy, Resource } from "./ctx";
 import {
@@ -122,7 +122,7 @@ function tokenAllows(
 }
 
 export const projectNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese proyecto",
 		en: "We could not find that project",
 	});
@@ -456,7 +456,7 @@ export async function can(
 	return allowed;
 }
 
-/** Throws `PulsoError` unless `actor` may perform `action` on `resource`. */
+/** Throws `OcicatError` unless `actor` may perform `action` on `resource`. */
 export async function assertCan(
 	ctx: Ctx,
 	actor: Actor | null,
@@ -524,7 +524,7 @@ export async function assertCan(
 			if (user && (await writesPaused(ctx, action, resource, db, m, user.kind)))
 				throw tokenWritesPausedError();
 		}
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "No tienes permiso para hacer esto",
 			en: "You don't have permission to do this",
 		});
@@ -552,13 +552,13 @@ async function writesPaused(
 }
 
 const notFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese espacio de trabajo",
 		en: "We could not find that workspace",
 	});
 
 const FORBIDDEN = () =>
-	new PulsoError("forbidden", {
+	new OcicatError("forbidden", {
 		es: "No tienes permiso para hacer esto",
 		en: "You don't have permission to do this",
 	});

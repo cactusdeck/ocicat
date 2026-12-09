@@ -10,8 +10,8 @@ import {
 	startImport,
 	tasks,
 	uploadImport,
-} from "@cactusdeck/pulso-core";
-import { forceReadOnly, type TestCtx } from "@cactusdeck/pulso-core/testing";
+} from "@ocicat/core";
+import { forceReadOnly, type TestCtx } from "@ocicat/core/testing";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -132,7 +132,7 @@ describe("import runner", () => {
 			error: { es: "No encontramos el archivo de esta importación" },
 		});
 		expect(await runner.step()).toBe(false);
-		// A message Pulso wrote itself is not an unexpected failure.
+		// A message Ocicat wrote itself is not an unexpected failure.
 		expect(error).not.toHaveBeenCalled();
 	});
 

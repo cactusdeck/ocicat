@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, PresenceScope } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -122,7 +122,7 @@ describe("who else is here", () => {
 	it("shows the other people of the project, without oneself, one avatar per person", async () => {
 		const rt = installRealtime();
 		await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		// Beto has two tabs (twice in the list); Ana is oneself.
 		await fire(rt, presence({ projectId: "p1" }, ["u1", "u2", "u2", "u3"]));
 		const group = await header();

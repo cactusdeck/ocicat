@@ -3,7 +3,7 @@ import {
 	type InstanceDTO,
 	type MeDTO,
 	UpdateProfileInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useLocation } from "react-router";

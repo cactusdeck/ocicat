@@ -7,9 +7,9 @@ import {
 	type FieldValuesInput,
 	MAX_FIELD_VALUES_PER_CALL,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -100,14 +100,14 @@ function fail(
 	message: Text,
 	options: Candidate[],
 	needle: string,
-): PulsoError {
+): OcicatError {
 	const n = normalizeSearch(needle);
 	const sorted = [...options].sort((a, b) => {
 		const ai = normalizeSearch(a.name).includes(n) ? 0 : 1;
 		const bi = normalizeSearch(b.name).includes(n) ? 0 : 1;
 		return ai - bi || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 	});
-	return new PulsoError("validation", message, {
+	return new OcicatError("validation", message, {
 		field,
 		valid: sorted
 			.slice(0, REF_VALID_MAX)
@@ -284,8 +284,8 @@ export async function resolveRefs(
 				await loadTaskFor(ctx, actor, row.id, "project.read", ctx.db)
 			).task;
 		} catch (e) {
-			if (e instanceof PulsoError && e.code === "not_found")
-				throw new PulsoError(
+			if (e instanceof OcicatError && e.code === "not_found")
+				throw new OcicatError(
 					"validation",
 					{
 						es: `No encontramos la tarea «${refs.task.trim()}»`,
@@ -306,7 +306,7 @@ export async function resolveRefs(
 			f("project"),
 		);
 		if (out.task && out.task.projectId !== out.project.id)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `La tarea ${refs.task?.trim()} no es del proyecto ${out.project.key}`,
@@ -325,7 +325,7 @@ export async function resolveRefs(
 
 	if (refs.status !== undefined) {
 		if (!out.project)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Para resolver un estado indica el proyecto o la tarea",
@@ -415,7 +415,7 @@ export async function resolveRefs(
 
 	if (refs.fields !== undefined) {
 		if (!out.project)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Para resolver campos indica el proyecto o la tarea",
@@ -461,7 +461,7 @@ async function resolveCycleRef(
 	if (key === "current" && mode === "filter")
 		return { id: undefined, filter: "current" };
 	if (!project)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: `Para resolver el ciclo «${ref.trim()}» indica el proyecto o la tarea`,
@@ -484,7 +484,7 @@ async function resolveCycleRef(
 		keys: [String(c.number)],
 	}));
 	const reject = (message: Text) =>
-		new PulsoError("validation", message, {
+		new OcicatError("validation", message, {
 			field,
 			valid: options
 				.slice(0, REF_VALID_MAX)
@@ -591,7 +591,7 @@ async function resolveEpicRef(
 					.orderBy(asc(tasks.number))
 					.limit(REF_VALID_MAX)
 			: [];
-		return new PulsoError("validation", message, {
+		return new OcicatError("validation", message, {
 			field,
 			valid: epics.map((e) => ({
 				id: e.id,
@@ -605,7 +605,7 @@ async function resolveEpicRef(
 		const row = await resolveTask(ctx.db, workspaceId, ref);
 		epic = (await loadTaskFor(ctx, actor, row.id, "project.read", ctx.db)).task;
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw await reject({
 				es: `No encontramos la épica «${ref.trim()}»`,
 				en: `We could not find the epic “${ref.trim()}”`,
@@ -626,7 +626,7 @@ async function resolveEpicRef(
 }
 
 const invalidValue = (field: string, message: Text) =>
-	new PulsoError("validation", message, { field });
+	new OcicatError("validation", message, { field });
 
 /** Field names and option or person names into the ids a task input carries. */
 async function resolveFieldValues(

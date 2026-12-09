@@ -4,7 +4,7 @@ import {
 	type ProjectIcon,
 	type ProjectVisibility,
 	suggestProjectKey,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useTeams } from "../../api/queries";

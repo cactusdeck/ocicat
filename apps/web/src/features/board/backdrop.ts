@@ -1,4 +1,4 @@
-import type { ProjectBackgroundDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectBackgroundDTO } from "@ocicat/shared";
 import type { CSSProperties } from "react";
 
 /** A string as a CSS `url("…")`: quotes, backslashes and line breaks escaped, so it cannot end early. */

@@ -26,8 +26,8 @@ The server receives an already imported `Extension` object: `{ id, version, apiV
 - `mcp.run(name, input, actor)`: runs a tool just as it was asked for (see "MCP").
 - `brand.set(parts)`: changes the branding while the module is active, without activating it again (see "Branding").
 - `workspaces.guardTokenWrites(tx, actor, workspaceId, who)`: leaves a workspace's token writes paused while the module is missing (see "Pausing token writes").
-- `publicUrl`: the installation's public address, `PULSO_PUBLIC_URL` as Pulso reads it: an origin with no trailing slash (`https://pulso.example.com`). It is the same as `ctx.publicUrl`.
-- `pulsoVersion` and `dialect` (`sqlite` or `postgres`).
+- `publicUrl`: the installation's public address, `OCICAT_PUBLIC_URL` as Pulso reads it: an origin with no trailing slash (`https://ocicat.example.com`). It is the same as `ctx.publicUrl`.
+- `ocicatVersion` and `dialect` (`sqlite` or `postgres`).
 
 ### `ExtensionParts`, what `setup` returns
 
@@ -111,7 +111,7 @@ A module that controls what tokens write can ask that, while it is missing, thos
 
 A module that changes tasks on its own (with no person involved) writes as the system actor: `{ kind: "system", clientName, runId }`. The history shows `clientName` instead of "Pulso"; `runId` groups what **one** run did.
 
-- **Shape.** `runId` matches `SYSTEM_RUN_ID` (`^[a-z][a-z0-9]{1,30}:[A-Za-z0-9._:-]{1,160}$`, exported by `@cactusdeck/pulso-core`) and **starts with the extension's id** and `:` (for example, `<id>:job-1`); the module chooses what comes after. A `runId` with any other shape makes the whole write fail: it is a programming error, nothing is saved. The error is a `PulsoError` `validation` with `details.reason` = `"bad_run_id"` (`BAD_RUN_ID`), which arrives the same to whoever rebuilds what its listener threw.
+- **Shape.** `runId` matches `SYSTEM_RUN_ID` (`^[a-z][a-z0-9]{1,30}:[A-Za-z0-9._:-]{1,160}$`, exported by `@ocicat/core`) and **starts with the extension's id** and `:` (for example, `<id>:job-1`); the module chooses what comes after. A `runId` with any other shape makes the whole write fail: it is a programming error, nothing is saved. The error is a `OcicatError` `validation` with `details.reason` = `"bad_run_id"` (`BAD_RUN_ID`), which arrives the same to whoever rebuilds what its listener threw.
 - **It is stored as the history's session** (`task_events.agent_session_id`), without a person (`actor_id` null) and without a token. An agent session never carries `:`, so the two never coincide.
 - **Who undoes.** Only a workspace admin with the web session: one event with `undoEvent`, or the whole run with `undoSession(actor, runId, workspace)`, the same as with an agent (what someone changed afterwards is skipped with `changed_since`; more than 500 changes are undone event by event). A member gets `forbidden` on an event and `not_found` on the run; a token, never: `not_undoable` on an event and `not_found` on the run. On the web, only a workspace admin sees the **Undo** button on those lines, as with GitHub's moves.
 - **They are not agent sessions.** Settings → Agents & MCP (`listAgentSessions`) does not list them: offering them is up to the module.
@@ -120,7 +120,7 @@ A module that changes tasks on its own (with no person involved) writes as the s
 
 ## The signed module
 
-On an installation, the module arrives in a signed `.pulsomod` file the administrator uploads in Administration → License ([license.md](license.md)). Pulso verifies it whole in memory and imports it from those bytes (a `data:` URL), never reading it again from disk:
+On an installation, the module arrives in a signed `.ocicatmod` file the administrator uploads in Administration → License ([license.md](license.md)). Pulso verifies it whole in memory and imports it from those bytes (a `data:` URL), never reading it again from disk:
 
 - The server file is **a single ESM** whose default export is the `Extension`. **No bare imports**: an `import "hono"` does not load (there is nowhere to resolve it from). What is shared arrives through `host` (`host.lib`, `host.core`, `host.shared`); `node:*` can be imported. Bundle everything into it, like the web chunk.
 - The `Extension`'s `id`, `version` and `apiVersion` must be those of the manifest: otherwise it is not activated (`load_failed`).
@@ -147,7 +147,7 @@ On an installation, the module arrives in a signed `.pulsomod` file the administ
 
 ## HTTP
 
-- The module's routes go first through Pulso's origin check and through the session or the token. Who is calling is in `c.env.actor` (a copy; `null` is nobody) and their IP in `c.env.clientIp` (according to `PULSO_TRUST_PROXY`). The module **never** receives the session cookie (under either of its two names, `__Host-ocicat_session` or `ocicat_session`) or a `Bearer`. It never receives Pulso's Google/GitHub sign-in state cookie either (`__Host-ocicat_oauth` or `ocicat_oauth`). The module's own cookies do reach it, with one exception: Pulso drops any pair of the `Cookie` header whose text, name or value, contains `ocicat_session` or `ocicat_oauth`, so do not use those strings in a cookie of the module. When you read a cookie of the module, compare its name exactly, trimming only spaces and tabs around it: never `trim()` or `\s`, which also strip U+00A0, `\v` or `\f`. A browser sees no prefix in a name that starts with one of those, so a sibling subdomain can plant it, and a loose reader takes it for your `__Host-` cookie. On https, give a cookie of the module the `__Host-` prefix (Secure, `Path=/`, no `Domain`; decide it from `host.publicUrl`, never from the request) so that a sibling subdomain cannot plant it; with `Path=/` the browser sends it with every request to Pulso, which neither reads nor logs it (nor strips it, unless it contains one of the two strings above), so it also reaches the routes of any other module installed.
+- The module's routes go first through Pulso's origin check and through the session or the token. Who is calling is in `c.env.actor` (a copy; `null` is nobody) and their IP in `c.env.clientIp` (according to `OCICAT_TRUST_PROXY`). The module **never** receives the session cookie (under either of its two names, `__Host-ocicat_session` or `ocicat_session`) or a `Bearer`. It never receives Pulso's Google/GitHub sign-in state cookie either (`__Host-ocicat_oauth` or `ocicat_oauth`). The module's own cookies do reach it, with one exception: Pulso drops any pair of the `Cookie` header whose text, name or value, contains `ocicat_session` or `ocicat_oauth`, so do not use those strings in a cookie of the module. When you read a cookie of the module, compare its name exactly, trimming only spaces and tabs around it: never `trim()` or `\s`, which also strip U+00A0, `\v` or `\f`. A browser sees no prefix in a name that starts with one of those, so a sibling subdomain can plant it, and a loose reader takes it for your `__Host-` cookie. On https, give a cookie of the module the `__Host-` prefix (Secure, `Path=/`, no `Domain`; decide it from `host.publicUrl`, never from the request) so that a sibling subdomain cannot plant it; with `Path=/` the browser sends it with every request to Pulso, which neither reads nor logs it (nor strips it, unless it contains one of the two strings above), so it also reaches the routes of any other module installed.
 - A token only gets into the routes in `bearerRules`, such as `["GET", "/items/:"]`.
 - `publicPosts` are exact `POST` routes another site can call (a SAML ACS, a `form_post`). They arrive **always as anonymous**: no actor, cookie or `Authorization`. The `state` or the `RelayState` are kept on the server; tying them to the browser takes a `GET` step before `signIn`.
 - A body over **10 MB** is cut off (413). The CSP of the module's responses and its per-IP limit are the module's business.
@@ -179,7 +179,7 @@ On an installation, the module arrives in a signed `.pulsomod` file the administ
 ## MCP
 
 - Each tool is called `<id>_<name>` and appears and disappears live in every session (`tools/list_changed`).
-- An expected refusal is **returned** with `isError`. What is thrown, a `PulsoError` included, arrives as a generic error.
+- An expected refusal is **returned** with `isError`. What is thrown, a `OcicatError` included, arrives as a generic error.
 - `beforeTool` runs before every call **over MCP** (Pulso's and the module's), after the call limit. It does not run through the REST API. To close that path, the module's policy decides with `actor.via`. Without an active module it does not exist.
 - If `beforeTool` waits, the token is checked again before running: revoked or expired in the meantime, nothing runs.
 - `host.mcp.run` runs afterwards what `beforeTool` stopped, with the same input and the same actor, and revalidates token, scope, permissions and arguments. Never call it inside `runTx`.
@@ -188,7 +188,7 @@ On an installation, the module arrives in a signed `.pulsomod` file the administ
 
 Pulso answers every error in the language of whoever reads it: Spanish or English, English when nothing says which.
 
-- **Give both.** `new host.shared.PulsoError(code, { es, en })`. `message` is the English side and `text` holds both. A plain string, `new host.shared.PulsoError(code, "…")`, still works: it is served unchanged in both languages.
+- **Give both.** `new host.shared.OcicatError(code, { es, en })`. `message` is the English side and `text` holds both. A plain string, `new host.shared.OcicatError(code, "…")`, still works: it is served unchanged in both languages.
 - **HTTP.** The error body keeps its shape, `{ error: { code, message, details } }`, with `message` in the language of the request's `Accept-Language` (RFC 9110 weights; English without the header, with `*` or with another language). The answer carries `Content-Language` and `Vary: Accept-Language`. The web app always sends the language on screen. A route of the module that words its own answer reads the language with `host.shared.preferredLocale(c.req.header("accept-language"))`.
 - **Through Pulso's own routes.** What the module's policy or listener throws crosses back as a fresh error (`host.shared.readableError`) that keeps the code, both languages and the details that can be copied.
 - **MCP.** A tool answers in `call.locale`, the language of the token's owner. A refusal is still returned with `isError`, not thrown.
@@ -272,7 +272,7 @@ The browser imports the chunk by its URL before calling `register`, so `import {
 ```ts
 // web/host-react.ts: where "react" leads
 // WebHost: the types of apps/web/src/extensions/registry.ts
-import type { WebHost } from "./pulso-types";
+import type { WebHost } from "./ocicat-types";
 export let useState: WebHost["lib"]["React"]["useState"];
 export let useEffect: WebHost["lib"]["React"]["useEffect"];
 // …one for each piece the module uses
@@ -346,7 +346,7 @@ From the server, `announceExt` publishes `{ type: "ext", ext, name, workspaceId,
 - **Server:** `makeTestApp(…, { extension: sampleExtension() })` activates it (and throws if it does not end up active). `app.extensions` lets you activate and deactivate it on the fly.
 - **Core tests:** a listener in `ctx.hooks` and `afterCommitIdle(ctx)` to wait for what runs after the commit.
 - **Web:** `setChunkImporterForTests` (in `apps/web/src/extensions/loader.ts`) injects a fake chunk. `apps/web/src/extensions/extensions.test.tsx` has examples of each slot; `hostViews.test.tsx`, of `views` and `lib.reactDom` in a project view; `words.test.tsx`, of the words per language.
-- Also run `pnpm --filter @cactusdeck/pulso-core test:pg` if the module has data: migrations and listeners must work in both dialects.
+- Also run `pnpm --filter @ocicat/core test:pg` if the module has data: migrations and listeners must work in both dialects.
 
 ## A signed module end to end
 

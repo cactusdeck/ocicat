@@ -1,4 +1,4 @@
-import type { ViewConfig } from "@cactusdeck/pulso-shared";
+import type { ViewConfig } from "@ocicat/shared";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useTaskSearch } from "../../api/search";

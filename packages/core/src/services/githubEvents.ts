@@ -9,11 +9,11 @@ import {
 	type LinkAddedEventData,
 	type LinkMoveSkipped,
 	type LinkStateEventData,
-	PulsoError,
+	OcicatError,
 	type StatusEventSource,
 	type TaskLinkState,
 	UpdateGithubIntegrationInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -42,7 +42,7 @@ import { resolveWorkspace } from "./workspaces";
 
 /**
  * Integrations → GitHub. An admin of the workspace, with a browser session,
- * connects a repository: Pulso makes a secret (stored encrypted, shown once)
+ * connects a repository: Ocicat makes a secret (stored encrypted, shown once)
  * and an events address. The server checks GitHub's signature with that
  * secret before anything here runs (`githubSecretFor`); then
  * `handleGithubEvent` links the pull requests and commits that name tasks of
@@ -52,7 +52,7 @@ import { resolveWorkspace } from "./workspaces";
 
 type IntegrationRow = typeof integrations.$inferSelect;
 
-/** Who GitHub's changes are by: Pulso itself, named "GitHub" in the history. */
+/** Who GitHub's changes are by: Ocicat itself, named "GitHub" in the history. */
 const GITHUB: Actor = { kind: "system", clientName: "GitHub" };
 
 /** Longest title kept for a link. */
@@ -63,7 +63,7 @@ const LINK_AUTHOR_MAX = 100;
 const LOOKUP_CHUNK = 500;
 
 const integrationNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa integración",
 		en: "We could not find that integration",
 	});
@@ -119,7 +119,7 @@ async function loadManaged(
 	try {
 		await assertManages(ctx, actor, row.workspaceId, db);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw integrationNotFound();
 		throw e;
 	}
@@ -165,7 +165,7 @@ export async function createGithubIntegration(
 			.from(integrations)
 			.where(eq(integrations.workspaceId, ws.id));
 		if ((n?.n ?? 0) >= GITHUB_INTEGRATIONS_PER_WORKSPACE)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `Un espacio puede conectar como máximo ${GITHUB_INTEGRATIONS_PER_WORKSPACE} repositorios`,
@@ -454,7 +454,7 @@ async function targetsOf(
 					try {
 						task = await resolveTask(tx, workspaceId, id);
 					} catch (e) {
-						if (!(e instanceof PulsoError)) throw e;
+						if (!(e instanceof OcicatError)) throw e;
 					}
 					byRef.set(id, task && liveProjects.has(task.projectId) ? task : null);
 				}
@@ -558,7 +558,7 @@ async function destinationOf(
 /**
  * Handles one GitHub event whose signature the server already checked:
  * `pull_request` and `push` link (and may move) tasks; `ping` only records
- * that GitHub reached Pulso. A delivery id seen in the last seven days has no
+ * that GitHub reached Ocicat. A delivery id seen in the last seven days has no
  * second effect. Everything happens in one transaction, so a failure leaves
  * nothing half done. Returns how many links were made and tasks moved.
  */

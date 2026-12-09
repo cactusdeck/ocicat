@@ -1,7 +1,7 @@
 // The server half of the license e2e's sample module: one self-contained ESM
 // whose default export is the extension (docs/license.md). Nothing is
 // imported at run time: everything shared comes through `host`, and the
-// drizzle core is the one of the dialect Pulso runs on. `e2e/license.mjs`
+// drizzle core is the one of the dialect Ocicat runs on. `e2e/license.mjs`
 // compiles it with the version of each signed copy in `__SAMPLE_VERSION__`.
 //
 // It brings a table per dialect, a route (`/api/v1/ext/sample/notes`) for the

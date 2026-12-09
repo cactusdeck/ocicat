@@ -3,12 +3,8 @@ import {
 	createTask,
 	runTx,
 	TOKEN_WRITES_PAUSED,
-} from "@cactusdeck/pulso-core";
-import type {
-	CreatedTokenDTO,
-	MeDTO,
-	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { CreatedTokenDTO, MeDTO, WorkspaceDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { sampleExtension } from "../../extensions/testing/sampleExtension";
 import { bearer, mintToken } from "../../testing/bearer";

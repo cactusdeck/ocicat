@@ -4,9 +4,9 @@ import {
 	FIELD_TEXT_MAX,
 	type FieldValue,
 	type FieldValuesInput,
-	PulsoError,
+	OcicatError,
 	type Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { jsonRows } from "../db/dialect";
@@ -184,7 +184,7 @@ const invalid = (
 	key: string,
 	message: Text,
 	extra: Record<string, unknown> = {},
-) => new PulsoError("validation", message, { field: key, ...extra });
+) => new OcicatError("validation", message, { field: key, ...extra });
 
 export interface PlannedFieldValue {
 	def: typeof customFields.$inferSelect;

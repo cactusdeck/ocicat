@@ -7,7 +7,7 @@ import {
 	type Db,
 	type Dialect,
 	emptyHooks,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
@@ -17,11 +17,11 @@ import { createSecrets } from "./adapters/secrets";
 import type { Config } from "./config";
 
 // Injected by scripts/build.mjs (esbuild `define`); undefined in dev and tests.
-declare const __PULSO_VERSION__: string | undefined;
+declare const __OCICAT_VERSION__: string | undefined;
 
-/** This build's Pulso version (also written into backups). */
+/** This build's Ocicat version (also written into backups). */
 export function readVersion(): string {
-	if (typeof __PULSO_VERSION__ !== "undefined") return __PULSO_VERSION__;
+	if (typeof __OCICAT_VERSION__ !== "undefined") return __OCICAT_VERSION__;
 	const raw = readFileSync(new URL("../package.json", import.meta.url), "utf8");
 	return (JSON.parse(raw) as { version: string }).version;
 }
@@ -31,7 +31,7 @@ export function secretKeyPath(config: Pick<Config, "dataDir">): string {
 	return join(config.dataDir, "secret.key");
 }
 
-/** Where streamed uploads wait before they go to S3: `<PULSO_DATA_DIR>/tmp`. */
+/** Where streamed uploads wait before they go to S3: `<OCICAT_DATA_DIR>/tmp`. */
 export function uploadTempDir(config: Pick<Config, "dataDir">): string {
 	return join(config.dataDir, "tmp");
 }
@@ -90,7 +90,7 @@ export function buildCtx(
 		secrets: createSecrets(secretKeyPath(config)),
 		// `attachRealtime` (realtime/socket.ts) replaces this with the live hub.
 		bus: { publish() {} },
-		log: { warn: (message) => console.warn(`[pulso] ${message}`) },
+		log: { warn: (message) => console.warn(`[ocicat] ${message}`) },
 		policies: [],
 		hooks: emptyHooks(),
 		txScope: txScopeOf(new AsyncLocalStorage<object>()),

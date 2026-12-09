@@ -40,7 +40,7 @@ describe("POST and GET /workspaces/:ws/invitations", () => {
 			email: "newcomer@example.com",
 			role: "member",
 		});
-		expect(res.body.url).toMatch(/^https:\/\/pulso\.test\/invite\//);
+		expect(res.body.url).toMatch(/^https:\/\/ocicat\.test\/invite\//);
 		expect(res.body.emailed).toBe(true);
 		expect(JSON.stringify(res.body.invitation)).not.toContain(
 			tokenOf(res.body.url),

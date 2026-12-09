@@ -1,7 +1,7 @@
 import type {
 	EmailVerificationRequestDTO,
 	UnsubscribeResultDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked, queryKeys } from "./queries";

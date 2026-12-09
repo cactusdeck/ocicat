@@ -1,6 +1,6 @@
 /**
  * Source dictionary. `MessageKey` is derived from it; `en.ts` must have the same keys.
- * Say `{app}` for the app's name (an extension may rename it): "Pulso" is spelled only in
+ * Say `{app}` for the app's name (an extension may rename it): "Ocicat" is spelled only in
  * `auth.poweredBy` (hidden by the brand instead) and in the server's console line, quoted.
  */
 const es = {
@@ -71,7 +71,7 @@ const es = {
 	"auth.setup.submit": "Crear y entrar",
 	"auth.setup.token.title": "Falta el enlace de configuración",
 	"auth.setup.token.body":
-		"Para que nadie más configure este {app} antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «To set up Pulso, open:». Ábrelo desde ahí.",
+		"Para que nadie más configure este {app} antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «To set up Ocicat, open:». Ábrelo desde ahí.",
 	"auth.reset.title": "Cambiar contraseña",
 	"auth.reset.subtitle": "Te enviaremos un enlace para elegir una nueva.",
 	"auth.reset.submit": "Enviar enlace",
@@ -84,7 +84,7 @@ const es = {
 	"auth.resetConfirm.title": "Elige una contraseña nueva",
 	"auth.resetConfirm.subtitle": "Después podrás entrar con ella.",
 	"auth.resetConfirm.password": "Contraseña nueva",
-	"auth.poweredBy": "Funciona con Pulso",
+	"auth.poweredBy": "Funciona con Ocicat",
 	"auth.resetConfirm.confirm": "Repite la contraseña",
 	"auth.resetConfirm.submit": "Guardar contraseña",
 	"auth.resetConfirm.doneTitle": "Contraseña cambiada",
@@ -1012,7 +1012,7 @@ const es = {
 		"Este {app} todavía no envía correos. Configura un servidor para enviar invitaciones, avisos y enlaces para cambiar la contraseña.",
 	"admin.mail.env.title": "Configurado por el entorno",
 	"admin.mail.env.help":
-		"Lo fija PULSO_SMTP_URL en el entorno del servidor, que manda sobre esta pantalla. Para cambiarlo, edita esa variable y reinicia {app}.",
+		"Lo fija OCICAT_SMTP_URL en el entorno del servidor, que manda sobre esta pantalla. Para cambiarlo, edita esa variable y reinicia {app}.",
 	"admin.mail.notSet": "Sin definir",
 	"admin.mail.host": "Servidor",
 	"admin.mail.hostHint": "Por ejemplo, smtp.tuempresa.com",
@@ -1088,7 +1088,7 @@ const es = {
 	"admin.license.module.unknown": "Sin identificar",
 	"admin.license.module.detail": "Detalle: {detail}",
 	"admin.license.module.disabledHelp":
-		"PULSO_EXTENSION_DISABLED=1 en el entorno del servidor: {app} arranca sin cargar el módulo. Quita esa variable y reinicia {app} para activarlo.",
+		"OCICAT_EXTENSION_DISABLED=1 en el entorno del servidor: {app} arranca sin cargar el módulo. Quita esa variable y reinicia {app} para activarlo.",
 	"admin.license.module.upload": "Subir módulo",
 	"admin.license.module.replace": "Subir otra versión",
 	"admin.license.module.uploading": "Subiendo…",
@@ -1383,7 +1383,7 @@ const es = {
 	"webhook.description":
 		"Cuando se le asigna una tarea, {app} hace un POST firmado a esta dirección.",
 	"webhook.url": "Dirección del webhook",
-	"webhook.urlPlaceholder": "https://agente.ejemplo.com/pulso",
+	"webhook.urlPlaceholder": "https://agente.ejemplo.com/ocicat",
 	"webhook.local": "Red local",
 	"webhook.localHelp":
 		"Marca esto si la dirección está en tu red interna (10.x, 172.16–31.x, 192.168.x o localhost). Las direcciones de enlace local y de metadatos nunca funcionan.",
@@ -1527,7 +1527,7 @@ const es = {
 	"webhooks.form.urlHint": "Tiene que empezar por https://.",
 	"webhooks.form.urlHintLocal":
 		"https://, o http:// si la marcas como red local.",
-	"webhooks.form.urlPlaceholder": "https://ejemplo.com/pulso",
+	"webhooks.form.urlPlaceholder": "https://ejemplo.com/ocicat",
 	"webhooks.form.events": "Eventos",
 	"webhooks.form.noEvents": "Elige al menos un evento.",
 	"webhooks.form.projects": "Proyectos",

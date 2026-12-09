@@ -1,9 +1,9 @@
 import {
 	type DependencyDTO,
 	type ExternalDependencyDTO,
+	OcicatError,
 	type ProjectDependenciesDTO,
-	PulsoError,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { aliasOf, blockEdgesFrom } from "../db/dialect";
@@ -148,7 +148,7 @@ async function readable(
 		await loadProjectFor(ctx, actor, projectId, "project.read");
 		return true;
 	} catch (e) {
-		if (e instanceof PulsoError) return false;
+		if (e instanceof OcicatError) return false;
 		throw e;
 	}
 }

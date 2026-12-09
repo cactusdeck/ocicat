@@ -6,17 +6,17 @@ import {
 	DEFAULT_STATUSES,
 	generateNKeysBetween,
 	type Locale,
+	OcicatError,
 	type ProjectAccessDTO,
 	type ProjectDetailDTO,
 	type ProjectDTO,
-	PulsoError,
 	type SetProjectAccessInput,
 	SetProjectAccessInput as SetProjectAccessInputSchema,
 	type StatusDTO,
 	suggestProjectKey,
 	type UpdateProjectInput,
 	UpdateProjectInput as UpdateProjectInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Action, Actor, Ctx, Resource } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -126,7 +126,7 @@ export async function loadProjectFor(
 		action !== "project.read" &&
 		!opts.allowArchived
 	)
-		throw new PulsoError("conflict", {
+		throw new OcicatError("conflict", {
 			es: "El proyecto está archivado",
 			en: "The project is archived",
 		});
@@ -141,7 +141,7 @@ async function takenKeys(db: DbOrTx, workspaceId: string): Promise<string[]> {
 	return rows.map((r) => r.key);
 }
 
-function keyConflict(key: string, taken: readonly string[]): PulsoError {
+function keyConflict(key: string, taken: readonly string[]): OcicatError {
 	const base = key.replace(/[0-9]+$/, "") || key;
 	const used = new Set(taken);
 	let suggestion = base;
@@ -149,7 +149,7 @@ function keyConflict(key: string, taken: readonly string[]): PulsoError {
 		const suffix = String(n);
 		suggestion = base.slice(0, 10 - suffix.length) + suffix;
 	}
-	return new PulsoError(
+	return new OcicatError(
 		"conflict",
 		{ es: "Esa clave ya está en uso", en: "That key is already in use" },
 		{
@@ -180,7 +180,7 @@ async function validateAccess(
 				and(eq(teams.workspaceId, workspaceId), inArray(teams.id, teamIds)),
 			);
 		if (found.length !== teamIds.length)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Alguno de los equipos no pertenece a este espacio",
@@ -203,7 +203,7 @@ async function validateAccess(
 				),
 			);
 		if (found.length !== added.length)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Alguna de las personas no está activa en este espacio",
@@ -677,7 +677,7 @@ export async function removeFile(ctx: Ctx, key: string): Promise<void> {
 		.delete(key)
 		.catch((e: unknown) =>
 			ctx.log.warn(
-				`[pulso] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
+				`[ocicat] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
 			),
 		);
 }

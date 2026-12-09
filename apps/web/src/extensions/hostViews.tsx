@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, WorkspaceDTO } from "@ocicat/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	type ComponentType,
@@ -26,11 +26,11 @@ import { type ViewFrame, ViewFrameContext } from "./viewContext";
 
 /**
  * The frame of an extension's project layout: the project's view (filter in the address, as the
- * list reads it), its lookups, Pulso's side panel and its filter bar. A chunk of its own, fetched
+ * list reads it), its lookups, Ocicat's side panel and its filter bar. A chunk of its own, fetched
  * the first time one of the extension's layouts opens (`check:bundle` fails if this marker reaches
  * the initial JavaScript or the loader's chunk).
  */
-export const VIEWS_MARKER = "pulso-extension-views";
+export const VIEWS_MARKER = "ocicat-extension-views";
 
 type LayoutElement = ComponentType<{ projectKey: string }>;
 
@@ -154,7 +154,7 @@ function Frame({
 	);
 }
 
-/** Pulso's filter bar of the frame's project, with what the extension says of its counts. */
+/** Ocicat's filter bar of the frame's project, with what the extension says of its counts. */
 function HostFilterBar({
 	counts,
 	countsFailed = false,

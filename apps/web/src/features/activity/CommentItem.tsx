@@ -1,4 +1,4 @@
-import type { CommentDTO, PersonDTO, Reaction } from "@cactusdeck/pulso-shared";
+import type { CommentDTO, PersonDTO, Reaction } from "@ocicat/shared";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { type Locale, useT } from "../../i18n";
 import { Avatar, Button } from "../../ui";

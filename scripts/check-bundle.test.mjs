@@ -13,11 +13,11 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
-		views = 'const v = "pulso-extension-views"; const f = "pulso-filter-bar"; const k = "pulso-task-peek";',
+		board = 'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board";',
+		views = 'const v = "ocicat-extension-views"; const f = "ocicat-filter-bar"; const k = "ocicat-task-peek";',
 	} = {},
 ) {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-bundle-"));
 	mkdirSync(join(dir, "assets"));
 	const [entry, ...preloaded] = Object.keys(chunks);
 	for (const [name, code] of Object.entries(chunks))
@@ -90,7 +90,7 @@ test("fails when no chunk of the build carries the markers any more (they went s
 });
 
 test("fails and names the palette when its chunk leaked into the entry chunk", () => {
-	const dir = makeDist({ "index.js": 'const a = "pulso-command-palette";' });
+	const dir = makeDist({ "index.js": 'const a = "ocicat-command-palette";' });
 	try {
 		const r = run(dir);
 		assert.equal(r.status, 1);
@@ -117,7 +117,7 @@ test("fails when the palette marker went stale in every chunk", () => {
 });
 
 test("fails and names the inbox when its page leaked into the entry chunk", () => {
-	const dir = makeDist({ "index.js": 'const a = "pulso-inbox-page";' });
+	const dir = makeDist({ "index.js": 'const a = "ocicat-inbox-page";' });
 	try {
 		const r = run(dir);
 		assert.equal(r.status, 1);
@@ -133,7 +133,7 @@ test("fails when the inbox marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const p = "ocicat-license-page";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const p = "ocicat-license-page";',
 		},
 	);
 	try {
@@ -165,7 +165,7 @@ test("fails when the theme engine marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const p = "ocicat-license-page";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const p = "ocicat-license-page";',
 		},
 	);
 	try {
@@ -183,7 +183,7 @@ test("accepts a lazy chunk that carries the theme engine", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board";',
 		},
 	);
 	try {
@@ -196,7 +196,7 @@ test("accepts a lazy chunk that carries the theme engine", () => {
 
 test("fails and names the extensions loader when it leaked into the entry chunk", () => {
 	const dir = makeDist({
-		"index.js": 'console.warn("pulso-extensions-loader: left out");',
+		"index.js": 'console.warn("ocicat-extensions-loader: left out");',
 	});
 	try {
 		const r = run(dir);
@@ -213,7 +213,7 @@ test("fails when the extensions loader marker went stale in every chunk", () => 
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const p = "ocicat-license-page";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const p = "ocicat-license-page";',
 		},
 	);
 	try {
@@ -243,7 +243,7 @@ test("fails when the license page marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader";',
 		},
 	);
 	try {
@@ -257,7 +257,7 @@ test("fails when the license page marker went stale in every chunk", () => {
 });
 
 test("fails and names the calendar page when it leaked into the entry chunk", () => {
-	const dir = makeDist({ "index.js": 'const a = "pulso-calendar-page";' });
+	const dir = makeDist({ "index.js": 'const a = "ocicat-calendar-page";' });
 	try {
 		const r = run(dir);
 		assert.equal(r.status, 1);
@@ -273,7 +273,7 @@ test("fails when the calendar page marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page";',
 		},
 	);
 	try {
@@ -287,7 +287,7 @@ test("fails when the calendar page marker went stale in every chunk", () => {
 });
 
 test("fails and names the public board page when it leaked into the entry chunk", () => {
-	const dir = makeDist({ "index.js": 'const a = "pulso-public-board";' });
+	const dir = makeDist({ "index.js": 'const a = "ocicat-public-board";' });
 	try {
 		const r = run(dir);
 		assert.equal(r.status, 1);
@@ -303,7 +303,7 @@ test("fails when the public board page marker went stale in every chunk", () => 
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page";',
 		},
 	);
 	try {
@@ -360,9 +360,9 @@ test("passes just under the baseline", () => {
 
 test("fails and names the extension's view frame, the filter bar or the task panel in the initial chunks", () => {
 	for (const [marker, name] of [
-		["pulso-extension-views", /extension's project views/i],
-		["pulso-filter-bar", /filter bar/i],
-		["pulso-task-peek", /task panel/i],
+		["ocicat-extension-views", /extension's project views/i],
+		["ocicat-filter-bar", /filter bar/i],
+		["ocicat-task-peek", /task panel/i],
 	]) {
 		const dir = makeDist({
 			"index.js": "console.log(1)",
@@ -382,7 +382,7 @@ test("fails and names the extension's view frame, the filter bar or the task pan
 test("fails when the view frame's marker went stale in every chunk", () => {
 	const dir = makeDist(
 		{ "index.js": "console.log(1)" },
-		{ views: 'const f = "pulso-filter-bar"; const k = "pulso-task-peek";' },
+		{ views: 'const f = "ocicat-filter-bar"; const k = "ocicat-task-peek";' },
 	);
 	try {
 		const r = run(dir);
@@ -399,7 +399,7 @@ function distWithLoader(loader, chunks = {}) {
 	const dir = makeDist({ "index.js": "console.log(1)" });
 	writeFileSync(
 		join(dir, "assets", "loader.js"),
-		`const m = "pulso-extensions-loader";${loader}`,
+		`const m = "ocicat-extensions-loader";${loader}`,
 	);
 	for (const [name, code] of Object.entries(chunks))
 		writeFileSync(join(dir, "assets", name), code);
@@ -426,13 +426,13 @@ test("fails when the extensions loader imports the frame, the bar or the panel s
 			'import"./shared.js";',
 			{
 				"shared.js": 'export*from"./bar.js";',
-				"bar.js": 'const f = "pulso-filter-bar";',
+				"bar.js": 'const f = "ocicat-filter-bar";',
 			},
 			/filter bar/i,
 		],
 		[
 			'import{p as q}from"./peek.js";',
-			{ "peek.js": 'export const p = "pulso-task-peek";' },
+			{ "peek.js": 'export const p = "ocicat-task-peek";' },
 			/task panel/i,
 		],
 	]) {

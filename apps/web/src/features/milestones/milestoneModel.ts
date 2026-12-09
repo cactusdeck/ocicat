@@ -1,4 +1,4 @@
-import { daysBetween, type MilestoneDTO } from "@cactusdeck/pulso-shared";
+import { daysBetween, type MilestoneDTO } from "@ocicat/shared";
 import type { t as translate } from "../../i18n";
 
 type Translate = typeof translate;

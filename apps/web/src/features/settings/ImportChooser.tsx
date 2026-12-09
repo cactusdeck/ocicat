@@ -2,7 +2,7 @@ import {
 	IMPORT_SOURCE_NAMES,
 	IMPORT_SOURCES,
 	type ImportSource,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useId, useState } from "react";
 import { useUploadImport } from "../../api/imports";
 import { type MessageKey, useT } from "../../i18n";

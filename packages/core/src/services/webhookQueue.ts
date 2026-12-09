@@ -1,4 +1,4 @@
-import { WEBHOOK_HISTORY } from "@cactusdeck/pulso-shared";
+import { WEBHOOK_HISTORY } from "@ocicat/shared";
 import {
 	and,
 	asc,

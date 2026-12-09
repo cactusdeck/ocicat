@@ -1,4 +1,4 @@
-import type { CycleDTO } from "@cactusdeck/pulso-shared";
+import type { CycleDTO } from "@ocicat/shared";
 import { Link } from "react-router";
 import { useCycle, useCycles } from "../../api/cycles";
 import { todayISO } from "../../api/today";

@@ -1,15 +1,15 @@
 /** A mistake in how the bridge was started: printed to stderr, exit code 2. */
 export class UsageError extends Error {}
 
-export const USAGE = `Usage: pulso-mcp --url <https://your-pulso/mcp> [--token <token>]
+export const USAGE = `Usage: ocicat-mcp --url <https://your-ocicat/mcp> [--token <token>]
 
-Relays MCP over stdio to the /mcp endpoint of a Pulso installation.
+Relays MCP over stdio to the /mcp endpoint of an Ocicat installation.
 
   --url     The installation: the full /mcp address or just its origin.
   --allow-http  Accept plain http:// to a non-local host (the token travels unencrypted).
-  --token   An API token. Prefer the PULSO_TOKEN environment variable: an argument
+  --token   An API token. Prefer the OCICAT_TOKEN environment variable: an argument
             shows in the process list.
-Without a token the bridge reuses a stored authorization (~/.config/pulso-mcp/) or,
+Without a token the bridge reuses a stored authorization (~/.config/ocicat-mcp/) or,
 when a browser can be opened, asks you to sign in there.`;
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -23,7 +23,7 @@ export function mcpUrl(input: string, allowHttp = false): URL {
 		url = new URL(input);
 	} catch {
 		throw new UsageError(
-			"--url is not a valid address (e.g. https://pulso.example.com/mcp).",
+			"--url is not a valid address (e.g. https://ocicat.example.com/mcp).",
 		);
 	}
 	if (url.protocol !== "https:" && url.protocol !== "http:")
@@ -31,14 +31,14 @@ export function mcpUrl(input: string, allowHttp = false): URL {
 			"--url must start with https:// (or http:// for localhost).",
 		);
 	if (url.username || url.password)
-		throw new UsageError("--url must not carry credentials; use PULSO_TOKEN.");
+		throw new UsageError("--url must not carry credentials; use OCICAT_TOKEN.");
 	if (url.protocol === "http:" && !isLocal(url.hostname) && !allowHttp)
 		throw new UsageError(
 			"--url must use https:// (plain http is only accepted for localhost): the token would travel in the clear. Pass --allow-http to accept that risk.",
 		);
 	if (url.search || url.hash)
 		throw new UsageError(
-			"--url must not have a query or fragment; pass the token with PULSO_TOKEN.",
+			"--url must not have a query or fragment; pass the token with OCICAT_TOKEN.",
 		);
 	const path = url.pathname.replace(/\/+$/, "");
 	if (path.split("/").slice(0, -1).includes("mcp"))
@@ -102,7 +102,7 @@ export function parseArgs(
 			insecureHttp: false,
 		};
 	if (!rawUrl) throw new UsageError("--url is required.");
-	const chosen = (token ?? env.PULSO_TOKEN ?? "").trim();
+	const chosen = (token ?? env.OCICAT_TOKEN ?? "").trim();
 	const url = mcpUrl(rawUrl, allowHttp);
 	const insecureHttp = url.protocol === "http:" && !isLocal(url.hostname);
 	return { url, token: chosen || null, help, insecureHttp };

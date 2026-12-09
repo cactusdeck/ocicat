@@ -1,4 +1,4 @@
-import { UNREADABLE } from "@cactusdeck/pulso-shared";
+import { UNREADABLE } from "@ocicat/shared";
 import { eq, like } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor, Ctx, Policy } from "./ctx";
@@ -111,7 +111,7 @@ describe("ext.* actions and the order of the checks", () => {
 			expect(await can(s.ctx, as(off.id), action, ws)).toBe(false);
 	});
 
-	it("without a policy nobody gets ext.*, not even an instance admin or Pulso itself", async () => {
+	it("without a policy nobody gets ext.*, not even an instance admin or Ocicat itself", async () => {
 		const s = await setupTasks();
 		const ws = { type: "workspace", workspaceId: s.ws.id } as const;
 		expect(await can(s.ctx, as(s.bob.id), "ext.demo.read", ws)).toBe(false);
@@ -285,7 +285,7 @@ describe("ext.* actions and the order of the checks", () => {
 /** A webhook that wants every task change, so a write queues a delivery. */
 async function withWebhook(s: Awaited<ReturnType<typeof setupTasks>>) {
 	await createWebhook(s.ctx, as(s.ana.id), s.ws.id, {
-		url: "https://hooks.example.com/pulso",
+		url: "https://hooks.example.com/ocicat",
 		events: ["task.created", "task.updated"],
 	});
 }

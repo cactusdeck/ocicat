@@ -3,10 +3,10 @@ import {
 	MAX_ASSIGNEES,
 	MAX_LABELS,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type StatusCategory,
 	type TaskEventKind,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Actor, Ctx } from "../ctx";
 import {
 	labelRemovedEvent,
@@ -855,7 +855,7 @@ class Pass {
 			throw new Error(`undo: task ${row.taskId} not in the snapshot`);
 		if ("error" in access) {
 			if (
-				access.error instanceof PulsoError &&
+				access.error instanceof OcicatError &&
 				access.error.code === "not_found"
 			)
 				return HIDDEN;

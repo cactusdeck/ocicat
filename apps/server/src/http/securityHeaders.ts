@@ -13,7 +13,7 @@ const startsWithAny = (path: string, prefixes: string[]): boolean =>
 			path.startsWith(p.endsWith("/") ? p : `${p}/`),
 	);
 
-/** The policy for pages and files of this installation (`PULSO_PUBLIC_URL`). */
+/** The policy for pages and files of this installation (`OCICAT_PUBLIC_URL`). */
 export function contentSecurityPolicy(publicUrl: string): string {
 	const url = new URL(publicUrl);
 	// The socket's scheme follows the page's: https (even on localhost, behind Caddy) is wss.

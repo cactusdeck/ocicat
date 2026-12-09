@@ -1,5 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import type { PasswordHasher } from "@cactusdeck/pulso-core";
+import type { PasswordHasher } from "@ocicat/core";
 
 const N = 16384;
 const R = 8;

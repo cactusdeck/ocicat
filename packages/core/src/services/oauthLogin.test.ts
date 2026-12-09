@@ -1,4 +1,4 @@
-import type { PulsoError } from "@cactusdeck/pulso-shared";
+import type { OcicatError } from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -42,7 +42,7 @@ const identity = (
 async function expectError(p: Promise<unknown>, code: string, msg?: string) {
 	const err = await p.then(
 		() => null,
-		(e: unknown) => e as PulsoError,
+		(e: unknown) => e as OcicatError,
 	);
 	expect(err?.code).toBe(code);
 	if (msg) expect(err?.text?.es).toContain(msg);
@@ -177,7 +177,7 @@ describe("loginWithProvider", () => {
 		await expectError(
 			loginWithProvider(ctx, identity()),
 			"forbidden",
-			"Pide una invitación a quien administra tu Pulso",
+			"Pide una invitación a quien administra tu Ocicat",
 		);
 		expect(await ctx.db.select().from(users)).toHaveLength(0);
 	});

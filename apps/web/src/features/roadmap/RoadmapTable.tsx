@@ -1,4 +1,4 @@
-import type { RoadmapDTO } from "@cactusdeck/pulso-shared";
+import type { RoadmapDTO } from "@ocicat/shared";
 import { Link } from "react-router";
 import { type Locale, useT } from "../../i18n";
 import { ProjectBadge } from "../projects/ProjectBadge";

@@ -1,5 +1,5 @@
-import { createTask } from "@cactusdeck/pulso-core";
-import type { ProjectDetailDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import { createTask } from "@ocicat/core";
+import type { ProjectDetailDTO, TaskDetailDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";

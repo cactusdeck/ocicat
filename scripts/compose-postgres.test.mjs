@@ -1,4 +1,4 @@
-// deploy/docker-compose.postgres.yml: Pulso + PostgreSQL 16 (+ Caddy), checked with
+// deploy/docker-compose.postgres.yml: Ocicat + PostgreSQL 16 (+ Caddy), checked with
 // `docker compose config` (it only reads files: no image is pulled, nothing runs).
 // Without Docker the compose checks are skipped with a message.
 import assert from "node:assert/strict";
@@ -29,7 +29,7 @@ const skip = hasCompose ? false : "docker compose is not available";
  * picks the file with COMPOSE_FILE (no -f), as postgresql.md says.
  */
 function config(env) {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-compose-pg-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-compose-pg-"));
 	try {
 		for (const f of ["docker-compose.postgres.yml", "Caddyfile"])
 			copyFileSync(join(deployDir, f), join(dir, f));
@@ -44,7 +44,7 @@ function config(env) {
 			[
 				"compose",
 				"--project-name",
-				"pulso-compose-pg-test",
+				"ocicat-compose-pg-test",
 				"config",
 				"--format",
 				"json",
@@ -67,16 +67,16 @@ function config(env) {
 }
 
 const BASE = {
-	PULSO_DOMAIN: "board.mycompany.com",
+	OCICAT_DOMAIN: "board.mycompany.com",
 	POSTGRES_PASSWORD: "a1b2c3d4e5f6",
 };
 
-test("the PostgreSQL compose runs Pulso against PostgreSQL 16 with a volume and a healthcheck", {
+test("the PostgreSQL compose runs Ocicat against PostgreSQL 16 with a volume and a healthcheck", {
 	skip,
 }, () => {
 	const r = config(BASE);
 	assert.equal(r.status, 0, r.err);
-	const { pulso, db, caddy } = r.json.services;
+	const { ocicat, db, caddy } = r.json.services;
 	assert.ok(caddy, "Caddy is in front, as in docker-compose.yml");
 	assert.match(db.image, /^postgres:16@sha256:[0-9a-f]{64}$/);
 	assert.equal(db.restart, "unless-stopped");
@@ -85,22 +85,22 @@ test("the PostgreSQL compose runs Pulso against PostgreSQL 16 with a volume and 
 		[["volume", "/var/lib/postgresql/data"]],
 	);
 	assert.match(db.healthcheck.test.join(" "), /pg_isready/);
-	assert.equal(db.environment.POSTGRES_USER, "pulso");
-	assert.equal(db.environment.POSTGRES_DB, "pulso");
+	assert.equal(db.environment.POSTGRES_USER, "ocicat");
+	assert.equal(db.environment.POSTGRES_DB, "ocicat");
 	assert.equal(db.environment.POSTGRES_PASSWORD, BASE.POSTGRES_PASSWORD);
 	assert.equal(db.ports, undefined, "PostgreSQL publishes no port");
-	// Pulso: the URL comes from the POSTGRES_* variables; /data still holds secret.key and files/.
+	// Ocicat: the URL comes from the POSTGRES_* variables; /data still holds secret.key and files/.
 	assert.equal(
-		pulso.environment.PULSO_DATABASE_URL,
-		`postgres://pulso:${BASE.POSTGRES_PASSWORD}@db:5432/pulso`,
+		ocicat.environment.OCICAT_DATABASE_URL,
+		`postgres://ocicat:${BASE.POSTGRES_PASSWORD}@db:5432/ocicat`,
 	);
 	assert.deepEqual(
-		pulso.volumes.map((v) => v.target),
+		ocicat.volumes.map((v) => v.target),
 		["/data"],
 	);
-	assert.equal(pulso.depends_on.db.condition, "service_healthy");
-	assert.equal(pulso.ports, undefined, "Pulso publishes no port");
-	assert.ok(r.json.volumes["pulso-pg"], "a named volume for PostgreSQL");
+	assert.equal(ocicat.depends_on.db.condition, "service_healthy");
+	assert.equal(ocicat.ports, undefined, "Ocicat publishes no port");
+	assert.ok(r.json.volumes["ocicat-pg"], "a named volume for PostgreSQL");
 });
 
 test("the user and the database name can be changed; the URL follows", {
@@ -108,11 +108,11 @@ test("the user and the database name can be changed; the URL follows", {
 }, () => {
 	const r = config({ ...BASE, POSTGRES_USER: "board", POSTGRES_DB: "records" });
 	assert.equal(r.status, 0, r.err);
-	const { pulso, db } = r.json.services;
+	const { ocicat, db } = r.json.services;
 	assert.equal(db.environment.POSTGRES_USER, "board");
 	assert.equal(db.environment.POSTGRES_DB, "records");
 	assert.equal(
-		pulso.environment.PULSO_DATABASE_URL,
+		ocicat.environment.OCICAT_DATABASE_URL,
 		`postgres://board:${BASE.POSTGRES_PASSWORD}@db:5432/records`,
 	);
 });
@@ -120,22 +120,22 @@ test("the user and the database name can be changed; the URL follows", {
 test("without POSTGRES_PASSWORD the compose refuses to start and says which variable", {
 	skip,
 }, () => {
-	const r = config({ PULSO_DOMAIN: BASE.PULSO_DOMAIN });
+	const r = config({ OCICAT_DOMAIN: BASE.OCICAT_DOMAIN });
 	assert.notEqual(r.status, 0);
 	assert.match(r.err, /POSTGRES_PASSWORD/);
 });
 
-test("the compose file invents no PULSO_* name and uses the official Debian image", () => {
+test("the compose file invents no OCICAT_* name and uses the official Debian image", () => {
 	const text = readFileSync(composeFile, "utf8");
-	const names = new Set(text.match(/PULSO_[A-Z0-9_]*[A-Z0-9]/g) ?? []);
+	const names = new Set(text.match(/OCICAT_[A-Z0-9_]*[A-Z0-9]/g) ?? []);
 	for (const name of names)
 		assert.ok(
 			[
-				"PULSO_IMAGE",
-				"PULSO_DOMAIN",
-				"PULSO_PUBLIC_URL",
-				"PULSO_TRUST_PROXY",
-				"PULSO_DATABASE_URL",
+				"OCICAT_IMAGE",
+				"OCICAT_DOMAIN",
+				"OCICAT_PUBLIC_URL",
+				"OCICAT_TRUST_PROXY",
+				"OCICAT_DATABASE_URL",
 			].includes(name),
 			`docker-compose.postgres.yml names ${name}`,
 		);

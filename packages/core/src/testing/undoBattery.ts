@@ -1,13 +1,13 @@
 import {
 	MAX_ASSIGNEES,
 	MAX_LABELS,
+	OcicatError,
 	Priority,
-	PulsoError,
 	RELATION_TYPES,
 	TASK_TYPES,
 	UNDOABLE_EVENT_KINDS,
 	WEBHOOK_EVENTS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, desc, eq, isNotNull, isNull, notLike } from "drizzle-orm";
 import type { Actor } from "../ctx";
 import {
@@ -250,7 +250,7 @@ export async function buildBatteryWorld(
 	await makeAgentWebhook(ctx, { userId: bot });
 	const people = [ana, olga, carol, bot];
 	await createWebhook(ctx, admin, ws, {
-		url: "https://hooks.example.com/pulso",
+		url: "https://hooks.example.com/ocicat",
 		events: [...WEBHOOK_EVENTS],
 	});
 	const p1 = await createProject(ctx, admin, ws, { name: "One", key: "ONE" });
@@ -832,7 +832,7 @@ export async function buildBatteryWorld(
 		try {
 			await op();
 		} catch (e) {
-			if (!(e instanceof PulsoError)) throw e;
+			if (!(e instanceof OcicatError)) throw e;
 			ok = false;
 		}
 		log.push({ step, who, op: what, ok });
@@ -1359,8 +1359,8 @@ export async function buildBatteryWorld(
 	};
 }
 
-/** With `PULSO_BATTERY_REPORT=1`, prints the battery's counts (for the reports). */
+/** With `OCICAT_BATTERY_REPORT=1`, prints the battery's counts (for the reports). */
 export function batteryReport(counts: Record<string, unknown>): void {
-	if (process.env.PULSO_BATTERY_REPORT === "1")
+	if (process.env.OCICAT_BATTERY_REPORT === "1")
 		process.stdout.write(`${JSON.stringify(counts)}\n`);
 }

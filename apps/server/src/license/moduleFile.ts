@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type License, ModuleManifest, z } from "@cactusdeck/pulso-shared";
+import { type License, ModuleManifest, z } from "@ocicat/shared";
 import { HOST_API_VERSION } from "../extensions/types";
 import {
 	decodeStrict,
@@ -11,6 +11,9 @@ import {
 	type TrustedKeys,
 	unverified,
 } from "./keys";
+
+/** The module's file name in the data directory, and in a backup of it. */
+export const MODULE_FILE = "module.ocicatmod";
 
 /** The largest module file taken: 10 MB, checked before reading its JSON. */
 export const MODULE_MAX_BYTES = 10 * 1024 * 1024;
@@ -81,7 +84,7 @@ export function verifyModule(
 }
 
 /**
- * Why a verified module cannot run here, or null: it must be for this Pulso's
+ * Why a verified module cannot run here, or null: it must be for this Ocicat's
  * `<major>.<minor>` and this host contract, and come with a license whose
  * updates had not ended when it was published (an expired license keeps
  * modules published before its end). Dates are `YYYY-MM-DD`, compared as text.

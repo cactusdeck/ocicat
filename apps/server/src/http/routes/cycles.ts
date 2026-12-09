@@ -5,11 +5,8 @@ import {
 	getCycle,
 	listCycles,
 	updateCycle,
-} from "@cactusdeck/pulso-core";
-import type {
-	CreateCycleInput,
-	UpdateCycleInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { CreateCycleInput, UpdateCycleInput } from "@ocicat/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { todayIn } from "../../cycleJobs";

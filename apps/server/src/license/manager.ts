@@ -10,18 +10,18 @@ import {
 	readLicenseKey,
 	recordModuleChange,
 	saveLicenseKey,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	DEFAULT_LOCALE,
 	type License,
 	type LicenseStatus,
 	type Locale,
 	type ModuleManifest,
-	PulsoError,
+	OcicatError,
 	type Text,
 	textIn,
 	thrownMessage,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Config } from "../config";
 import { todayIn } from "../cycleJobs";
 import {
@@ -33,13 +33,14 @@ import type { Extension } from "../extensions/types";
 import type { Problem, TrustedKeys } from "./keys";
 import { verifyLicense } from "./licenseKey";
 import { detailOf, detailsOf, loadModule } from "./loader";
-import { eligibility, verifyModule } from "./moduleFile";
+import { eligibility, MODULE_FILE, verifyModule } from "./moduleFile";
 
 export type { LicenseStatus };
 
 /** The module's file in the data directory, beside `secret.key` (also with S3). */
 export const MODULE_DIR = "extensions";
-export const MODULE_FILE = "module.ocicatmod";
+export { MODULE_FILE };
+
 const TEMP_FILE = /^\.module-[0-9a-f-]+\.tmp$/;
 
 /** What the server says of each problem (the web words them in each language). */
@@ -57,8 +58,8 @@ export const PROBLEM_MESSAGES: Readonly<Record<Problem, Text>> = {
 		en: "The file is over the 10 MB limit.",
 	},
 	unknown_key: {
-		es: "Está firmado con una clave que esta versión de Pulso no conoce.",
-		en: "It is signed with a key this version of Pulso does not know.",
+		es: "Está firmado con una clave que esta versión de Ocicat no conoce.",
+		en: "It is signed with a key this version of Ocicat does not know.",
 	},
 	bad_signature: {
 		es: "La firma no es válida: el archivo o la clave fue modificado.",
@@ -69,12 +70,12 @@ export const PROBLEM_MESSAGES: Readonly<Record<Problem, Text>> = {
 		en: "The module's files do not match its manifest.",
 	},
 	other_version: {
-		es: "Este módulo es para otra versión de Pulso.",
-		en: "This module is for another version of Pulso.",
+		es: "Este módulo es para otra versión de Ocicat.",
+		en: "This module is for another version of Ocicat.",
 	},
 	other_api: {
-		es: "Este módulo usa otra versión del contrato de módulos de Pulso.",
-		en: "This module uses another version of Pulso's module contract.",
+		es: "Este módulo usa otra versión del contrato de módulos de Ocicat.",
+		en: "This module uses another version of Ocicat's module contract.",
 	},
 	no_license: {
 		es: "Falta una clave de licencia válida para activar el módulo.",
@@ -145,13 +146,13 @@ const instance = { type: "instance" } as const;
 
 /** A refusal the route answers 422, with the problem and its text. */
 function refusal(problem: Problem, details: Record<string, unknown> = {}) {
-	return new PulsoError("validation", PROBLEM_MESSAGES[problem], {
+	return new OcicatError("validation", PROBLEM_MESSAGES[problem], {
 		problem,
 		...details,
 	});
 }
 
-/** `<major>.<minor>` of the running Pulso. */
+/** `<major>.<minor>` of the running Ocicat. */
 const minorOf = (version: string): string =>
 	/^(\d+\.\d+)\./.exec(version)?.[1] ?? version;
 
@@ -165,7 +166,7 @@ const minorOf = (version: string): string =>
  */
 export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 	const { ctx, config, host, keys } = deps;
-	const warn = deps.warn ?? ((line) => console.warn(`[pulso] ${line}`));
+	const warn = deps.warn ?? ((line) => console.warn(`[ocicat] ${line}`));
 	const move = deps.rename ?? rename;
 	const dir = join(config.dataDir, MODULE_DIR);
 	const file = join(dir, MODULE_FILE);
@@ -328,16 +329,16 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 	};
 	/** The volume refused the module's file; `lost`: the module that ran before could not come back. */
 	const cannotSave = (lost = false) =>
-		new PulsoError(
+		new OcicatError(
 			"conflict",
 			lost
 				? {
-						es: "No se puede guardar el módulo en el volumen de datos (revisa que PULSO_DATA_DIR se pueda escribir) y el anterior no pudo volver a activarse: ningún módulo está activo. Su archivo se conserva; la página de la licencia dice por qué.",
-						en: "The module cannot be saved to the data volume (check that PULSO_DATA_DIR is writable) and the previous one could not be turned on again: no module is active. Its file is kept; the license page says why.",
+						es: "No se puede guardar el módulo en el volumen de datos (revisa que OCICAT_DATA_DIR se pueda escribir) y el anterior no pudo volver a activarse: ningún módulo está activo. Su archivo se conserva; la página de la licencia dice por qué.",
+						en: "The module cannot be saved to the data volume (check that OCICAT_DATA_DIR is writable) and the previous one could not be turned on again: no module is active. Its file is kept; the license page says why.",
 					}
 				: {
-						es: "No se puede guardar el módulo en el volumen de datos: revisa que PULSO_DATA_DIR se pueda escribir. No se cambió nada.",
-						en: "The module cannot be saved to the data volume: check that PULSO_DATA_DIR is writable. Nothing was changed.",
+						es: "No se puede guardar el módulo en el volumen de datos: revisa que OCICAT_DATA_DIR se pueda escribir. No se cambió nada.",
+						en: "The module cannot be saved to the data volume: check that OCICAT_DATA_DIR is writable. Nothing was changed.",
 					},
 		);
 
@@ -488,7 +489,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				if (!read.ok) {
 					installed = { verified: false, problem: read.problem, detail: null };
 					warn(
-						`the stored module is not valid (${read.problem}): Pulso starts without it`,
+						`the stored module is not valid (${read.problem}): Ocicat starts without it`,
 					);
 					return;
 				}
@@ -503,7 +504,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				installed = mod;
 				if (config.extensionDisabled) {
 					warn(
-						"PULSO_EXTENSION_DISABLED=1: Pulso starts without loading the module",
+						"OCICAT_EXTENSION_DISABLED=1: Ocicat starts without loading the module",
 					);
 					return;
 				}
@@ -530,7 +531,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 						`module ${mod.manifest.id} ${mod.manifest.version} was not turned on: ${mod.detail?.en ?? mod.problem}`,
 					);
 			}).catch((e: unknown) => {
-				// Never keeps Pulso from starting: it starts without the module.
+				// Never keeps Ocicat from starting: it starts without the module.
 				warn(`the module could not be loaded: ${thrownMessage(e)}`);
 			}),
 
@@ -540,7 +541,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			return asAdmin(actor, async () => {
 				const checked = checkLicense(text);
 				if (!checked.ok) throw refusal(checked.problem);
-				// A key that would activate the saved module, while Pulso closes:
+				// A key that would activate the saved module, while Ocicat closes:
 				// refused before anything is saved, so the 503 tells the truth.
 				const mod = installed;
 				if (
@@ -676,9 +677,9 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 							en: "Turned off; its file could not be deleted.",
 						};
 					}
-					throw new PulsoError("conflict", {
-						es: "El módulo está desactivado, pero no se pudo borrar su archivo del volumen de datos: volvería a cargarse en el próximo arranque. Revisa que PULSO_DATA_DIR se pueda escribir.",
-						en: "The module is off, but its file could not be deleted from the data volume: it would load again at the next start. Check that PULSO_DATA_DIR is writable.",
+					throw new OcicatError("conflict", {
+						es: "El módulo está desactivado, pero no se pudo borrar su archivo del volumen de datos: volvería a cargarse en el próximo arranque. Revisa que OCICAT_DATA_DIR se pueda escribir.",
+						en: "The module is off, but its file could not be deleted from the data volume: it would load again at the next start. Check that OCICAT_DATA_DIR is writable.",
 					});
 				}
 				installed = null;

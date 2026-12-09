@@ -3,7 +3,7 @@ import {
 	type Layout,
 	type ViewConfig,
 	type ViewLayout,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 
 /** What a project's list and board show when the address says nothing: every task, in the project's own order. */
 export const PROJECT_DEFAULTS: Record<Layout, ViewConfig> = {

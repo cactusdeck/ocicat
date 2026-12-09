@@ -1,6 +1,6 @@
 #!/bin/sh
-# Pulso install assistant: checks Docker, asks for the domain, writes .env,
-# starts Pulso with Caddy and waits for it to answer over https.
+# Ocicat install assistant: checks Docker, asks for the domain, writes .env,
+# starts Ocicat with Caddy and waits for it to answer over https.
 #
 #   sh install.sh                      asks for what it needs
 #   sh install.sh --domain boards.example.com --email me@example.com --yes
@@ -10,13 +10,13 @@
 #   --email <email>     email for the certificate notices (optional)
 #   --yes               asks nothing: goes on if DNS does not answer and, if
 #                       there is already a .env, saves it as .env.bak-<date> and
-#                       only changes PULSO_DOMAIN and ACME_EMAIL. Never installs
+#                       only changes OCICAT_DOMAIN and ACME_EMAIL. Never installs
 #                       Docker.
 #
 # Answers are read from the terminal (/dev/tty), so it also works with
 # curl ... | sh. Without a terminal and without --yes it refuses. All the code is
 # inside main, called on the last line: a cut-off download runs nothing.
-# If PULSO_IMAGE is in the environment, it is saved to .env (an image built by hand).
+# If OCICAT_IMAGE is in the environment, it is saved to .env (an image built by hand).
 #
 # Exit codes: 0 all good, 1 could not install or start, 2 wrong usage.
 
@@ -146,14 +146,14 @@ main() {
 	if [ "$YES" = 1 ] && [ "$DOMAIN_GIVEN" = 0 ]; then usage_error "With --yes you must also give --domain."; fi
 	case "$WAIT_SECONDS" in ''|*[!0-9]*) usage_error "INSTALL_WAIT_SECONDS must be a number of seconds (got \"$WAIT_SECONDS\")." ;; esac
 	# It goes into .env through sed: only the characters of an image name.
-	case "${PULSO_IMAGE:-}" in *[!A-Za-z0-9._/:@-]*) usage_error "PULSO_IMAGE does not look like an image name (got \"$PULSO_IMAGE\"). Use letters, numbers and . _ / : @ -." ;; esac
+	case "${OCICAT_IMAGE:-}" in *[!A-Za-z0-9._/:@-]*) usage_error "OCICAT_IMAGE does not look like an image name (got \"$OCICAT_IMAGE\"). Use letters, numbers and . _ / : @ -." ;; esac
 
 	# When $0 is not this file (curl ... | sh), it works in the current folder.
-	if [ -f "$0" ] && grep -q 'Pulso install assistant' "$0" 2>/dev/null; then
+	if [ -f "$0" ] && grep -q 'Ocicat install assistant' "$0" 2>/dev/null; then
 		cd "$(dirname "$0")" || fail "Cannot enter the folder of the assistant."
 	fi
 	if [ ! -f docker-compose.yml ] || [ ! -f Caddyfile ]; then
-		fail "Cannot find docker-compose.yml and Caddyfile next to the assistant. Run it from the deploy/ folder of the Pulso source (cd deploy && sh install.sh)."
+		fail "Cannot find docker-compose.yml and Caddyfile next to the assistant. Run it from the deploy/ folder of the Ocicat source (cd deploy && sh install.sh)."
 	fi
 
 	# --- 1. Docker and curl ---------------------------------------------------
@@ -176,7 +176,7 @@ main() {
 		fi
 		command -v docker >/dev/null 2>&1 || fail "Docker is still not available. Install it by hand ($INSTALL_CMD) and run the assistant again."
 	fi
-	command -v curl >/dev/null 2>&1 || fail "curl is missing; the assistant uses it to check that Pulso answers. Install it (for example: sudo apt install curl) and run it again."
+	command -v curl >/dev/null 2>&1 || fail "curl is missing; the assistant uses it to check that Ocicat answers. Install it (for example: sudo apt install curl) and run it again."
 	if ! docker compose version >/dev/null 2>&1; then
 		fail "\"docker compose\" is missing (the Compose v2 plugin). The official installer includes it: $INSTALL_CMD"
 	fi
@@ -186,7 +186,7 @@ main() {
 
 	# --- 2. Is there a .env? ------------------------------------------------
 	if [ -e .env ] && [ "$YES" = 0 ]; then
-		if ! confirm "There is already a .env in this folder. Update it? (only PULSO_DOMAIN and ACME_EMAIL change, and a copy is saved first as .env.bak-<date>)"; then
+		if ! confirm "There is already a .env in this folder. Update it? (only OCICAT_DOMAIN and ACME_EMAIL change, and a copy is saved first as .env.bak-<date>)"; then
 			fail "The .env was not touched. To just start with it: docker compose up -d"
 		fi
 	fi
@@ -197,7 +197,7 @@ main() {
 		valid_domain "$DOMAIN" || usage_error "\"$DOMAIN\" is not a valid domain name (example: boards.example.com)."
 	else
 		while :; do
-			ask "Domain Pulso will be opened with (for example boards.example.com): "
+			ask "Domain Ocicat will be opened with (for example boards.example.com): "
 			DOMAIN="$(normalize_domain "$REPLY")"
 			if valid_domain "$DOMAIN"; then break; fi
 			say "\"$REPLY\" is not a valid domain name. Type only the name, without spaces (and not an IP address)."
@@ -235,7 +235,7 @@ main() {
 
 	# --- 6. .env ------------------------------------------------------------
 	# With an existing .env only these keys change: the rest (S3, mail,
-	# PULSO_IMAGE...) stays as it was.
+	# OCICAT_IMAGE...) stays as it was.
 	if [ -e .env ]; then
 		BAK=".env.bak-$(date +%Y%m%d-%H%M%S)"
 		( umask 077; cp .env "$BAK" ) || fail "Could not save the copy of .env."
@@ -249,17 +249,17 @@ main() {
 		if [ "$EXISTING" = 0 ]; then
 			if [ -f .env.example ]; then cp .env.example .env; else : > .env; fi
 		fi
-		set_key .env PULSO_DOMAIN "$DOMAIN"
+		set_key .env OCICAT_DOMAIN "$DOMAIN"
 		if [ "$EXISTING" = 0 ] || [ -n "$EMAIL" ]; then set_key .env ACME_EMAIL "$EMAIL"; fi
-		if [ -n "${PULSO_IMAGE:-}" ]; then set_key .env PULSO_IMAGE "$PULSO_IMAGE"; fi
+		if [ -n "${OCICAT_IMAGE:-}" ]; then set_key .env OCICAT_IMAGE "$OCICAT_IMAGE"; fi
 	) || fail "Could not write .env."
 	chmod 600 .env
 	say "Wrote .env (only its owner can read it)."
 
 	# --- 7. Start -----------------------------------------------------------
-	say "Starting Pulso (the first time it downloads the images; it may take a few minutes)..."
+	say "Starting Ocicat (the first time it downloads the images; it may take a few minutes)..."
 	if ! docker compose up -d < /dev/null; then
-		fail "Could not start. If the Pulso image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t pulso:local --build-arg PULSO_VERSION=local .) and set PULSO_IMAGE=pulso:local in .env; then run docker compose up -d"
+		fail "Could not start. If the Ocicat image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t ocicat:local --build-arg OCICAT_VERSION=local .) and set OCICAT_IMAGE=ocicat:local in .env; then run docker compose up -d"
 	fi
 
 	# --- 8. Wait for health ------------------------------------------------
@@ -274,7 +274,7 @@ main() {
 
 	if [ "$healthy" = 0 ]; then
 		say "" >&2
-		say "Pulso did not answer within $WAIT_SECONDS seconds at https://$DOMAIN. The three most likely causes:" >&2
+		say "Ocicat did not answer within $WAIT_SECONDS seconds at https://$DOMAIN. The three most likely causes:" >&2
 		say "  1. DNS points somewhere else: the A record of $DOMAIN must hold the IP of this server." >&2
 		say "  2. Ports 80 and 443 are closed in the firewall or in your provider's panel (Caddy needs them to request the certificate)." >&2
 		say "  3. The Cloudflare proxy is on (orange cloud): set it to \"DNS only\" (grey cloud) and leave it like that (docs/install/troubleshooting.md explains why)." >&2
@@ -286,14 +286,14 @@ main() {
 
 	# --- 9. Done ------------------------------------------------------------
 	say ""
-	say "Pulso is running."
-	LINK="$(docker compose logs pulso 2>/dev/null | grep 'To set up Pulso, open:' | tail -n 1 | sed 's/^.*\(To set up Pulso, open:\)/\1/')"
+	say "Ocicat is running."
+	LINK="$(docker compose logs ocicat 2>/dev/null | grep 'To set up Ocicat, open:' | tail -n 1 | sed 's/^.*\(To set up Ocicat, open:\)/\1/')"
 	if [ -n "$LINK" ]; then
 		say "$LINK"
-		say "(That link works once and changes if Pulso restarts. Open it now to create the first account.)"
+		say "(That link works once and changes if Ocicat restarts. Open it now to create the first account.)"
 	else
 		say "This installation is already set up. Go to https://$DOMAIN"
-		say "(If it is new and you do not see the link, look for it with docker compose logs pulso)"
+		say "(If it is new and you do not see the link, look for it with docker compose logs ocicat)"
 	fi
 	say "MCP address for claude.ai: https://$DOMAIN/mcp"
 }

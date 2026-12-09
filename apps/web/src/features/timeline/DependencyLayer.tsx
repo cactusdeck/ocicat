@@ -1,4 +1,4 @@
-import { addDays } from "@cactusdeck/pulso-shared";
+import { addDays } from "@ocicat/shared";
 import { memo } from "react";
 import { useT } from "../../i18n";
 import type { RoadmapWindow } from "../roadmap/roadmapModel";

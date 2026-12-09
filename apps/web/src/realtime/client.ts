@@ -4,7 +4,7 @@ import {
 	type LiveEvent,
 	type PresenceScope,
 	type ServerMessage,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 
 export type RealtimeStatus = "live" | "connecting" | "offline";
 

@@ -1,7 +1,4 @@
-import {
-	generateNKeysBetween,
-	normalizeSearch,
-} from "@cactusdeck/pulso-shared";
+import { generateNKeysBetween, normalizeSearch } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx, Mailer } from "../ctx";
@@ -54,7 +51,7 @@ async function run(
 			host: "smtp.example.com",
 			port: 587,
 			security: "starttls",
-			fromAddress: "pulso@example.com",
+			fromAddress: "ocicat@example.com",
 		});
 	} else s.ctx.mailer = null;
 	const cat = await seedUser(s.ctx, { name: "Cat", emailVerifiedAt: 1 });

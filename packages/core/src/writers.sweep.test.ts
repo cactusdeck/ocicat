@@ -133,7 +133,7 @@ async function world() {
 	const other = await seedUser(ctx, { name: "Another" });
 	await seedMembership(ctx, { workspaceId: ws.id, userId: other.id });
 	const webhook = await core.createWebhook(ctx, admin, ws.id, {
-		url: "https://hooks.example.com/pulso",
+		url: "https://hooks.example.com/ocicat",
 		events: ["task.created"],
 	});
 	const delivery = await core.pingWebhook(ctx, admin, webhook.webhook.id);

@@ -8,7 +8,7 @@ import {
 	redeliver,
 	updateWebhook,
 	webhookEventDeliveries,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bootWork } from "./testing/work";
 import { createWebhookRunner, signBody } from "./webhooks";
@@ -24,7 +24,7 @@ async function loadGuideExample(guide: string) {
 	return (await import(
 		/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
 	)) as {
-		verifyPulsoSignature: (
+		verifyOcicatSignature: (
 			secret: string,
 			header: unknown,
 			raw: string | Buffer,
@@ -51,15 +51,15 @@ describe.each([
 	"docs/es/integrations/webhooks.md",
 ])("the Node example of %s against the real sender", (guide) => {
 	it("verifies the signature signBody makes, and refuses a changed body, another secret or an old timestamp", async () => {
-		const { verifyPulsoSignature } = await loadGuideExample(guide);
+		const { verifyOcicatSignature } = await loadGuideExample(guide);
 		const secret = "whsec_0123456789abcdef";
 		const body = JSON.stringify({ id: "e1", event: "task.created", n: "ñ" });
 		const now = 1_790_000_000_000;
 		const header = signBody(secret, Math.floor(now / 1000), body);
-		expect(verifyPulsoSignature(secret, header, body, now)).toBe(true);
-		expect(verifyPulsoSignature(secret, header, `${body}!`, now)).toBe(false);
-		expect(verifyPulsoSignature("whsec_other", header, body, now)).toBe(false);
-		expect(verifyPulsoSignature(secret, header, body, now + 301_000)).toBe(
+		expect(verifyOcicatSignature(secret, header, body, now)).toBe(true);
+		expect(verifyOcicatSignature(secret, header, `${body}!`, now)).toBe(false);
+		expect(verifyOcicatSignature("whsec_other", header, body, now)).toBe(false);
+		expect(verifyOcicatSignature(secret, header, body, now + 301_000)).toBe(
 			false,
 		);
 	});

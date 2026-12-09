@@ -1,4 +1,4 @@
-import type { PersonDTO, PresenceScope } from "@cactusdeck/pulso-shared";
+import type { PersonDTO, PresenceScope } from "@ocicat/shared";
 import { useEffect, useRef } from "react";
 import { useProjectPeople } from "../../api/projects";
 import { useT } from "../../i18n";

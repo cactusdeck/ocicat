@@ -1,4 +1,4 @@
-import { BOARD_BACKGROUND_MAX_BYTES } from "@cactusdeck/pulso-shared";
+import { BOARD_BACKGROUND_MAX_BYTES } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import type { TestClient } from "../../testing/client";
@@ -32,7 +32,7 @@ async function raw(
 	const h: Record<string, string> = { ...headers };
 	if ("token" in who) Object.assign(h, bearer(who.token));
 	else {
-		h.origin = "https://pulso.test";
+		h.origin = "https://ocicat.test";
 		const cookie = [...who.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
 		if (cookie) h.cookie = cookie;
 	}

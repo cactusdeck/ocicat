@@ -40,7 +40,7 @@ afterEach(async () => {
 });
 
 const configHome = () => {
-	const d = mkdtempSync(join(tmpdir(), "pulso-bridge-"));
+	const d = mkdtempSync(join(tmpdir(), "ocicat-bridge-"));
 	dirs.push(d);
 	return d;
 };
@@ -48,10 +48,10 @@ const configHome = () => {
 function env(extra: Record<string, string>): Record<string, string> {
 	const base: Record<string, string> = {};
 	for (const [k, v] of Object.entries(process.env))
-		if (v !== undefined && !k.startsWith("PULSO_")) base[k] = v;
+		if (v !== undefined && !k.startsWith("OCICAT_")) base[k] = v;
 	return {
 		...base,
-		PULSO_MCP_NO_BROWSER: "1",
+		OCICAT_MCP_NO_BROWSER: "1",
 		XDG_CONFIG_HOME: configHome(),
 		...extra,
 	};
@@ -93,7 +93,7 @@ async function viaBridge(url: string, token: string, extra = {}) {
 			command: "node",
 			args: ["--import", "tsx", ENTRY, "--url", url],
 			cwd: SERVER_DIR,
-			env: env({ PULSO_TOKEN: token, ...extra }),
+			env: env({ OCICAT_TOKEN: token, ...extra }),
 			stderr: "pipe",
 		}),
 	);
@@ -129,7 +129,7 @@ describe("stdio bridge", () => {
 	it("an invalid token: clear message on stderr, exit 1, nothing secret on stdout", async () => {
 		const r = await bootMcp();
 		const bad = "ocicat_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
-		const out = await run(["--url", r.mcpUrl], { PULSO_TOKEN: bad }, [
+		const out = await run(["--url", r.mcpUrl], { OCICAT_TOKEN: bad }, [
 			INITIALIZE,
 		]);
 		expect(out.code).toBe(1);
@@ -146,7 +146,7 @@ describe("stdio bridge", () => {
 		const r = await bootMcp();
 		const tok = await mintToken(r.ana, r.ws.id);
 		await r.ana.delete(`/tokens/${tok.id}`);
-		const out = await run(["--url", r.mcpUrl], { PULSO_TOKEN: tok.token }, [
+		const out = await run(["--url", r.mcpUrl], { OCICAT_TOKEN: tok.token }, [
 			INITIALIZE,
 		]);
 		expect(out.code).toBe(1);
@@ -157,7 +157,7 @@ describe("stdio bridge", () => {
 		const r = await bootMcp();
 		const out = await run(["--url", r.mcpUrl], {}, [INITIALIZE]);
 		expect(out.code).toBe(1);
-		expect(out.stderr).toMatch(/PULSO_TOKEN/);
+		expect(out.stderr).toMatch(/OCICAT_TOKEN/);
 		expect(out.stderr).toMatch(/browser/i);
 	});
 
@@ -166,9 +166,9 @@ describe("stdio bridge", () => {
 		const tok = await mintToken(r.ana, r.ws.id);
 		const home = configHome();
 		const host = new URL(r.url).host.replace(":", "_");
-		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
+		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
 		writeFileSync(
-			join(home, "pulso-mcp", `${host}.json`),
+			join(home, "ocicat-mcp", `${host}.json`),
 			JSON.stringify({
 				tokens: { access_token: tok.token, token_type: "Bearer" },
 			}),
@@ -339,7 +339,7 @@ const INIT_NOTE = { jsonrpc: "2.0", method: "notifications/initialized" };
 describe("stdio bridge against a recording server", () => {
 	it("ends the session (DELETE) when stdin closes", async () => {
 		const st = await stub(["T"]);
-		const b = live(["--url", st.url], { PULSO_TOKEN: "T" });
+		const b = live(["--url", st.url], { OCICAT_TOKEN: "T" });
 		b.send(INITIALIZE);
 		await b.until("serverInfo");
 		b.child.stdin.end();
@@ -351,7 +351,7 @@ describe("stdio bridge against a recording server", () => {
 		"ends the session (DELETE) and exits 0 on %s",
 		async (sig) => {
 			const st = await stub(["T"]);
-			const b = live(["--url", st.url], { PULSO_TOKEN: "T" });
+			const b = live(["--url", st.url], { OCICAT_TOKEN: "T" });
 			b.send(INITIALIZE);
 			await b.until("serverInfo");
 			b.child.kill(sig);
@@ -363,7 +363,7 @@ describe("stdio bridge against a recording server", () => {
 
 	it("forwards server notifications from the SSE stream and large messages", async () => {
 		const st = await stub(["T"]);
-		const b = live(["--url", st.url], { PULSO_TOKEN: "T" });
+		const b = live(["--url", st.url], { OCICAT_TOKEN: "T" });
 		b.send(INITIALIZE);
 		await b.until("serverInfo");
 		b.send(INIT_NOTE);
@@ -383,8 +383,8 @@ describe("stdio bridge against a recording server", () => {
 		const st = await stub([], "r0");
 		const home = configHome();
 		const host = new URL(st.url).host.replace(":", "_");
-		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
-		const file = join(home, "pulso-mcp", `${host}.json`);
+		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
+		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -420,8 +420,8 @@ describe("stdio bridge against a recording server", () => {
 		const st = await stub([], "r-real");
 		const home = configHome();
 		const host = new URL(st.url).host.replace(":", "_");
-		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
-		const file = join(home, "pulso-mcp", `${host}.json`);
+		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
+		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -439,7 +439,7 @@ describe("stdio bridge against a recording server", () => {
 		]);
 		expect(out.code).toBe(1);
 		expect(out.stderr).toMatch(/stored authorization/i);
-		expect(out.stderr).toMatch(/PULSO_TOKEN/);
+		expect(out.stderr).toMatch(/OCICAT_TOKEN/);
 		expect(out.stderr).not.toContain("revoked-secret");
 		expect(out.stdout).not.toContain("revoked-secret");
 		expect(JSON.parse(readFileSync(file, "utf8")).tokens).toBeUndefined();
@@ -451,8 +451,8 @@ describe("stdio bridge against a recording server", () => {
 		await r.ana.delete(`/tokens/${tok.id}`);
 		const home = configHome();
 		const host = new URL(r.url).host.replace(":", "_");
-		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
-		const file = join(home, "pulso-mcp", `${host}.json`);
+		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
+		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -473,13 +473,13 @@ describe("stdio bridge against a recording server", () => {
 	it("--allow-http lets a non-local http address through with a warning on stderr", async () => {
 		const st = await stub(["T"]);
 		const lan = st.url.replace("127.0.0.1", "localhost"); // loopback needs no flag...
-		const out = await run(["--url", lan], { PULSO_TOKEN: "T" }, [INITIALIZE]);
+		const out = await run(["--url", lan], { OCICAT_TOKEN: "T" }, [INITIALIZE]);
 		expect(out.stdout).toContain("serverInfo");
 		expect(out.stderr).not.toMatch(/insecure/i);
 		// ...and a plain-http remote host is refused without the flag (usage error, exit 2).
 		const refused = await run(
-			["--url", "http://pulso.example.com"],
-			{ PULSO_TOKEN: "T" },
+			["--url", "http://ocicat.example.com"],
+			{ OCICAT_TOKEN: "T" },
 			[],
 		);
 		expect(refused.code).toBe(2);
@@ -490,8 +490,8 @@ describe("stdio bridge against a recording server", () => {
 		const st = await stub([], "r0");
 		const home = configHome();
 		const host = new URL(st.url).host.replace(":", "_");
-		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
-		const file = join(home, "pulso-mcp", `${host}.json`);
+		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
+		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -510,7 +510,7 @@ describe("stdio bridge against a recording server", () => {
 		st.dropPing = true;
 		b.send({ jsonrpc: "2.0", id: 5, method: "ping" });
 		await b.until('"id":5');
-		expect(b.out()).toContain("Could not reach Pulso");
+		expect(b.out()).toContain("Could not reach Ocicat");
 		st.dropPing = false;
 		b.send({ jsonrpc: "2.0", id: 6, method: "ping" });
 		await b.until('"id":6'); // still alive and authorized
@@ -526,8 +526,8 @@ describe("stdio bridge against a recording server", () => {
 		st.tokenDelay = 4_000;
 		const home = configHome();
 		const host = new URL(st.url).host.replace(":", "_");
-		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
-		const file = join(home, "pulso-mcp", `${host}.json`);
+		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
+		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({

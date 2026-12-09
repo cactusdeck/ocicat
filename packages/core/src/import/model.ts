@@ -7,13 +7,13 @@ import {
 	type Locale,
 	normalizeEmail,
 	normalizeSearch,
+	OcicatError,
 	type Priority,
-	PulsoError,
 	type StatusCategory,
 	suggestProjectKey,
 	type TaskType,
 	type Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 
 /**
  * What an import reader makes of an export: the source's projects, statuses,
@@ -172,7 +172,7 @@ export class ImportWarnings {
 }
 
 export const notFromSource = (source: ImportSource) =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: `Este archivo no parece una exportación de ${IMPORT_SOURCE_NAMES[source]}`,
@@ -183,13 +183,13 @@ export const notFromSource = (source: ImportSource) =>
 
 /** A CSV that is not Jira's English "all fields" export (likely translated columns). */
 export const jiraColumnsNotEnglish = () =>
-	new PulsoError("validation", JIRA_ENGLISH_COLUMNS, {
+	new OcicatError("validation", JIRA_ENGLISH_COLUMNS, {
 		field: "file",
 		reason: IMPORT_JIRA_ENGLISH_REASON,
 	});
 
 export const noTasks = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: "El archivo no tiene tareas que importar",
@@ -214,7 +214,7 @@ export class TaskLimit {
 
 	check(): void {
 		if (this.seen > this.max)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `El archivo tiene ${formatCount(this.seen, "es")} tareas; el máximo es ${formatCount(this.max, "es")}.`,
@@ -304,7 +304,7 @@ const CATEGORY_WORDS: [StatusCategory, string[]][] = [
 	[
 		"unstarted",
 		[
-			// Pulso has no backlog category: the backlog is not-started work.
+			// Ocicat has no backlog category: the backlog is not-started work.
 			"backlog",
 			"to do",
 			"todo",

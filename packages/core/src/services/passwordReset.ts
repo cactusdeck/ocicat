@@ -1,10 +1,10 @@
 import {
 	type Locale,
 	normalizeEmail,
-	PulsoError,
+	OcicatError,
 	ResetConfirmInput,
 	ResetRequestInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, passwordResets, users } from "../db/schema";
@@ -27,7 +27,7 @@ import { resolveWorkspace } from "./workspaces";
 const RESET_TTL_MS = 60 * 60 * 1000;
 
 const expired = () =>
-	new PulsoError("expired", {
+	new OcicatError("expired", {
 		es: "Este enlace ya no sirve. Pide uno nuevo.",
 		en: "This link no longer works. Ask for a new one.",
 	});
@@ -141,7 +141,7 @@ export async function requestPasswordReset(
 }
 
 const onlyInstanceAdmins = () =>
-	new PulsoError("forbidden", {
+	new OcicatError("forbidden", {
 		es: "Solo quien administra la instalación puede crear este enlace",
 		en: "Only an installation admin can create this link",
 	});
@@ -191,12 +191,12 @@ async function authorizeResetLink(
 		.where(eq(users.id, userId))
 		.limit(1);
 	if (!target)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos a esa persona",
 			en: "We could not find that person",
 		});
 	if (target.id === self.id)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Para cambiar tu propia contraseña usa «Cambiar contraseña»",
@@ -221,7 +221,7 @@ async function authorizeResetLink(
 	}
 
 	if (target.kind !== "person" || target.disabledAt !== null)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Solo se puede generar un enlace para una persona activa",
@@ -353,7 +353,7 @@ export async function createMemberPasswordResetLink(
 		)
 		.limit(1);
 	if (!membership)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "Esa persona no pertenece a este espacio",
 			en: "That person does not belong to this workspace",
 		});

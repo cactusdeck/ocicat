@@ -9,8 +9,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { ByteStream } from "@cactusdeck/pulso-core";
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import type { ByteStream } from "@ocicat/core";
+import { createTestCtx } from "@ocicat/core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { filesUnder, tempDir } from "../testing";
 import { chunks, fileStoreContract, testBody } from "./fileStoreContract";

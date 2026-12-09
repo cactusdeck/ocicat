@@ -8,7 +8,7 @@ import {
 	SetAgentWebhookInput,
 	UpdateAgentInput,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import type { TokenHandlerHelpers } from "./tokenHandlers";

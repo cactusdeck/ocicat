@@ -1,4 +1,4 @@
-import type { ViewConfig } from "@cactusdeck/pulso-shared";
+import type { ViewConfig } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../../testing/render";

@@ -7,7 +7,7 @@ import {
 	type WebhookDeliveryEvent,
 	type WebhookDTO,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { refusal } from "./agentHandlers";
 import type { FakeDb } from "./handlers";
@@ -35,7 +35,7 @@ export const makeFakeWebhook = (
 ): FakeWebhook => ({
 	id: "wh1",
 	workspaceId: "w1",
-	url: "https://hooks.example.com/pulso",
+	url: "https://hooks.example.com/ocicat",
 	events: ["task.created", "comment.created"],
 	projectIds: null,
 	active: true,

@@ -14,7 +14,7 @@ import {
 	hasPeople,
 	hasStoredFiles,
 	installationId,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import type { Config } from "./config";
 
 // The data directory keeps the files of ONE database: attachments, logos and
@@ -25,19 +25,19 @@ import type { Config } from "./config";
 // says whose it is: `database.json` = the dialect and the installation id the
 // database itself keeps (`instance_settings`), never where the database is
 // nor its password. A boot that does not match refuses to start, unless
-// `PULSO_ADOPT_DATABASE=<code>` carries the one-shot code the refusal gave:
+// `OCICAT_ADOPT_DATABASE=<code>` carries the one-shot code the refusal gave:
 // then the directory passes to the database it opens. The code is a hash of
 // the database being opened, the mark as it is now and a random nonce kept
 // in the data directory from the first refusal until the adoption (or a
 // boot that needs none), which deletes it: a code left in the environment
 // never matches again, whatever happens to the mark later.
 
-/** The mark's file, in the data directory. `pulso restore` sets it aside with the rest. */
+/** The mark's file, in the data directory. `ocicat restore` sets it aside with the rest. */
 export const DATABASE_MARK = "database.json";
 
 /**
  * The nonce of the adoption codes, in the data directory (mode 0600). Not
- * among what `pulso restore` sets aside: it is about this folder, not a copy.
+ * among what `ocicat restore` sets aside: it is about this folder, not a copy.
  */
 export const ADOPT_NONCE = ".adopt-nonce";
 
@@ -73,7 +73,7 @@ function readMark(config: Pick<Config, "dataDir">): Mark | null | "damaged" {
 	return "damaged";
 }
 
-/** Written whole (a temporary file renamed over it), readable only by Pulso. */
+/** Written whole (a temporary file renamed over it), readable only by Ocicat. */
 function writeMark(config: Pick<Config, "dataDir">, mark: Mark): void {
 	const file = markFile(config);
 	const partial = `${file}.tmp`;
@@ -84,7 +84,7 @@ function writeMark(config: Pick<Config, "dataDir">, mark: Mark): void {
 }
 
 const WHY =
-	"Pulso will not start: with a database that is not its own, the cleanup would delete the attachments, logos and backgrounds in this folder as orphans.";
+	"Ocicat will not start: with a database that is not its own, the cleanup would delete the attachments, logos and backgrounds in this folder as orphans.";
 
 /** Values from the environment are shown, but never at length. */
 const shown = (value: string) =>
@@ -166,7 +166,7 @@ function adoptNonce(config: Pick<Config, "dataDir">): string | null {
 
 /** Without a nonce there is no code: what the refusal says instead. */
 const noNonce = (config: Pick<Config, "dataDir">) =>
-	`Also, ${nonceFile(config)} cannot be written, and Pulso needs it to give a one-time code for PULSO_ADOPT_DATABASE: until it can (check the permissions of the data folder), no value adopts the folder.`;
+	`Also, ${nonceFile(config)} cannot be written, and Ocicat needs it to give a one-time code for OCICAT_ADOPT_DATABASE: until it can (check the permissions of the data folder), no value adopts the folder.`;
 
 /** The refusal's way out: the code to adopt, or why there is none. */
 function adoptOrNothing(
@@ -182,40 +182,40 @@ function adoptOrNothing(
 }
 
 /**
- * The deliberate way out: the code to put in PULSO_ADOPT_DATABASE, and why a
+ * The deliberate way out: the code to put in OCICAT_ADOPT_DATABASE, and why a
  * value already there did not count.
  */
 function adoptHint(code: string, given: string | null): string {
 	const wrong =
 		given === null
 			? ""
-			: `PULSO_ADOPT_DATABASE=${shown(given)} is not the code for this case, so Pulso adopts nothing. `;
-	return `${wrong}If you really want this folder to move to the database being opened now (the files of the other installation will be deleted), start once with PULSO_ADOPT_DATABASE=${code}. That code only works for this case: after that start the variable does nothing, remove it.`;
+			: `OCICAT_ADOPT_DATABASE=${shown(given)} is not the code for this case, so Ocicat adopts nothing. `;
+	return `${wrong}If you really want this folder to move to the database being opened now (the files of the other installation will be deleted), start once with OCICAT_ADOPT_DATABASE=${code}. That code only works for this case: after that start the variable does nothing, remove it.`;
 }
 
-/** Pulso already migrated the PostgreSQL database it refused: how to restore a dump into it. */
+/** Ocicat already migrated the PostgreSQL database it refused: how to restore a dump into it. */
 const RESTORE_HINT =
-	"If what is missing is restoring the PostgreSQL database: Pulso already created its tables in it, so empty it (dropdb and createdb) and restore the dump with pg_restore before starting again, as docs/install/postgresql.md explains (Backups → Restore).";
+	"If what is missing is restoring the PostgreSQL database: Ocicat already created its tables in it, so empty it (dropdb and createdb) and restore the dump with pg_restore before starting again, as docs/install/postgresql.md explains (Backups → Restore).";
 
 /** How to go back to the database the directory belongs to. */
 const goBack = (to: Dialect) =>
 	to === "sqlite"
-		? "If you did not mean to change databases, remove PULSO_DATABASE_URL (with Pulso's compose, the COMPOSE_FILE=docker-compose.postgres.yml line of .env) and start again."
-		: "If you did not mean to change databases, set PULSO_DATABASE_URL back as it was (with Pulso's compose, the COMPOSE_FILE=docker-compose.postgres.yml line of .env).";
+		? "If you did not mean to change databases, remove OCICAT_DATABASE_URL (with Ocicat's compose, the COMPOSE_FILE=docker-compose.postgres.yml line of .env) and start again."
+		: "If you did not mean to change databases, set OCICAT_DATABASE_URL back as it was (with Ocicat's compose, the COMPOSE_FILE=docker-compose.postgres.yml line of .env).";
 
 type MarkConfig = Pick<Config, "dataDir" | "database" | "adoptDatabase" | "s3">;
 
 /** The data directory marked for the other dialect: what the boot says. */
 const otherDialect = (config: MarkConfig, mark: Mark, where: string) => {
 	const now = config.database.dialect;
-	return `The data folder ${config.dataDir} belongs to a Pulso installation with ${NAMES[mark.dialect]} (${markFile(config)} says so), and Pulso is now starting with ${NAMES[now]} (${where}). ${WHY} ${goBack(mark.dialect)} A new installation with ${NAMES[now]} needs another data folder (another volume).`;
+	return `The data folder ${config.dataDir} belongs to an Ocicat installation with ${NAMES[mark.dialect]} (${markFile(config)} says so), and Ocicat is now starting with ${NAMES[now]} (${where}). ${WHY} ${goBack(mark.dialect)} A new installation with ${NAMES[now]} needs another data folder (another volume).`;
 };
 
 /**
  * Before opening the database: why this boot must not touch it, or `null`.
  * A data directory marked for the other dialect refuses without connecting
  * (no ocicat.db is created, no database is migrated), unless
- * PULSO_ADOPT_DATABASE carries its adoption code. Everything else is
+ * OCICAT_ADOPT_DATABASE carries its adoption code. Everything else is
  * decided after opening, where the database's own id is known.
  * `where` names the database without its password.
  */
@@ -252,7 +252,7 @@ const storeOf = (config: MarkConfig) =>
  * - the database is another one (another id);
  * - the database is new or empty (nobody in it) while files are stored;
  * - no mark, PostgreSQL, and a SQLite installation in the directory.
- * Each refusal gives the one-shot code PULSO_ADOPT_DATABASE must carry to
+ * Each refusal gives the one-shot code OCICAT_ADOPT_DATABASE must carry to
  * adopt (`adoptionCode`). With that value the directory passes to the
  * database (said in the log); a value that matches no refusal does nothing.
  */
@@ -275,12 +275,12 @@ export async function settleDatabaseMark(
 
 	let problem: string | null = null;
 	if (mark === "damaged")
-		problem = `Cannot read ${markFile(config)}, which says which database the files in ${config.dataDir} belong to. Pulso will not start, so as not to delete them as orphans if they do not belong to ${opts.where}. If this folder belongs to this database, you can also delete that file and start again.`;
+		problem = `Cannot read ${markFile(config)}, which says which database the files in ${config.dataDir} belong to. Ocicat will not start, so as not to delete them as orphans if they do not belong to ${opts.where}. If this folder belongs to this database, you can also delete that file and start again.`;
 	else if (mark === null) {
 		if (dialect === "postgres" && existsSync(join(config.dataDir, "ocicat.db")))
-			problem = `The data folder ${config.dataDir} holds a Pulso installation with SQLite (${join(config.dataDir, "ocicat.db")}), and Pulso is now starting with PostgreSQL (${opts.where}). Pulso does not move data from SQLite to PostgreSQL. ${WHY} ${goBack("sqlite")} A new installation with PostgreSQL needs another data folder (another volume).`;
+			problem = `The data folder ${config.dataDir} holds an Ocicat installation with SQLite (${join(config.dataDir, "ocicat.db")}), and Ocicat is now starting with PostgreSQL (${opts.where}). Ocicat does not move data from SQLite to PostgreSQL. ${WHY} ${goBack("sqlite")} A new installation with PostgreSQL needs another data folder (another volume).`;
 		else if (!(await hasPeople(ctx)) && (await hasStoredFiles(ctx)))
-			problem = `The database ${opts.where} is new or empty, but ${storeOf(config)} already holds files from another installation (and ${config.dataDir} has no ${DATABASE_MARK}: the data folder is new). ${WHY} This happens when a new installation uses the same S3 bucket and prefix as another (use another bucket or change PULSO_S3_PREFIX), or when the files are restored with pulso restore --files-only before the database.${restoreHint}`;
+			problem = `The database ${opts.where} is new or empty, but ${storeOf(config)} already holds files from another installation (and ${config.dataDir} has no ${DATABASE_MARK}: the data folder is new). ${WHY} This happens when a new installation uses the same S3 bucket and prefix as another (use another bucket or change OCICAT_S3_PREFIX), or when the files are restored with ocicat restore --files-only before the database.${restoreHint}`;
 	} else if (mark.dialect !== dialect)
 		// Only reachable with its code: markRefusalBeforeOpening refused otherwise.
 		problem = otherDialect(config, mark, opts.where);
@@ -299,12 +299,12 @@ export async function settleDatabaseMark(
 			rmSync(nonceFile(config), { force: true });
 		} catch {
 			opts.log(
-				`${nonceFile(config)} could not be deleted: delete it by hand so that PULSO_ADOPT_DATABASE codes already given stop working.`,
+				`${nonceFile(config)} could not be deleted: delete it by hand so that OCICAT_ADOPT_DATABASE codes already given stop working.`,
 			);
 		}
 		if (adopt !== null)
 			opts.log(
-				`PULSO_ADOPT_DATABASE does nothing any more: the data folder ${config.dataDir} belongs to ${opts.where}. Remove it.`,
+				`OCICAT_ADOPT_DATABASE does nothing any more: the data folder ${config.dataDir} belongs to ${opts.where}. Remove it.`,
 			);
 		return null;
 	}
@@ -323,11 +323,11 @@ export async function settleDatabaseMark(
 	try {
 		rmSync(nonceFile(config), { force: true });
 	} catch {
-		return `${problem} ${nonceFile(config)} could not be deleted to retire the code, so Pulso does not adopt the folder: check the permissions of the data folder.`;
+		return `${problem} ${nonceFile(config)} could not be deleted to retire the code, so Ocicat does not adopt the folder: check the permissions of the data folder.`;
 	}
 	await take();
 	opts.log(
-		`PULSO_ADOPT_DATABASE: the data folder ${config.dataDir} now belongs to ${opts.where}. Files of another installation left in it will be deleted as orphans once this database has data. The variable does nothing any more: remove it.`,
+		`OCICAT_ADOPT_DATABASE: the data folder ${config.dataDir} now belongs to ${opts.where}. Files of another installation left in it will be deleted as orphans once this database has data. The variable does nothing any more: remove it.`,
 	);
 	return null;
 }

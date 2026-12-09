@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
@@ -60,9 +60,9 @@ describe("migrate", () => {
 			sql`INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
 		);
 		const err = await migrate(ctx.db).catch((e: unknown) => e);
-		expect(err).toBeInstanceOf(PulsoError);
-		expect((err as PulsoError).code).toBe("conflict");
-		expect((err as PulsoError).text.es).toContain("más nueva");
+		expect(err).toBeInstanceOf(OcicatError);
+		expect((err as OcicatError).code).toBe("conflict");
+		expect((err as OcicatError).text.es).toContain("más nueva");
 	});
 });
 
@@ -79,7 +79,7 @@ describe("migrate with an injected list", () => {
 		});
 		expect(await pendingMigrations(db, list)).toEqual([]);
 		// the embedded tags are unknown to this list
-		await expect(pendingMigrations(db)).rejects.toBeInstanceOf(PulsoError);
+		await expect(pendingMigrations(db)).rejects.toBeInstanceOf(OcicatError);
 	});
 });
 
@@ -120,9 +120,9 @@ describe("migrate on SQLite never cascades through a replaced table", () => {
 			() => null,
 			(e: unknown) => e,
 		);
-		expect(out).toBeInstanceOf(PulsoError);
-		expect((out as PulsoError).message).toMatch(/0001_rebuild_parents/);
-		expect((out as PulsoError).message).toMatch(/children/);
+		expect(out).toBeInstanceOf(OcicatError);
+		expect((out as OcicatError).message).toMatch(/0001_rebuild_parents/);
+		expect((out as OcicatError).message).toMatch(/children/);
 		expect(await rowsRaw(db, sql`SELECT id FROM children`)).toEqual([
 			{ id: "c" },
 		]);
@@ -147,7 +147,7 @@ describe("migrate on SQLite never cascades through a replaced table", () => {
 		]);
 	});
 
-	it("no migration Pulso ships turns foreign keys off (it would not work there)", () => {
+	it("no migration Ocicat ships turns foreign keys off (it would not work there)", () => {
 		const offenders = MIGRATIONS.sqlite
 			.filter((m) => /PRAGMA\s+foreign_keys/i.test(m.sql))
 			.map((m) => m.tag);
@@ -200,9 +200,9 @@ describe("migrate on PostgreSQL", () => {
 			sql`INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', ${Date.now()})`,
 		);
 		const err = await migrate(pg.db).catch((e: unknown) => e);
-		expect(err).toBeInstanceOf(PulsoError);
-		expect((err as PulsoError).code).toBe("conflict");
-		expect((err as PulsoError).details).toEqual({ unknown: ["9999_future"] });
+		expect(err).toBeInstanceOf(OcicatError);
+		expect((err as OcicatError).code).toBe("conflict");
+		expect((err as OcicatError).details).toEqual({ unknown: ["9999_future"] });
 	});
 
 	it("leaves no table and no tag behind when a migration fails half way", async () => {
@@ -419,12 +419,12 @@ describe.each(["sqlite", "postgres"] as const)(
 			const err = await migrateExtension(ctx, "demo", [notes], {
 				beforeApplying: async () => void before.push("x"),
 			}).catch((e: unknown) => e);
-			expect(err).toBeInstanceOf(PulsoError);
-			expect((err as PulsoError).code).toBe("conflict");
-			expect((err as PulsoError).text.es).toContain(
+			expect(err).toBeInstanceOf(OcicatError);
+			expect((err as OcicatError).code).toBe("conflict");
+			expect((err as OcicatError).text.es).toContain(
 				"datos de una versión más nueva del módulo",
 			);
-			expect((err as PulsoError).details).toEqual({ unknown: ["0001_extra"] });
+			expect((err as OcicatError).details).toEqual({ unknown: ["0001_extra"] });
 			expect(before).toEqual([]);
 		});
 
@@ -487,8 +487,8 @@ describe.each(["sqlite", "postgres"] as const)(
 					notes,
 					{ tag: "0001_bad", sql: statement },
 				]).catch((e: unknown) => e);
-				expect(err).toBeInstanceOf(PulsoError);
-				expect((err as PulsoError).code).toBe("validation");
+				expect(err).toBeInstanceOf(OcicatError);
+				expect((err as OcicatError).code).toBe("validation");
 				// Checked before anything runs.
 				expect(await tableExists(ctx, "ext_demo_notes")).toBe(false);
 			},
@@ -498,11 +498,11 @@ describe.each(["sqlite", "postgres"] as const)(
 			const ctx = await ctxOf();
 			await expect(
 				migrateExtension(ctx, "Demo!", [notes]),
-			).rejects.toBeInstanceOf(PulsoError);
+			).rejects.toBeInstanceOf(OcicatError);
 			const own = { tag: "0000_a", sql: "CREATE TABLE ext_my_ext_a (id text)" };
 			await expect(
 				migrateExtension(ctx, "my-ext", [own]),
-			).rejects.toBeInstanceOf(PulsoError);
+			).rejects.toBeInstanceOf(OcicatError);
 			expect(await tableExists(ctx, "ext_my_ext_a")).toBe(false);
 			const plain = {
 				tag: "0000_a",

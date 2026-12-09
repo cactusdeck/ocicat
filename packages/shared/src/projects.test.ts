@@ -17,9 +17,9 @@ import {
 
 describe("projects", () => {
 	it("applies defaults", () => {
-		const p = CreateProjectInput.parse({ name: " Pulso " });
+		const p = CreateProjectInput.parse({ name: " Ocicat " });
 		expect(p).toMatchObject({
-			name: "Pulso",
+			name: "Ocicat",
 			color: "green",
 			icon: "box",
 			description: "",

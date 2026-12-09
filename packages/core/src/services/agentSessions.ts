@@ -1,4 +1,4 @@
-import type { AgentSessionDTO } from "@cactusdeck/pulso-shared";
+import type { AgentSessionDTO } from "@ocicat/shared";
 import {
 	and,
 	count,

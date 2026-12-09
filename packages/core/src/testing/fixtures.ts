@@ -5,7 +5,7 @@ import {
 	type NotificationKind,
 	normalizeSearch,
 	type SetupInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { desc, eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
@@ -52,7 +52,7 @@ export async function seedUser(
 	const row = {
 		id,
 		kind: "person",
-		email: `${id}@pulso.test`,
+		email: `${id}@ocicat.test`,
 		name: "Test User",
 		passwordHash: null,
 		avatarUrl: null,

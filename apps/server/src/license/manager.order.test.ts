@@ -1,4 +1,4 @@
-import * as core from "@cactusdeck/pulso-core";
+import * as core from "@ocicat/core";
 import { describe, expect, it, vi } from "vitest";
 import { bootWork } from "../testing/work";
 import { makeTestKeys, signTestLicense } from "./testing";
@@ -6,7 +6,7 @@ import { testModuleFile } from "./testModules";
 
 // The permission check is a read of the database: on a real PostgreSQL (a pool) two of them can
 // answer in any order. Here the first one answers late on purpose, on every engine.
-vi.mock("@cactusdeck/pulso-core", async (importOriginal) => {
+vi.mock("@ocicat/core", async (importOriginal) => {
 	const real = await importOriginal<typeof core>();
 	return { ...real, assertCan: vi.fn(real.assertCan) };
 });

@@ -1,4 +1,4 @@
-import type { RoadmapDTO } from "@cactusdeck/pulso-shared";
+import type { RoadmapDTO } from "@ocicat/shared";
 import { useQuery } from "@tanstack/react-query";
 import { checked, get } from "./queries";
 

@@ -1,10 +1,10 @@
-import { BRAND_WAIT_MS, type BrandHooks } from "@cactusdeck/pulso-core";
+import { BRAND_WAIT_MS, type BrandHooks } from "@ocicat/core";
 import {
 	DEFAULT_APP_NAME,
 	DEFAULT_MCP_NAME,
 	InstanceName,
 	thrownMessage,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Abandoned, untilAbandoned, wasAbandoned } from "./abandon";
 import type { ExtensionCall } from "./host";
 import type { PublishedExtension } from "./published";
@@ -34,7 +34,7 @@ export const BRAND_CSS_TTL_MS = 60_000;
  */
 export type CheckedBrand = {
 	showPoweredBy: boolean;
-	/** `null` keeps "Pulso"; "instance" is the installation's name. */
+	/** `null` keeps "Ocicat"; "instance" is the installation's name. */
 	appName: string | null;
 	mcpName: string;
 	css: (() => Promise<string>) | null;
@@ -221,7 +221,7 @@ function brandOf(
 			named || mail || mailFooter || !shown
 				? {
 						...named,
-						// No "Sent with Pulso" either, unless the module's own footer.
+						// No "Sent with Ocicat" either, unless the module's own footer.
 						...(shown ? {} : { hidePoweredBy: true }),
 						// Synchronous: core calls it at once, so there is nothing to wait for.
 						...(mailFooter ? { mailFooter } : {}),

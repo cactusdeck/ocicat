@@ -1,8 +1,8 @@
 // The scripted agent: its conversation, and for each call the tool, what it was
 // given and what it answered.
-import type { ProjectDetailDTO } from "@cactusdeck/pulso-shared";
-import { useLocale } from "@cactusdeck/pulso-web/src/i18n";
-import { Button } from "@cactusdeck/pulso-web/src/ui";
+import type { ProjectDetailDTO } from "@ocicat/shared";
+import { useLocale } from "@ocicat/web/src/i18n";
+import { Button } from "@ocicat/web/src/ui";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { scriptBlocker } from "../agent/readiness";
 import { type AgentEvent, runAgent } from "../agent/runAgent";

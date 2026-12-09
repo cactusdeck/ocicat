@@ -1,29 +1,25 @@
-import {
-	thrownMessage,
-	thrownStack,
-	UNREADABLE,
-} from "@cactusdeck/pulso-shared";
+import { thrownMessage, thrownStack, UNREADABLE } from "@ocicat/shared";
 import type { ExtensionCall } from "../extensions/host";
 import { OAUTH_COOKIE_NAMES } from "./routes/oauth";
 import { SESSION_COOKIE_NAMES } from "./session";
 
-// What crosses the boundary between Pulso and a module's routes.
+// What crosses the boundary between Ocicat and a module's routes.
 
-/** A Bearer anywhere in an `Authorization`, also one Pulso would not read. */
+/** A Bearer anywhere in an `Authorization`, also one Ocicat would not read. */
 const BEARER_WORD = /\bbearer\b/i;
 
 export const carriesBearer = (headers: Headers): boolean =>
 	BEARER_WORD.test(headers.get("authorization") ?? "");
 
 /**
- * Pulso's own cookies: the session and the OAuth state (on https both are
+ * Ocicat's own cookies: the session and the OAuth state (on https both are
  * `__Host-` with `Path=/`, so the browser sends them with every request).
  */
-const PULSO_COOKIE_NAMES = [...SESSION_COOKIE_NAMES, ...OAUTH_COOKIE_NAMES];
+const OCICAT_COOKIE_NAMES = [...SESSION_COOKIE_NAMES, ...OAUTH_COOKIE_NAMES];
 
-/** A `Cookie` pair that mentions one of Pulso's cookies, under either name. */
-const isPulsoPair = (pair: string): boolean =>
-	PULSO_COOKIE_NAMES.some((name) => pair.includes(name));
+/** A `Cookie` pair that mentions one of Ocicat's cookies, under either name. */
+const isOcicatPair = (pair: string): boolean =>
+	OCICAT_COOKIE_NAMES.some((name) => pair.includes(name));
 
 /**
  * A pair without the spaces and tabs around it, the only blanks a `Cookie`
@@ -34,22 +30,22 @@ const isPulsoPair = (pair: string): boolean =>
 const trimPair = (pair: string): string => pair.replace(/^[ \t]+|[ \t]+$/g, "");
 
 /**
- * The headers a module gets: never Pulso's session cookie nor its OAuth
+ * The headers a module gets: never Ocicat's session cookie nor its OAuth
  * state cookie (under either name, whatever the installation uses) nor a
  * Bearer, and for a public post no cookie and no `Authorization` at all.
  * Otherwise a module's own cookies go through, their names as sent, except a
- * pair whose text mentions one of Pulso's cookie names.
+ * pair whose text mentions one of Ocicat's cookie names.
  */
 export function forwardedHeaders(sent: Headers, publicPost: boolean): Headers {
 	const headers = new Headers(sent);
 	if (publicPost || carriesBearer(sent)) headers.delete("authorization");
 	if (publicPost) headers.delete("cookie");
 	const cookie = headers.get("cookie");
-	if (cookie !== null && isPulsoPair(cookie)) {
+	if (cookie !== null && isOcicatPair(cookie)) {
 		const others = cookie
 			.split(";")
 			.map(trimPair)
-			.filter((pair) => pair !== "" && !isPulsoPair(pair));
+			.filter((pair) => pair !== "" && !isOcicatPair(pair));
 		if (others.length > 0) headers.set("cookie", others.join("; "));
 		else headers.delete("cookie");
 	}
@@ -144,7 +140,7 @@ export function untilSent(res: Response, call: ExtensionCall): Response {
 					const { id } = call.ext;
 					const err = moduleError(id, thrown);
 					console.error(
-						`[pulso] [ext:${id}] a response body failed: ${thrownMessage(err)}`,
+						`[ocicat] [ext:${id}] a response body failed: ${thrownMessage(err)}`,
 						thrownStack(err),
 					);
 				}

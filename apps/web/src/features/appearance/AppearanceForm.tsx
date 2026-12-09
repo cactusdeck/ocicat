@@ -8,7 +8,7 @@ import {
 	WEEK_STARTS,
 	type WeekStart,
 	type WorkspaceAppearance,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import {
 	useUpdateInstanceAppearance,

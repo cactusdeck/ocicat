@@ -1,4 +1,4 @@
-import type { ColorName, ProjectIcon } from "@cactusdeck/pulso-shared";
+import type { ColorName, ProjectIcon } from "@ocicat/shared";
 import { useT } from "../i18n";
 import { colorVars } from "./colors";
 import styles from "./IconPicker.module.css";

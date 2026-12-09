@@ -4,7 +4,7 @@ import {
 	CreateAgentInput,
 	type ProjectDTO,
 	UpdateAgentInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import { useCreateAgent, useUpdateAgent } from "../../api/agents";
 import { useT } from "../../i18n";

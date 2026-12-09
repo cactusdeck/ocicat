@@ -1,8 +1,4 @@
-import {
-	type ColorName,
-	normalizeHex,
-	PALETTE,
-} from "@cactusdeck/pulso-shared";
+import { type ColorName, normalizeHex, PALETTE } from "@ocicat/shared";
 import { useT } from "../../i18n";
 import { Field, Input } from "../../ui";
 import { CheckIcon } from "../../ui/icons";

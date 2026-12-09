@@ -7,7 +7,7 @@ import {
 	TASK_TYPES,
 	type TaskType,
 	type TemplateDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useCustomFields } from "../../api/customFields";

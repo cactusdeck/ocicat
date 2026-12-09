@@ -9,7 +9,7 @@ import type {
 	StatusDTO,
 	TaskFilter,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useRef } from "react";
@@ -28,7 +28,7 @@ import { useToast } from "../ui/Toast";
 /**
  * The parts of React Router a module gets: the whole library would grow
  * everyone's initial JavaScript (a namespace cannot be tree-shaken), so only
- * these, which Pulso's own screens already ship.
+ * these, which Ocicat's own screens already ship.
  */
 export type HostRouter = Pick<
 	typeof import("react-router"),
@@ -74,9 +74,9 @@ export interface WebHost {
 		/** React DOM's portals and synchronous flush, the host's own copy. */
 		reactDom: Pick<typeof import("react-dom"), "createPortal" | "flushSync">;
 	};
-	/** Pulso's component kit. */
+	/** Ocicat's component kit. */
 	ui: typeof import("../ui");
-	/** Pulso's API client, `/api/v1` relative (the module's routes are `/ext/<id>/…`). */
+	/** Ocicat's API client, `/api/v1` relative (the module's routes are `/ext/<id>/…`). */
 	api: {
 		get<T>(path: string): Promise<T>;
 		send<T>(method: string, path: string, body?: unknown): Promise<T>;
@@ -87,24 +87,24 @@ export interface WebHost {
 	useT(): WebHost["t"];
 	useInstance: typeof useInstance;
 	/**
-	 * Pulso's pieces of a project's page, for the module's `layouts` only: used anywhere else (a
+	 * Ocicat's pieces of a project's page, for the module's `layouts` only: used anywhere else (a
 	 * route, a tab, a task section) they throw, and that piece is left out.
 	 */
 	views: {
 		/**
-		 * Pulso's filter bar of the project: the filter lives in the address, as on the board.
+		 * Ocicat's filter bar of the project: the filter lives in the address, as on the board.
 		 * `counts` as the module got them; `ignoredConditions`, those its search left out.
 		 */
 		FilterBar: ComponentType<FilterBarProps>;
 		/** The project of the layout, its filter, what this person may do there and its lookups. */
 		useProjectView(): ProjectView;
 		/**
-		 * Opens a task in Pulso's side panel; when it closes, the focus goes back to `from` (by
+		 * Opens a task in Ocicat's side panel; when it closes, the focus goes back to `from` (by
 		 * default, what had the focus when it opened).
 		 */
 		useOpenTask(): (ref: string, from?: HTMLElement) => void;
 		/**
-		 * Calls `onChange` after Pulso's own live refresh for tasks of the project: their ids, or
+		 * Calls `onChange` after Ocicat's own live refresh for tasks of the project: their ids, or
 		 * "project" when many may have changed (a change of many, of the workspace's labels,
 		 * milestones or members, the live channel reconnecting, or its first connection when
 		 * the view was there before it). Never for comments or other projects.

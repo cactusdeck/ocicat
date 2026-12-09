@@ -38,7 +38,7 @@ type LayoutElement = ComponentType<{ projectKey: string }>;
 
 const Frame = lazy(() => import("./hostViews"));
 
-/** `Layout` inside Pulso's frame of a project's view (see `hostViews.tsx`). */
+/** `Layout` inside Ocicat's frame of a project's view (see `hostViews.tsx`). */
 export function inViewFrame(Layout: LayoutElement): LayoutElement {
 	return function Framed({ projectKey }) {
 		return createElement(

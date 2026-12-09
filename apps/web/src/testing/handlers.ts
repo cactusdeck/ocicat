@@ -30,7 +30,7 @@ import type {
 	UserDTO,
 	WorkspaceAppearance,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	COLOR_NAMES,
 	DEFAULT_NOTIFY_PREFS,
@@ -39,7 +39,7 @@ import {
 	TASK_TYPES,
 	UpdateProfileInput,
 	WIP_LIMIT_MAX,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { delay, HttpResponse, http } from "msw";
 import { activityHandlers } from "./activityHandlers";
 import { adminHandlers } from "./adminHandlers";
@@ -713,7 +713,7 @@ export function handlersFor(db: FakeDb) {
 				return err(
 					403,
 					"setup_token_required",
-					"Para configurar Pulso usa el enlace que aparece en la consola del servidor",
+					"Para configurar Ocicat usa el enlace que aparece en la consola del servidor",
 				);
 			}
 			const bad = failure("POST", "/setup");

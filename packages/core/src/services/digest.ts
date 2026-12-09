@@ -1,4 +1,4 @@
-import { type Locale, thrownMessage } from "@cactusdeck/pulso-shared";
+import { type Locale, thrownMessage } from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -44,7 +44,7 @@ import { issueUnsubscribe } from "./unsubscribe";
 
 /**
  * The daily digest: once a day, at the hour each person chose in the
- * installation's time zone (`PULSO_TIMEZONE`), a mail with their unread
+ * installation's time zone (`OCICAT_TIMEZONE`), a mail with their unread
  * notices of the last 24 hours, their open tasks due today and overdue, and
  * the active cycles that end today in projects they follow or where they have
  * an open task. Only to verified addresses; never of an archived

@@ -1,4 +1,4 @@
-import type { LiveEvent, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, TaskSummaryDTO } from "@ocicat/shared";
 import {
 	act,
 	fireEvent,

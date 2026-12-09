@@ -14,19 +14,15 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import {
-	type ByteStream,
-	FILE_KEY,
-	type FileStore,
-} from "@cactusdeck/pulso-core";
+import { type ByteStream, FILE_KEY, type FileStore } from "@ocicat/core";
 import {
 	bodyTimeout,
 	DEFAULT_APP_NAME,
 	EXTENSION_ID,
 	emptyBody,
-	PulsoError,
+	OcicatError,
 	tooLarge,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -49,9 +45,9 @@ const FREE_SPACE_CHECK_BYTES = 8 * 1024 * 1024;
 /** How many first bytes a streamed write reports (enough to tell an image type). */
 const HEAD_BYTES = 16;
 
-/** `app` is what the app is called: "Pulso" unless an extension renames it. */
+/** `app` is what the app is called: "Ocicat" unless an extension renames it. */
 const diskFull = (app: () => string = () => DEFAULT_APP_NAME) =>
-	new PulsoError("storage_full", {
+	new OcicatError("storage_full", {
 		es: `El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra ${app()}.`,
 		en: `The server is running out of disk space and cannot save more files. Tell whoever runs ${app()}.`,
 	});
@@ -207,7 +203,7 @@ export type DiskFileStoreOptions = {
 	freeBytes?: () => Promise<number>;
 	/** Where the one-time "cannot read free space" warning goes (default `console.warn`). */
 	warn?: (message: string) => void;
-	/** What the app is called, for the full-disk error ("Pulso" by default). */
+	/** What the app is called, for the full-disk error ("Ocicat" by default). */
 	appName?: () => string;
 };
 
@@ -252,7 +248,7 @@ export function createDiskFileStore(
 				warned = true;
 				const code = (e as { code?: unknown })?.code;
 				warn(
-					`[pulso] cannot read the free disk space (${typeof code === "string" ? code : "unknown error"}); the low-disk guard is off`,
+					`[ocicat] cannot read the free disk space (${typeof code === "string" ? code : "unknown error"}); the low-disk guard is off`,
 				);
 			}
 			return Number.POSITIVE_INFINITY;

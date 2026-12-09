@@ -1,8 +1,4 @@
-import type {
-	LiveEvent,
-	TaskDetailDTO,
-	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+import type { LiveEvent, TaskDetailDTO, TaskSummaryDTO } from "@ocicat/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	act,
@@ -73,7 +69,7 @@ const rowOf = async (id: string) => {
 };
 
 afterEach(() => {
-	document.getElementById("pulso-live")?.remove();
+	document.getElementById("ocicat-live")?.remove();
 });
 
 describe("type in the properties panel", () => {

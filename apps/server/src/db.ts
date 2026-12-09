@@ -8,6 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { type Client, createClient } from "@libsql/client";
 import {
 	asDb,
 	type Db,
@@ -19,9 +20,8 @@ import {
 	pendingMigrations,
 	preparingShort,
 	schema,
-} from "@cactusdeck/pulso-core";
-import { PulsoError, type Text } from "@cactusdeck/pulso-shared";
-import { type Client, createClient } from "@libsql/client";
+} from "@ocicat/core";
+import { OcicatError, type Text } from "@ocicat/shared";
 import { drizzle } from "drizzle-orm/libsql";
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -66,9 +66,9 @@ export const stamp = (d: Date): string =>
 		.replace("T", "-");
 
 /**
- * Which copies count together: Pulso's own (`pre-<tag>`) apart from each
+ * Which copies count together: Ocicat's own (`pre-<tag>`) apart from each
  * module's (`pre-ext-<id>`), so that a module's updates never delete the copy
- * from before Pulso's last one.
+ * from before Ocicat's last one.
  */
 const backupKind = (file: string): string =>
 	/^ocicat-\d{8}-\d{6}-pre-(ext-[a-z0-9]+)\.db$/.exec(file)?.[1] ?? "ocicat";
@@ -136,7 +136,7 @@ async function backupDatabase(
 }
 
 /**
- * Written by `pulso restore` into the data directory before its first move and
+ * Written by `ocicat restore` into the data directory before its first move and
  * removed once the swap (or its undo) is complete. While it exists the data
  * directory may be half old, half restored: the server will not start.
  */
@@ -180,7 +180,7 @@ export function interruptedRestore(dataDir: string): string | null {
 		typeof mark.previous === "string" && typeof mark.staging === "string"
 			? ` What was there is in ${mark.previous} (already set aside: ${listOrNothing(mark.aside)}); the prepared copy is in ${mark.staging}; already placed in ${dataDir}: ${listOrNothing(mark.placed)}.`
 			: "";
-	return `A restore was interrupted half-way (${marker}) and ${dataDir} may hold old and restored data mixed together.${where} To go on, leave in ${dataDir} the ocicat.db, secret.key and files/ of only ONE of the two folders (without the ocicat.db-wal or ocicat.db-shm of the other), delete ${marker} and start Pulso again. Delete nothing else until you have checked it.`;
+	return `A restore was interrupted half-way (${marker}) and ${dataDir} may hold old and restored data mixed together.${where} To go on, leave in ${dataDir} the ocicat.db, secret.key and files/ of only ONE of the two folders (without the ocicat.db-wal or ocicat.db-shm of the other), delete ${marker} and start Ocicat again. Delete nothing else until you have checked it.`;
 }
 
 /** The database of the process: exactly one per run (see `buildCtx`). */
@@ -192,7 +192,7 @@ export type OpenedDatabase = {
 	/**
 	 * SQLite only: a consistent copy of the open database in
 	 * `<dataDir>/backups/ocicat-<stamp>-pre-<label>.db` (the 5 newest kept), as
-	 * before Pulso's own migrations. PostgreSQL has none: its copies are
+	 * before Ocicat's own migrations. PostgreSQL has none: its copies are
 	 * `pg_dump` or the provider's.
 	 */
 	backup?(label: string): Promise<void>;
@@ -203,7 +203,7 @@ export type OpenOptions = {
 	migrations?: Migration[];
 	/** Runs when there is something to migrate, before migrating (and before the SQLite copy). */
 	beforeMigrating?: () => void;
-	/** Where boot warnings go; `[pulso] …` on stderr by default. */
+	/** Where boot warnings go; `[ocicat] …` on stderr by default. */
 	log?: (line: string) => void;
 	/** Builds the PostgreSQL clients (tests pass a fake); postgres-js by default. */
 	connect?: PgConnect;
@@ -216,11 +216,11 @@ export type OpenOptions = {
 	onLockTaken?: (message: string) => void;
 };
 
-const warn = (line: string) => console.warn(`[pulso] ${line}`);
+const warn = (line: string) => console.warn(`[ocicat] ${line}`);
 
 /**
  * Opens the database `config.database` names and migrates it: SQLite in
- * `<dataDir>/ocicat.db` (created if needed) or PostgreSQL (`PULSO_DATABASE_URL`,
+ * `<dataDir>/ocicat.db` (created if needed) or PostgreSQL (`OCICAT_DATABASE_URL`,
  * see `openPostgres`). Throws if the database is from a newer version.
  *
  * Exactly one `Db` per database: the core write queue is keyed on its
@@ -260,7 +260,7 @@ function prepareDataDir(config: Config): void {
 			? " In Docker: sudo chown -R 10001:10001 <volume folder>"
 			: "";
 		throw new BootError(
-			`Cannot write to PULSO_DATA_DIR (${config.dataDir}): ${oneLine(err)}.${hint}`,
+			`Cannot write to OCICAT_DATA_DIR (${config.dataDir}): ${oneLine(err)}.${hint}`,
 		);
 	}
 	const interrupted = interruptedRestore(config.dataDir);
@@ -316,7 +316,7 @@ async function openSqlite(
 	} catch (err) {
 		opened.close();
 		// Already worded for people (newer database, failed backup): pass through.
-		if (err instanceof PulsoError || err instanceof BootError) throw err;
+		if (err instanceof OcicatError || err instanceof BootError) throw err;
 		throw new BootError(`Cannot open the database (${file}): ${oneLine(err)}`);
 	}
 }
@@ -345,8 +345,8 @@ type PgOptions = postgres.Options<Record<string, postgres.PostgresType>>;
 type PgOpen = (options: PgOptions) => postgres.Sql;
 
 /**
- * What postgres-js gets from `PULSO_DATABASE_URL`. It sends every parameter
- * it does not know to PostgreSQL as a setting (FATAL 42704), so Pulso takes
+ * What postgres-js gets from `OCICAT_DATABASE_URL`. It sends every parameter
+ * it does not know to PostgreSQL as a setting (FATAL 42704), so Ocicat takes
  * these two out:
  * - `sslrootcert`: `system` is full verification with the system's
  *   authorities; a file path is a CA to verify the server against
@@ -367,7 +367,7 @@ function pgTarget(url: string): {
 		parsed.searchParams.delete("channel_binding");
 		if (binding !== "disable")
 			notes.push(
-				`Warning: removing channel_binding=${binding} from PULSO_DATABASE_URL: Pulso's PostgreSQL client does not do channel binding (SCRAM-SHA-256-PLUS). It connects with SCRAM-SHA-256 and the TLS that sslmode asks for.`,
+				`Warning: removing channel_binding=${binding} from OCICAT_DATABASE_URL: Ocicat's PostgreSQL client does not do channel binding (SCRAM-SHA-256-PLUS). It connects with SCRAM-SHA-256 and the TLS that sslmode asks for.`,
 			);
 	}
 	const root = parsed.searchParams.get("sslrootcert");
@@ -386,7 +386,7 @@ function pgTarget(url: string): {
 	} catch (err) {
 		const code = (err as { code?: unknown }).code;
 		throw new BootError(
-			`Cannot read the certificate named by sslrootcert in PULSO_DATABASE_URL (${root}): ${typeof code === "string" ? code : oneLine(err)}.`,
+			`Cannot read the certificate named by sslrootcert in OCICAT_DATABASE_URL (${root}): ${typeof code === "string" ? code : oneLine(err)}.`,
 		);
 	}
 	return { url: parsed.toString(), tls: { ssl: { ca } }, notes };
@@ -454,12 +454,12 @@ const formatVersion = (num: number): string =>
 
 /**
  * PostgreSQL in this order: a dedicated connection (never recycled) takes the
- * session advisory lock, so a second Pulso on the same database refuses to
+ * session advisory lock, so a second Ocicat on the same database refuses to
  * start; the server version is checked (14 or newer; newer than 17 only
- * warns); then the pool (`PULSO_DATABASE_POOL` connections, int8 parsed as a
+ * warns); then the pool (`OCICAT_DATABASE_POOL` connections, int8 parsed as a
  * number, NOTICEs silent) migrates. The automatic pre-migration copy does not
  * exist here: the log says to use `pg_dump` or the provider's backups (and
- * `pulso backup --files-only` for `secret.key` and the files).
+ * `ocicat backup --files-only` for `secret.key` and the files).
  * Messages name `host:port/database`, never the URL or its password.
  */
 async function openPostgres(
@@ -490,11 +490,11 @@ async function openPostgres(
 		);
 		if (version < PG_MIN_VERSION)
 			throw new BootError(
-				`PostgreSQL ${formatVersion(version)} in ${where} is too old: Pulso needs PostgreSQL 14 or newer.`,
+				`PostgreSQL ${formatVersion(version)} in ${where} is too old: Ocicat needs PostgreSQL 14 or newer.`,
 			);
 		if (Math.floor(version / 10000) > PG_MAX_TESTED_MAJOR)
 			log(
-				`Warning: PostgreSQL ${formatVersion(version)} is newer than the versions Pulso is tested with (14 to 17).`,
+				`Warning: PostgreSQL ${formatVersion(version)} is newer than the versions Ocicat is tested with (14 to 17).`,
 			);
 		if (existsSync(join(config.dataDir, "ocicat.db")))
 			log(
@@ -516,7 +516,7 @@ async function openPostgres(
 			options.beforeMigrating?.();
 			if (pending.length < list.length)
 				log(
-					`Upgrading the database (${where}) without a prior backup: with PostgreSQL, Pulso does not copy the database. Make your backups with pg_dump or with your provider's (secret.key and the files, with pulso backup --files-only).`,
+					`Upgrading the database (${where}) without a prior backup: with PostgreSQL, Ocicat does not copy the database. Make your backups with pg_dump or with your provider's (secret.key and the files, with ocicat backup --files-only).`,
 				);
 		}
 		await migrate(db, { migrations: list });
@@ -542,7 +542,7 @@ async function openPostgres(
 	} catch (err) {
 		await pool?.end({ timeout: 0 }).catch(() => {});
 		await lock.client.end({ timeout: 0 }).catch(() => {});
-		if (err instanceof PulsoError || err instanceof BootError) throw err;
+		if (err instanceof OcicatError || err instanceof BootError) throw err;
 		throw new BootError(
 			`Cannot open the PostgreSQL database (${where}): ${pgReason(err, url)}`,
 		);
@@ -592,8 +592,8 @@ async function lockDatabase(
 				throw new BootError(
 					`PostgreSQL refused the connection to ${where}: ${pgReason(err, url)}. ${
 						setting !== null
-							? `PULSO_DATABASE_URL carries the parameter “${setting}”, which PostgreSQL does not recognize: remove it from the URL.`
-							: "Check the user, the password and the database name in PULSO_DATABASE_URL."
+							? `OCICAT_DATABASE_URL carries the parameter “${setting}”, which PostgreSQL does not recognize: remove it from the URL.`
+							: "Check the user, the password and the database name in OCICAT_DATABASE_URL."
 					}`,
 				);
 			}
@@ -602,7 +602,7 @@ async function lockDatabase(
 			const left = PG_CONNECT_BUDGET_MS - (Date.now() - started) - wait;
 			if (attempt >= PG_ATTEMPTS || left < 1000)
 				throw new BootError(
-					`Cannot connect to PostgreSQL at ${where} (${attempt} attempts): ${pgReason(err, url)}. Check PULSO_DATABASE_URL and that the database is running and accepts connections from here.`,
+					`Cannot connect to PostgreSQL at ${where} (${attempt} attempts): ${pgReason(err, url)}. Check OCICAT_DATABASE_URL and that the database is running and accepts connections from here.`,
 				);
 			await sleep(wait);
 			continue;
@@ -610,7 +610,7 @@ async function lockDatabase(
 		if (locked !== true) {
 			await client.end({ timeout: 0 }).catch(() => {});
 			throw new BootError(
-				`Another Pulso is already using this database (${where}). Pulso runs as a single process per database: stop the other one before starting this one.`,
+				`Another Ocicat is already using this database (${where}). Ocicat runs as a single process per database: stop the other one before starting this one.`,
 			);
 		}
 		return { client, pid };

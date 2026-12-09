@@ -1,7 +1,4 @@
-import type {
-	CountTasksInput,
-	SearchTasksInput,
-} from "@cactusdeck/pulso-shared";
+import type { CountTasksInput, SearchTasksInput } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { projectMembers, taskAssignees, type tasks } from "../db/schema";
@@ -106,7 +103,7 @@ describe("the person lane (owner)", () => {
 	});
 
 	it("is internal: not a list group and not a group the schema lists", async () => {
-		const { GROUP_FIELDS } = await import("@cactusdeck/pulso-shared");
+		const { GROUP_FIELDS } = await import("@ocicat/shared");
 		expect(GROUP_FIELDS as readonly string[]).not.toContain("owner");
 		expect(GROUP_FIELDS as readonly string[]).toContain("epic");
 	});

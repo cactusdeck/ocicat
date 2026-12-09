@@ -3,11 +3,11 @@ import {
 	DEFAULT_APP_NAME,
 	DEFAULT_MCP_NAME,
 	type InstanceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Extension, ExtensionParts, LoginMethod } from "./types";
 
 // Lives in shared: a signed module's manifest lists its files by these paths too.
-export { isPlainPath } from "@cactusdeck/pulso-shared";
+export { isPlainPath } from "@ocicat/shared";
 
 /** A sign-in method's path without the slash it may start with. */
 export const methodPath = (path: string): string => path.replace(/^\//, "");

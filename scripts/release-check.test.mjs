@@ -118,7 +118,7 @@ function makeRepo({ version = "1.0.0-rc.1", keys, files = {} } = {}) {
 		"docs/install/README.md": "Run the published image.\n",
 		"apps/server/src/license/keys.ts": keys ?? keysWith({}),
 		Dockerfile: `ARG NODE_IMAGE=node:22${DIGEST}\nFROM \${NODE_IMAGE} AS build\nFROM build AS again\nFROM \${NODE_IMAGE}\n`,
-		"deploy/docker-compose.yml": `services:\n  app:\n    image: \${PULSO_IMAGE:-${PRODUCT.image}:latest}\n  caddy:\n    image: caddy:2${DIGEST}\n`,
+		"deploy/docker-compose.yml": `services:\n  app:\n    image: \${OCICAT_IMAGE:-${PRODUCT.image}:latest}\n  caddy:\n    image: caddy:2${DIGEST}\n`,
 		...files,
 	};
 	for (const [name, content] of Object.entries(all)) write(dir, name, content);

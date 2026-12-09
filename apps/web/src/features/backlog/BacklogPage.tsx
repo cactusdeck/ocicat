@@ -1,10 +1,10 @@
+import { useDndMonitor } from "@dnd-kit/core";
 import type {
 	CycleDTO,
 	ProjectDetailDTO,
 	TaskSummaryDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
-import { useDndMonitor } from "@dnd-kit/core";
+} from "@ocicat/shared";
 import {
 	useCallback,
 	useEffect,

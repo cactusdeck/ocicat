@@ -1,30 +1,30 @@
-# Pulso with PostgreSQL 16 and Caddy in front (https with automatic certificates).
+# Ocicat with PostgreSQL 16 and Caddy in front (https with automatic certificates).
 # It is docker-compose.yml with one more service, "db", and the database in PostgreSQL.
-#   cp .env.example .env   # PULSO_DOMAIN, POSTGRES_PASSWORD (letters and numbers only)
+#   cp .env.example .env   # OCICAT_DOMAIN, POSTGRES_PASSWORD (letters and numbers only)
 #                          # and COMPOSE_FILE=docker-compose.postgres.yml
 #   docker compose up -d
-# Neither Pulso nor PostgreSQL publishes a port: only Caddy reaches Pulso, and
-# only Pulso reaches PostgreSQL, over the compose network.
+# Neither Ocicat nor PostgreSQL publishes a port: only Caddy reaches Ocicat, and
+# only Ocicat reaches PostgreSQL, over the compose network.
 # Guide: docs/install/postgresql.md
-# Backups (the database with pg_dump, the rest with pulso backup --files-only):
-#   (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-<date>.dump)
-#   docker compose exec pulso pulso backup --files-only
+# Backups (the database with pg_dump, the rest with ocicat backup --files-only):
+#   (umask 077; docker compose exec -T db pg_dump -Fc -U ocicat ocicat > ocicat-<date>.dump)
+#   docker compose exec ocicat ocicat backup --files-only
 
 services:
-  pulso:
-    image: ${PULSO_IMAGE:-ghcr.io/cactusdeck/pulso:latest}
+  ocicat:
+    image: ${OCICAT_IMAGE:-ghcr.io/cactusdeck/ocicat:latest}
     restart: unless-stopped
     init: true
     env_file: .env
     environment:
-      PULSO_PUBLIC_URL: https://${PULSO_DOMAIN:?Set PULSO_DOMAIN in .env}
-      PULSO_TRUST_PROXY: "1"
+      OCICAT_PUBLIC_URL: https://${OCICAT_DOMAIN:?Set OCICAT_DOMAIN in .env}
+      OCICAT_TRUST_PROXY: "1"
       # Built from the POSTGRES_* of .env: the password goes inside the URL,
       # hence letters and numbers only (openssl rand -hex 24).
-      PULSO_DATABASE_URL: postgres://${POSTGRES_USER:-pulso}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and numbers only)}@db:5432/${POSTGRES_DB:-pulso}
+      OCICAT_DATABASE_URL: postgres://${POSTGRES_USER:-ocicat}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and numbers only)}@db:5432/${POSTGRES_DB:-ocicat}
     volumes:
       # /data is still needed: secret.key, files/ and the --files-only backups.
-      - pulso-data:/data
+      - ocicat-data:/data
     depends_on:
       db:
         condition: service_healthy
@@ -33,11 +33,11 @@ services:
     image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-pulso}
+      POSTGRES_USER: ${POSTGRES_USER:-ocicat}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and numbers only)}
-      POSTGRES_DB: ${POSTGRES_DB:-pulso}
+      POSTGRES_DB: ${POSTGRES_DB:-ocicat}
     volumes:
-      - pulso-pg:/var/lib/postgresql/data
+      - ocicat-pg:/var/lib/postgresql/data
     healthcheck:
       # $$: the container expands it, with its own POSTGRES_*.
       test:
@@ -55,18 +55,18 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      PULSO_DOMAIN: ${PULSO_DOMAIN:?Set PULSO_DOMAIN in .env}
+      OCICAT_DOMAIN: ${OCICAT_DOMAIN:?Set OCICAT_DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      pulso:
+      ocicat:
         condition: service_healthy
 
 volumes:
-  pulso-data:
-  pulso-pg:
+  ocicat-data:
+  ocicat-pg:
   caddy-data:
   caddy-config:

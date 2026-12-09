@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { memo, type PointerEvent, useEffect, useRef } from "react";
 import { useT } from "../../i18n";
 import styles from "./Timeline.module.css";

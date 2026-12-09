@@ -70,7 +70,7 @@ const PLACEHOLDERS = [
 	["yo@", "me@"],
 	["pega-aquí-la-clave", "paste-the-password-here"],
 	["una-clave-larga", "a-long-password"],
-	["/ruta/a/pulso/deploy", "/path/to/pulso/deploy"],
+	["/ruta/a/ocicat/deploy", "/path/to/ocicat/deploy"],
 	["<carpeta del volumen>", "<volume folder>"],
 	["./copias/", "./copies/"],
 	["/backups/vuelta", "/backups/restored"],
@@ -143,8 +143,8 @@ test("every relative link and anchor leads somewhere", () => {
 });
 
 test("an anchor to a heading that does not exist is caught", () => {
-	const found = anchors("# One\n\n## `PULSO_X`: two, three\n\n## One\n");
-	assert.deepEqual([...found], ["one", "pulso_x-two-three", "one-1"]);
+	const found = anchors("# One\n\n## `OCICAT_X`: two, three\n\n## One\n");
+	assert.deepEqual([...found], ["one", "ocicat_x-two-three", "one-1"]);
 	assert.ok(!found.has("four"));
 });
 

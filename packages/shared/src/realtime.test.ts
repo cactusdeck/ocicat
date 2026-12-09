@@ -329,7 +329,7 @@ describe("notifications", () => {
 			project: {
 				id: "p",
 				key: "PUL",
-				name: "Pulso",
+				name: "Ocicat",
 				color: "blue",
 				icon: "box",
 			},

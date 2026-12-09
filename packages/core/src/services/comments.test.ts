@@ -1,4 +1,4 @@
-import { MAX_MENTIONS_PER_COMMENT } from "@cactusdeck/pulso-shared";
+import { MAX_MENTIONS_PER_COMMENT } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {

@@ -60,7 +60,7 @@ case "$1 $2" in
   "compose up") [ -n "$FAKE_UP_FAILS" ] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
   "compose logs")
     case "$3" in
-      pulso) [ -n "$FAKE_SETUP_LINE" ] && echo "Pulso-1  | To set up Pulso, open: $FAKE_SETUP_LINE"; exit 0 ;;
+      ocicat) [ -n "$FAKE_SETUP_LINE" ] && echo "Ocicat-1  | To set up Ocicat, open: $FAKE_SETUP_LINE"; exit 0 ;;
       caddy) echo "caddy: fake log line"; exit 0 ;;
     esac ;;
 esac
@@ -94,7 +94,7 @@ function setup({
 	curl = true,
 	compose = true,
 } = {}) {
-	const root = mkdtempSync(join(tmpdir(), "pulso-install-"));
+	const root = mkdtempSync(join(tmpdir(), "ocicat-install-"));
 	const bin = join(root, "bin");
 	const work = join(root, "deploy");
 	mkdirSync(bin);
@@ -174,7 +174,7 @@ test("happy path writes .env (mode 600), starts compose and shows the setup link
 		]);
 		assert.equal(r.code, 0, r.out);
 		const env = envOf(s);
-		assert.match(env, /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(env, /^OCICAT_DOMAIN=board\.example\.com$/m);
 		assert.match(env, /^ACME_EMAIL=me@example\.com$/m);
 		assert.equal(statSync(join(s.work, ".env")).mode & 0o777, 0o600);
 		assert.match(s.calls(), /docker compose up -d/);
@@ -184,7 +184,7 @@ test("happy path writes .env (mode 600), starts compose and shows the setup link
 		);
 		assert.match(
 			r.out,
-			/^To set up Pulso, open: https:\/\/board\.example\.com\/setup\?token=abc123$/m,
+			/^To set up Ocicat, open: https:\/\/board\.example\.com\/setup\?token=abc123$/m,
 		);
 		assert.match(r.out, /https:\/\/board\.example\.com\/mcp/);
 	} finally {
@@ -197,7 +197,7 @@ test("asks for the domain and the email when no options are given", () => {
 	try {
 		const r = s.run([], "board.example.com\n\n");
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(envOf(s), /^OCICAT_DOMAIN=board\.example\.com$/m);
 		assert.match(envOf(s), /^ACME_EMAIL=$/m);
 	} finally {
 		s.done();
@@ -209,7 +209,7 @@ test("normalizes https://Board.Example.com/ to board.example.com", () => {
 	try {
 		const r = s.run(["--domain", "  https://Board.Example.com/  ", "--yes"]);
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(envOf(s), /^OCICAT_DOMAIN=board\.example\.com$/m);
 		assert.match(s.calls(), /getent hosts board\.example\.com/);
 	} finally {
 		s.done();
@@ -222,7 +222,7 @@ test("an invalid domain asks again; with --domain it exits 2 and writes nothing"
 		const again = s.run([], "my company\nboard.example.com\n\n");
 		assert.equal(again.code, 0, again.out);
 		assert.match(again.out, /is not a valid domain name/i);
-		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(envOf(s), /^OCICAT_DOMAIN=board\.example\.com$/m);
 	} finally {
 		s.done();
 	}
@@ -339,7 +339,7 @@ test("a failing health check exits 1 with the three likely causes and the caddy 
 		assert.match(r.out, /80 and 443/);
 		assert.match(r.out, /Cloudflare/);
 		assert.match(r.out, /docker compose logs caddy --tail 50/);
-		assert.doesNotMatch(r.out, /To set up Pulso, open/);
+		assert.doesNotMatch(r.out, /To set up Ocicat, open/);
 	} finally {
 		s.done();
 	}
@@ -350,16 +350,16 @@ test("an existing .env is left intact unless the person confirms; confirming kee
 	try {
 		writeFileSync(
 			join(s.work, ".env"),
-			"PULSO_DOMAIN=old.example.com\nMINE=1\n",
+			"OCICAT_DOMAIN=old.example.com\nMINE=1\n",
 		);
 		const r = s.run(["--domain", "board.example.com"], "n\n");
 		assert.equal(r.code, 1, r.out);
-		assert.equal(envOf(s), "PULSO_DOMAIN=old.example.com\nMINE=1\n");
+		assert.equal(envOf(s), "OCICAT_DOMAIN=old.example.com\nMINE=1\n");
 		assert.doesNotMatch(s.calls(), /compose up/);
 
 		const ok = s.run(["--domain", "board.example.com"], "y\n\n");
 		assert.equal(ok.code, 0, ok.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(envOf(s), /^OCICAT_DOMAIN=board\.example\.com$/m);
 		assert.match(envOf(s), /^MINE=1$/m); // the rest of the file stays
 		const backups = readdirSync(s.work).filter((f) =>
 			f.startsWith(".env.bak-"),
@@ -367,7 +367,7 @@ test("an existing .env is left intact unless the person confirms; confirming kee
 		assert.equal(backups.length, 1);
 		assert.equal(
 			readFileSync(join(s.work, backups[0]), "utf8"),
-			"PULSO_DOMAIN=old.example.com\nMINE=1\n",
+			"OCICAT_DOMAIN=old.example.com\nMINE=1\n",
 		);
 		assert.equal(statSync(join(s.work, backups[0])).mode & 0o777, 0o600);
 	} finally {
@@ -424,14 +424,14 @@ test("a stopped Docker daemon exits 1 with a hint", () => {
 	}
 });
 
-test("a failing 'compose up' exits 1 and mentions PULSO_IMAGE", () => {
+test("a failing 'compose up' exits 1 and mentions OCICAT_IMAGE", () => {
 	const s = setup();
 	try {
 		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			FAKE_UP_FAILS: "1",
 		});
 		assert.equal(r.code, 1, r.out);
-		assert.match(r.out, /PULSO_IMAGE/);
+		assert.match(r.out, /OCICAT_IMAGE/);
 	} finally {
 		s.done();
 	}
@@ -462,17 +462,17 @@ test("end of input while asking exits 2 instead of looping", () => {
 	}
 });
 
-test("reinstalling edits only PULSO_DOMAIN and ACME_EMAIL and keeps every other key", () => {
+test("reinstalling edits only OCICAT_DOMAIN and ACME_EMAIL and keeps every other key", () => {
 	const s = setup();
 	try {
 		const old =
-			"PULSO_DOMAIN=old.example.com\nACME_EMAIL=before@example.com\nPULSO_S3_BUCKET=mine\nPULSO_IMAGE=pulso:local\n# note\n";
+			"OCICAT_DOMAIN=old.example.com\nACME_EMAIL=before@example.com\nOCICAT_S3_BUCKET=mine\nOCICAT_IMAGE=ocicat:local\n# note\n";
 		writeFileSync(join(s.work, ".env"), old);
 		const r = s.run(["--domain", "new.example.com", "--yes"]);
 		assert.equal(r.code, 0, r.out);
 		assert.equal(
 			envOf(s),
-			"PULSO_DOMAIN=new.example.com\nACME_EMAIL=before@example.com\nPULSO_S3_BUCKET=mine\nPULSO_IMAGE=pulso:local\n# note\n",
+			"OCICAT_DOMAIN=new.example.com\nACME_EMAIL=before@example.com\nOCICAT_S3_BUCKET=mine\nOCICAT_IMAGE=ocicat:local\n# note\n",
 		);
 		assert.equal(statSync(join(s.work, ".env")).mode & 0o777, 0o600);
 		const r2 = s.run([
@@ -484,20 +484,20 @@ test("reinstalling edits only PULSO_DOMAIN and ACME_EMAIL and keeps every other 
 		]);
 		assert.equal(r2.code, 0, r2.out);
 		assert.match(envOf(s), /^ACME_EMAIL=another@example\.com$/m);
-		assert.match(envOf(s), /^PULSO_S3_BUCKET=mine$/m);
+		assert.match(envOf(s), /^OCICAT_S3_BUCKET=mine$/m);
 	} finally {
 		s.done();
 	}
 });
 
-test("PULSO_IMAGE in the environment is saved to .env (an image built by hand)", () => {
+test("OCICAT_IMAGE in the environment is saved to .env (an image built by hand)", () => {
 	const s = setup();
 	try {
 		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
-			PULSO_IMAGE: "pulso:local",
+			OCICAT_IMAGE: "ocicat:local",
 		});
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_IMAGE=pulso:local$/m);
+		assert.match(envOf(s), /^OCICAT_IMAGE=ocicat:local$/m);
 	} finally {
 		s.done();
 	}
@@ -508,32 +508,32 @@ test("an existing .env without a final newline gets the new key on a line of its
 	try {
 		writeFileSync(
 			join(s.work, ".env"),
-			"PULSO_DOMAIN=old.example.com\nPULSO_S3_BUCKET=x",
+			"OCICAT_DOMAIN=old.example.com\nOCICAT_S3_BUCKET=x",
 		);
 		const r = s.run(
 			["--domain", "new.example.com", "--email", "me@example.com", "--yes"],
 			"",
-			{ PULSO_IMAGE: "pulso:local" },
+			{ OCICAT_IMAGE: "ocicat:local" },
 		);
 		assert.equal(r.code, 0, r.out);
 		assert.equal(
 			envOf(s),
-			"PULSO_DOMAIN=new.example.com\nPULSO_S3_BUCKET=x\nACME_EMAIL=me@example.com\nPULSO_IMAGE=pulso:local\n",
+			"OCICAT_DOMAIN=new.example.com\nOCICAT_S3_BUCKET=x\nACME_EMAIL=me@example.com\nOCICAT_IMAGE=ocicat:local\n",
 		);
 	} finally {
 		s.done();
 	}
 });
 
-test("a PULSO_IMAGE that is not an image name exits 2 and writes nothing", () => {
-	for (const bad of ["pulso|x", "a&b", "pulso\\local", "two words"]) {
+test("a OCICAT_IMAGE that is not an image name exits 2 and writes nothing", () => {
+	for (const bad of ["ocicat|x", "a&b", "ocicat\\local", "two words"]) {
 		const s = setup();
 		try {
 			const r = s.run(["--domain", "board.example.com", "--yes"], "", {
-				PULSO_IMAGE: bad,
+				OCICAT_IMAGE: bad,
 			});
 			assert.equal(r.code, 2, `${bad}: ${r.out}`);
-			assert.match(r.out, /PULSO_IMAGE/);
+			assert.match(r.out, /OCICAT_IMAGE/);
 			assert.equal(existsSync(join(s.work, ".env")), false, bad);
 			assert.doesNotMatch(s.calls(), /compose up/, bad);
 		} finally {
@@ -543,7 +543,7 @@ test("a PULSO_IMAGE that is not an image name exits 2 and writes nothing", () =>
 	const s = setup();
 	try {
 		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
-			PULSO_IMAGE: "registry.example.com:5000/team/pulso:1.0@sha256:abc123",
+			OCICAT_IMAGE: "registry.example.com:5000/team/ocicat:1.0@sha256:abc123",
 		});
 		assert.equal(r.code, 0, r.out);
 	} finally {
@@ -599,7 +599,7 @@ test("piped from curl with --yes it works (stdin is the script, not the answers)
 			{ stdin: text },
 		);
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(envOf(s), /^OCICAT_DOMAIN=board\.example\.com$/m);
 	} finally {
 		s.done();
 	}

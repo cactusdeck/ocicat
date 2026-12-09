@@ -1,4 +1,4 @@
-import type { LiveEvent, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, TaskSummaryDTO } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -142,7 +142,7 @@ describe("the board of the workspace", () => {
 		const other = await cardOf("Pay invoices");
 		expect(within(other).getByText("Development")).toBeInTheDocument();
 		expect(
-			within(await cardOf("Prepare the launch")).getByText("Pulso"),
+			within(await cardOf("Prepare the launch")).getByText("Ocicat"),
 		).toBeInTheDocument();
 		// One count by category; each column asks for its own category of the whole workspace.
 		expect(bodies(db, "counts")).toContainEqual(
@@ -219,17 +219,17 @@ describe("the board of the workspace", () => {
 	it("in the manual order, a card moved inside its category keeps its status and takes its place next to a task of its own project (keepStatus)", async () => {
 		const { db, user } = await renderApp("/w/acme/tasks/board?sort=rank.asc", {
 			db: seed([
-				pul(1, { title: "First of Pulso", rank: "r0001" }),
+				pul(1, { title: "First of Ocicat", rank: "r0001" }),
 				ops(1, { title: "The Operations one", rank: "r0002" }),
-				pul(5, { title: "Another of Pulso", rank: "r0003" }),
+				pul(5, { title: "Another of Ocicat", rank: "r0003" }),
 			]),
 		});
-		const card = await cardOf("First of Pulso");
-		await screen.findByText("Another of Pulso");
+		const card = await cardOf("First of Ocicat");
+		await screen.findByText("Another of Ocicat");
 		expect(titlesIn("unstarted")).toEqual([
-			"First of Pulso",
+			"First of Ocicat",
 			"The Operations one",
-			"Another of Pulso",
+			"Another of Ocicat",
 		]);
 		card.focus();
 		await user.keyboard(" ");
@@ -246,8 +246,8 @@ describe("the board of the workspace", () => {
 		await waitFor(() =>
 			expect(titlesIn("unstarted")).toEqual([
 				"The Operations one",
-				"Another of Pulso",
-				"First of Pulso",
+				"Another of Ocicat",
+				"First of Ocicat",
 			]),
 		);
 		await waitFor(() => expect(moves(db)).toHaveLength(1));
@@ -265,7 +265,7 @@ describe("the board of the workspace", () => {
 		const alone = () =>
 			seed([
 				ops(1, { title: "The Operations one", rank: "r0001" }),
-				pul(1, { title: "Only one of Pulso", rank: "r0002" }),
+				pul(1, { title: "Only one of Ocicat", rank: "r0002" }),
 			]);
 		const reason =
 			"PUL-1 se queda donde está: aquí solo se ordena junto a tareas de su proyecto, y en Sin empezar no hay otra.";
@@ -275,7 +275,7 @@ describe("the board of the workspace", () => {
 				"/w/acme/tasks/board?sort=rank.asc",
 				{ db: alone() },
 			);
-			const card = await cardOf("Only one of Pulso");
+			const card = await cardOf("Only one of Ocicat");
 			await screen.findByText("The Operations one");
 			card.focus();
 			await user.keyboard(" ");
@@ -289,7 +289,7 @@ describe("the board of the workspace", () => {
 			expect(moves(db)).toHaveLength(0);
 			expect(titlesIn("unstarted")).toEqual([
 				"The Operations one",
-				"Only one of Pulso",
+				"Only one of Ocicat",
 			]);
 		});
 
@@ -333,7 +333,7 @@ describe("lanes on the board of the workspace", () => {
 		const { db, user } = await renderApp("/w/acme/tasks/board?lanes=project", {
 			db: seed(),
 		});
-		expect(await laneNames()).toEqual(["Operations 3", "Pulso 3"]);
+		expect(await laneNames()).toEqual(["Ocicat 3", "Operations 3"]);
 		// No lane to choose in the menu: a task does not change project here.
 		await user.click(
 			await screen.findByRole("button", { name: "Mover OPS-1" }),
@@ -343,23 +343,23 @@ describe("lanes on the board of the workspace", () => {
 		).toBeNull();
 		await user.keyboard("{Escape}");
 		const card = await cardOf("Hire a vendor");
-		await within(await lane("Pulso")).findByText("Prepare the launch");
+		await within(await lane("Ocicat")).findByText("Prepare the launch");
 		card.focus();
 		await user.keyboard(" ");
 		await waitFor(() => expect(announced()).toMatch(/^Levantaste OPS-1/));
 		// While it is in the air, the other project's cells say they take nothing.
-		const pulso = await lane("Pulso");
+		const ocicat = await lane("Ocicat");
 		expect(
-			within(pulso).getAllByText(
+			within(ocicat).getAllByText(
 				"Las tareas no cambian de proyecto desde el tablero",
 			).length,
 		).toBeGreaterThan(0);
-		for (const cell of within(pulso).getAllByRole("group"))
+		for (const cell of within(ocicat).getAllByRole("group"))
 			expect(cell).toHaveAttribute("aria-disabled", "true");
-		// Down from the last place of its cell: there is nothing below it in its own project.
-		await user.keyboard("{ArrowDown}");
+		// Up past every place of its cell: the other project's lane above it is skipped.
+		await user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
 		await settle();
-		expect(announced()).not.toMatch(/Pulso/);
+		expect(announced()).not.toMatch(/Ocicat/);
 		await user.keyboard(" ");
 		await settle();
 		expect(moves(db)).toHaveLength(0);
@@ -381,8 +381,8 @@ describe("lanes on the board of the workspace", () => {
 			]),
 		});
 		expect(await laneNames()).toEqual([
-			"OPS-10 Purchasing 1",
 			"PUL-10 Payments 1",
+			"OPS-10 Purchasing 1",
 			"Sin épica 2",
 		]);
 		expect(

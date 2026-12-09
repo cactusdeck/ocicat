@@ -17,7 +17,7 @@ import {
 	test,
 } from "./support";
 
-// Runs on servers of its own (see playwright.config.ts): no PULSO_SMTP_URL, a notice waits 4 s
+// Runs on servers of its own (see playwright.config.ts): no OCICAT_SMTP_URL, a notice waits 4 s
 // to be grouped and the mail job runs every second. Every message goes to a loopback SMTP
 // receiver of this spec; nothing leaves the machine. Links in the mails carry one-time tokens,
 // so the spec never prints a mail or a link.
@@ -170,8 +170,8 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 				.click();
 			await form
 				.getByLabel(t("admin.mail.fromAddress"))
-				.fill("pulso@example.com");
-			await form.getByLabel(t("admin.mail.fromName")).fill("Pulso e2e");
+				.fill("ocicat@example.com");
+			await form.getByLabel(t("admin.mail.fromName")).fill("Ocicat e2e");
 			await form.getByRole("button", { name: t("common.save") }).click();
 			await expect(
 				adminPage.getByText(t("common.saved")).first(),

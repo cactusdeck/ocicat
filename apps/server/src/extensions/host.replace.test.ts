@@ -1,10 +1,4 @@
-import {
-	type Actor,
-	type Ctx,
-	can,
-	type Policy,
-	runTx,
-} from "@cactusdeck/pulso-core";
+import { type Actor, type Ctx, can, type Policy, runTx } from "@ocicat/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bootWork } from "../testing/work";
 import {
@@ -263,7 +257,7 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 			message: "no longer starts",
 		});
 		expect(w.host.active()).toBeNull();
-		// Nothing plugged in: no route, no tool, Pulso's own MCP name.
+		// Nothing plugged in: no route, no tool, Ocicat's own MCP name.
 		expect(reached(w.host)).toEqual({
 			ext: null,
 			tools: [],
@@ -646,13 +640,13 @@ describe("the chunk's address follows the module's bytes (C8)", () => {
 			ext: { ...sample, build: "1".repeat(64) },
 			parts: { web: { entry: "main.js", asset: async () => null } },
 			methods: [],
-			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
+			branding: { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" },
 		});
 		const b = publishedExtension({
 			ext: { ...sample, build: "2".repeat(64) },
 			parts: { web: { entry: "main.js", asset: async () => null } },
 			methods: [],
-			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
+			branding: { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" },
 		});
 		expect(a.extension?.web).not.toBe(b.extension?.web);
 		expect(a.extension?.web).toMatch(/^\/ext\/sample\/[0-9a-f]{12}\/main\.js$/);

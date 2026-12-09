@@ -7,9 +7,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { memberships, runTx } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
 import { createClient } from "@libsql/client";
+import { memberships, runTx } from "@ocicat/core";
+import { OcicatError } from "@ocicat/shared";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { buildCtx } from "./ctx";
@@ -164,8 +164,8 @@ describe("openDatabase", () => {
 		);
 		raw.close();
 		const err = await openDatabase(config).catch((e: unknown) => e);
-		expect(err).toBeInstanceOf(PulsoError);
-		expect((err as PulsoError).text.es).toContain("más nueva");
+		expect(err).toBeInstanceOf(OcicatError);
+		expect((err as OcicatError).text.es).toContain("más nueva");
 		expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
 	});
 
@@ -214,7 +214,7 @@ describe("openDatabase", () => {
 		const err = await openDatabase(config).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(BootError);
 		const message = (err as Error).message;
-		expect(message).toContain("PULSO_DATA_DIR");
+		expect(message).toContain("OCICAT_DATA_DIR");
 		expect(message).toContain(config.dataDir);
 		expect(message).not.toContain("\n");
 	});
@@ -233,7 +233,7 @@ describe("openDatabase", () => {
 				expect(plain).toBeInstanceOf(BootError);
 				const message = (plain as Error).message;
 				expect(message).toMatch(
-					new RegExp(`^Cannot write to PULSO_DATA_DIR \\(${dataDir}\\)`),
+					new RegExp(`^Cannot write to OCICAT_DATA_DIR \\(${dataDir}\\)`),
 				);
 				expect(message).not.toContain("chown");
 				expect(message).not.toContain("\n");

@@ -9,8 +9,8 @@ import {
 	renderNotice,
 	scrubMailError,
 	takeDue,
-} from "@cactusdeck/pulso-core";
-import { thrownMessage } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { thrownMessage } from "@ocicat/shared";
 
 /**
  * The sending side of the mail outbox: core queues and decides (`mailOutbox.ts`),
@@ -38,7 +38,7 @@ export type MailJobsOptions = {
 	/** The message for a claimed row, or `null` when nothing is left to say (the row is skipped). */
 	render: (row: OutboxRow) => Promise<MailMessage | null>;
 	/**
-	 * `PULSO_TIMEZONE`: each pass first queues the daily digests due in this
+	 * `OCICAT_TIMEZONE`: each pass first queues the daily digests due in this
 	 * zone (core's `queueDigests`, one indexed query). Without it, no digests.
 	 */
 	timeZone?: string;

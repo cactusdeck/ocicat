@@ -1,4 +1,4 @@
-import { confirmUnsubscribe } from "@cactusdeck/pulso-core";
+import { confirmUnsubscribe } from "@ocicat/core";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { clientIp } from "../clientIp";

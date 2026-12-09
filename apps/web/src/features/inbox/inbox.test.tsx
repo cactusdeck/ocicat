@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
@@ -67,7 +67,7 @@ async function fire(rt: FakeRealtime, event: LiveEvent) {
 		rt.event(event);
 	});
 }
-const live = () => document.getElementById("pulso-live");
+const live = () => document.getElementById("ocicat-live");
 // The live region belongs to the document, not to a test: start each one without the last one's words.
 afterEach(() => live()?.remove());
 
@@ -175,7 +175,7 @@ describe("the page", () => {
 		expect(rows[0]).toHaveTextContent("comentó en");
 		expect(rows[0]).toHaveTextContent("PUL-3");
 		expect(rows[0]).toHaveTextContent("Third");
-		expect(rows[0]).toHaveTextContent("Pulso");
+		expect(rows[0]).toHaveTextContent("Ocicat");
 		expect(rows[1]).toHaveTextContent("te asignó");
 		expect(rows[1]).toHaveTextContent("Second");
 		expect(rows[2]).toHaveTextContent("te mencionó en");
@@ -184,7 +184,7 @@ describe("the page", () => {
 			within(rows[0] as HTMLElement).getByText(/hace \d+ minutos?/),
 		).toBeTruthy();
 		expect(db.reads).toContain(LIST);
-		expect(document.title).toBe("Bandeja · Acme · Pulso");
+		expect(document.title).toBe("Bandeja · Acme · Ocicat");
 	});
 
 	it("filters between unread and all, the closed one only in all", async () => {

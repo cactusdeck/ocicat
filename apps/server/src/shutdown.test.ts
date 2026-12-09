@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
-import { createTask, queueAfterCommit, runTx } from "@cactusdeck/pulso-core";
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { createTask, queueAfterCommit, runTx } from "@ocicat/core";
+import { createTestCtx } from "@ocicat/core/testing";
 import { describe, expect, it } from "vitest";
 import { sampleExtension } from "./extensions/testing/sampleExtension";
 import { createIntake } from "./intake";

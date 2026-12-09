@@ -4,7 +4,7 @@ import {
 	STATUS_CATEGORIES,
 	type StatusDTO,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo, useRef } from "react";
 import { projectDetailQuery } from "../../api/projects";

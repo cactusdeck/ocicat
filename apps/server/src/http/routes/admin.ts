@@ -5,8 +5,8 @@ import {
 	listInstanceWorkspaces,
 	setInstanceAdmin,
 	setUserDisabled,
-} from "@cactusdeck/pulso-core";
-import type { SetInstanceAdminInput } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { SetInstanceAdminInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

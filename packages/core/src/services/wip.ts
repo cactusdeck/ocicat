@@ -1,4 +1,4 @@
-import type { TaskWarning } from "@cactusdeck/pulso-shared";
+import type { TaskWarning } from "@ocicat/shared";
 import { and, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { statuses, tasks } from "../db/schema";
 import type { DbOrTx } from "../db/types";

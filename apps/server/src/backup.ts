@@ -15,8 +15,8 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { knownMigrationTags } from "@cactusdeck/pulso-core";
 import { createClient } from "@libsql/client";
+import { knownMigrationTags } from "@ocicat/core";
 import type { CliConfig, DatabaseConfig } from "./config";
 import { readVersion } from "./ctx";
 import { DATABASE_MARK } from "./databaseMark";
@@ -28,9 +28,10 @@ import {
 	stamp,
 	vacuumInto,
 } from "./db";
+import { MODULE_FILE } from "./license/moduleFile";
 
 /**
- * Full backups (`pulso backup`) and restores (`pulso restore`).
+ * Full backups (`ocicat backup`) and restores (`ocicat restore`).
  *
  * A backup is a directory `<dataDir>/backups/<YYYYMMDD-HHMMSS>/` holding
  * `ocicat.db` (a `VACUUM INTO` snapshot, safe while the server writes),
@@ -79,7 +80,6 @@ const KEY = "secret.key";
 const FILES = "files";
 /** The signed module's folder: only `module.ocicatmod` is copied (never a temporary file). */
 const EXTENSIONS = "extensions";
-const MODULE_FILE = "module.ocicatmod";
 const MANIFEST = "manifest.json";
 /**
  * Everything a restore replaces. `backups/` and the heartbeat are never
@@ -108,7 +108,7 @@ export class BackupError extends Error {
 }
 
 export type BackupManifest = {
-	/** Pulso version that made the copy. */
+	/** Ocicat version that made the copy. */
 	version: string;
 	/** Last migration tag applied in the copied database; `null` in a files-only copy. */
 	schema: string | null;
@@ -238,7 +238,7 @@ function parseBeat(raw: string): { migrating: boolean } {
 
 const newerVersion = (tag: string) =>
 	new BackupError(
-		`This backup comes from a newer version of Pulso (${tag}). Update Pulso before restoring it.`,
+		`This backup comes from a newer version of Ocicat (${tag}). Update Ocicat before restoring it.`,
 	);
 
 /**
@@ -260,14 +260,14 @@ async function inspectCopy(file: string): Promise<string[]> {
 		).rows.map((r) => String(r[0]));
 	} catch (err) {
 		throw new BackupError(
-			`The database in the backup is damaged or is not a Pulso database (${file}): ${oneLine(err)}`,
+			`The database in the backup is damaged or is not an Ocicat database (${file}): ${oneLine(err)}`,
 		);
 	} finally {
 		client.close();
 	}
 	if (tags.length === 0)
 		throw new BackupError(
-			`The database in the backup is not a Pulso database (${file}): it has no applied migrations.`,
+			`The database in the backup is not an Ocicat database (${file}): it has no applied migrations.`,
 		);
 	return tags;
 }
@@ -429,16 +429,16 @@ export async function createBackup(
 	const live = join(config.dataDir, DB);
 	if (!filesOnly && config.database.dialect === "postgres")
 		throw new BackupError(
-			"With PostgreSQL, pulso backup does not copy the database: copy it with pg_dump or with your provider's backups, and use pulso backup --files-only for secret.key and the files.",
+			"With PostgreSQL, ocicat backup does not copy the database: copy it with pg_dump or with your provider's backups, and use ocicat backup --files-only for secret.key and the files.",
 		);
 	if (filesOnly) {
 		if (!(await exists(config.dataDir)))
 			throw new BackupError(
-				`The data folder ${config.dataDir} does not exist; check PULSO_DATA_DIR.`,
+				`The data folder ${config.dataDir} does not exist; check OCICAT_DATA_DIR.`,
 			);
 	} else if (!(await exists(live)))
 		throw new BackupError(
-			`There is no database in ${live}; check PULSO_DATA_DIR.`,
+			`There is no database in ${live}; check OCICAT_DATA_DIR.`,
 		);
 	// A copy of a half-restored directory would be worse than none (and pruning
 	// would make room for it by deleting a good one).
@@ -553,7 +553,7 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 	} catch (err) {
 		if (codeOf(err) === "ENOENT" || codeOf(err) === "ENOTDIR")
 			throw new BackupError(
-				`${dir} is not a Pulso backup (${MANIFEST} is missing).`,
+				`${dir} is not an Ocicat backup (${MANIFEST} is missing).`,
 			);
 		throw new BackupError(
 			`Cannot read ${join(dir, MANIFEST)}: ${oneLine(err)}`,
@@ -589,7 +589,7 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 		)
 	)
 		throw new BackupError(
-			`${join(dir, MANIFEST)} is damaged: it is not a Pulso backup that can be restored.`,
+			`${join(dir, MANIFEST)} is damaged: it is not an Ocicat backup that can be restored.`,
 		);
 	return m as BackupManifest;
 }
@@ -607,18 +607,18 @@ async function assertStopped(dataDir: string, now: number): Promise<void> {
 	}
 	if (migrating && now - beat < HEARTBEAT_MIGRATING_MS)
 		throw new BackupError(
-			`Pulso is migrating the database (${file} says so): wait for it to finish and stop Pulso before restoring (docker compose stop pulso). If the server died in the middle of the migration, wait until 6 hours have passed since that file was last written, or delete it by hand.`,
+			`Ocicat is migrating the database (${file} says so): wait for it to finish and stop Ocicat before restoring (docker compose stop ocicat). If the server died in the middle of the migration, wait until 6 hours have passed since that file was last written, or delete it by hand.`,
 		);
 	// A heartbeat from the future (clock changed) counts as fresh.
 	if (now - beat < HEARTBEAT_FRESH_MS)
 		throw new BackupError(
-			"Stop Pulso before restoring: docker compose stop pulso",
+			"Stop Ocicat before restoring: docker compose stop ocicat",
 		);
 }
 
 /**
  * Restores the backup in `dir` into `config.dataDir`. Refuses while the
- * server's heartbeat is fresh, a copy from a newer Pulso, and a damaged
+ * server's heartbeat is fresh, a copy from a newer Ocicat, and a damaged
  * copy, all before touching anything. What was there is moved to
  * `<dataDir>/before-restore-<stamp>/`; `backups/` is left alone. With
  * `filesOnly` it takes only files-only copies and replaces only `secret.key`
@@ -637,11 +637,11 @@ export async function restoreBackup(
 	const manifest = await readManifest(source);
 	if (filesOnly && manifest.filesOnly !== true)
 		throw new BackupError(
-			`${source} is a full backup (it holds the database), not a files-only one: --files-only only restores backups made with pulso backup --files-only. The current data was not touched.`,
+			`${source} is a full backup (it holds the database), not a files-only one: --files-only only restores backups made with ocicat backup --files-only. The current data was not touched.`,
 		);
 	if (!filesOnly && manifest.filesOnly === true)
 		throw new BackupError(
-			`${source} is a files-only backup (secret.key and files/, no database): restore it with pulso restore --files-only ${source}. The current data was not touched.`,
+			`${source} is a files-only backup (secret.key and files/, no database): restore it with ocicat restore --files-only ${source}. The current data was not touched.`,
 		);
 	const known = knownMigrationTags();
 	if (manifest.schema !== null && !known.includes(manifest.schema))
@@ -649,7 +649,9 @@ export async function restoreBackup(
 	assertNotMidRestore(dataDir);
 	await assertStopped(dataDir, now);
 	if (!filesOnly && !(await exists(join(source, DB))))
-		throw new BackupError(`${source} is not a Pulso backup: ${DB} is missing.`);
+		throw new BackupError(
+			`${source} is not an Ocicat backup: ${DB} is missing.`,
+		);
 	if (manifest.secretKey && !(await exists(join(source, KEY))))
 		throw new BackupError(
 			`The backup is incomplete: secret.key is missing from ${source} (its ${MANIFEST} says it holds one). Without it, the stored secrets cannot be read. The current data was not touched.`,
@@ -791,7 +793,7 @@ export async function restoreBackup(
 				// the marker from the last successful move still stands
 			}
 			throw new BackupError(
-				`The backup could not be restored (${oneLine(err)}) nor fully undone: what was there is in ${previous} and the prepared copy in ${staging}; ${marker} says what is where and Pulso will not start until this is solved. Delete nothing and put it in place by hand.`,
+				`The backup could not be restored (${oneLine(err)}) nor fully undone: what was there is in ${previous} and the prepared copy in ${staging}; ${marker} says what is where and Ocicat will not start until this is solved. Delete nothing and put it in place by hand.`,
 			);
 		}
 		await rm(staging, { recursive: true, force: true }).catch(() => {});
@@ -828,7 +830,8 @@ export function startHeartbeat(
 ): { stop(): void; setMigrating(on: boolean): void } {
 	const file = join(dataDir, HEARTBEAT_FILE);
 	let migrating = false;
-	const warn = opts.warn ?? ((line: string) => console.warn(`[pulso] ${line}`));
+	const warn =
+		opts.warn ?? ((line: string) => console.warn(`[ocicat] ${line}`));
 	const write =
 		opts.write ?? ((f: string, text: string) => writeFileSync(f, text));
 	let warned = false;
@@ -845,7 +848,7 @@ export function startHeartbeat(
 			warned = true;
 			const code = codeOf(err);
 			warn(
-				`cannot write ${file} (${typeof code === "string" ? code : "unknown error"}); “pulso restore” will not know whether Pulso is running`,
+				`cannot write ${file} (${typeof code === "string" ? code : "unknown error"}); “ocicat restore” will not know whether Ocicat is running`,
 			);
 		}
 	};

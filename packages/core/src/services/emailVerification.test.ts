@@ -1,4 +1,4 @@
-import type { PulsoError } from "@cactusdeck/pulso-shared";
+import type { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -27,14 +27,14 @@ const userActor = (userId: string): Actor => ({
 /** The token of the i-th mail's link (never printed). */
 const sentToken = (ctx: TestCtx, i: number): string => {
 	const mail = expectDefined(ctx.sent[i], `mail ${i}`);
-	const m = mail.text.match(/https:\/\/pulso\.test\/verify-email\/([\w-]+)/);
+	const m = mail.text.match(/https:\/\/ocicat\.test\/verify-email\/([\w-]+)/);
 	return expectDefined(m?.[1], "verification token");
 };
 
 async function errorOf(p: Promise<unknown>) {
 	return p.then(
 		() => null,
-		(e: unknown) => e as PulsoError,
+		(e: unknown) => e as OcicatError,
 	);
 }
 
@@ -58,21 +58,21 @@ describe("EMAIL_VERIFICATION_TTL_MS", () => {
 });
 
 describe("requestEmailVerification", () => {
-	it("mails the person a link to PULSO_PUBLIC_URL/verify-email/<token>, in Spanish", async () => {
+	it("mails the person a link to OCICAT_PUBLIC_URL/verify-email/<token>, in Spanish", async () => {
 		const ctx = await createTestCtx();
 		const { actor } = await unverified(ctx);
 		expect(await requestEmailVerification(ctx, actor)).toEqual({ sent: true });
 		expect(ctx.sent).toHaveLength(1);
 		const mail = expectDefined(ctx.sent[0]);
 		expect(mail.to).toBe("bea@y.co");
-		expect(mail.subject).toBe("Confirma tu correo en Pulso");
+		expect(mail.subject).toBe("Confirma tu correo en Ocicat");
 		expect(mail.text).toContain("Hola Bea,");
 		expect(mail.text).toContain("vence en 24 horas");
 		const link = expectDefined(
-			mail.text.match(/https:\/\/pulso\.test\/verify-email\/[\w-]+/),
+			mail.text.match(/https:\/\/ocicat\.test\/verify-email\/[\w-]+/),
 		)[0];
 		expect(mail.html).toContain(`href="${link}"`);
-		expect(mail.html).toContain("Enviado con Pulso");
+		expect(mail.html).toContain("Enviado con Ocicat");
 	});
 
 	it("writes in English for English users", async () => {
@@ -80,9 +80,9 @@ describe("requestEmailVerification", () => {
 		const { actor } = await unverified(ctx, { locale: "en" });
 		await requestEmailVerification(ctx, actor);
 		const mail = expectDefined(ctx.sent[0]);
-		expect(mail.subject).toBe("Confirm your email on Pulso");
+		expect(mail.subject).toBe("Confirm your email on Ocicat");
 		expect(mail.text).toContain("Hi Bea,");
-		expect(mail.text).toContain("Sent with Pulso");
+		expect(mail.text).toContain("Sent with Ocicat");
 	});
 
 	it("stores only the hash of the token, valid for 24 hours", async () => {

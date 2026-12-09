@@ -1,4 +1,4 @@
-import type { TaskFilter, ViewConfig } from "@cactusdeck/pulso-shared";
+import type { TaskFilter, ViewConfig } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { parseView, writeView } from "./viewState";
 

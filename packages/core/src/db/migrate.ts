@@ -1,4 +1,4 @@
-import { EXTENSION_ID, PulsoError } from "@cactusdeck/pulso-shared";
+import { EXTENSION_ID, OcicatError } from "@ocicat/shared";
 import { type SQL, sql } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { type Dialect, dialectOf, execRaw, rowsRaw } from "./dialect";
@@ -40,11 +40,11 @@ function assertKnown(applied: string[], list: readonly Migration[]): void {
 	const known = new Set(list.map((m) => m.tag));
 	const unknown = applied.filter((tag) => !known.has(tag));
 	if (unknown.length > 0) {
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
-				es: "La base de datos es de una versión más nueva de Pulso que este código. Actualiza Pulso antes de usarla.",
-				en: "The database is from a newer version of Pulso than this code. Update Pulso before using it.",
+				es: "La base de datos es de una versión más nueva de Ocicat que este código. Actualiza Ocicat antes de usarla.",
+				en: "The database is from a newer version of Ocicat than this code. Update Ocicat before using it.",
 			},
 			{ unknown },
 		);
@@ -99,11 +99,11 @@ export async function migrate(
 				if (dropped) {
 					const hit = await dependentsOf(tx, dropped);
 					if (hit.length > 0)
-						throw new PulsoError(
+						throw new OcicatError(
 							"conflict",
 							{
-								es: `La migración ${migration.tag} de Pulso no se aplicó: al borrar la tabla ${dropped} borraría o cambiaría filas de ${hit.join(", ")} (dentro de la transacción las claves foráneas no se pueden apagar). No se tocó ningún dato; esta versión de Pulso trae una migración defectuosa.`,
-								en: `Pulso migration ${migration.tag} was not applied: dropping the table ${dropped} would delete or change rows of ${hit.join(", ")} (foreign keys cannot be turned off inside a transaction). No data was touched; this version of Pulso ships a faulty migration.`,
+								es: `La migración ${migration.tag} de Ocicat no se aplicó: al borrar la tabla ${dropped} borraría o cambiaría filas de ${hit.join(", ")} (dentro de la transacción las claves foráneas no se pueden apagar). No se tocó ningún dato; esta versión de Ocicat trae una migración defectuosa.`,
+								en: `Ocicat migration ${migration.tag} was not applied: dropping the table ${dropped} would delete or change rows of ${hit.join(", ")} (foreign keys cannot be turned off inside a transaction). No data was touched; this version of Ocicat ships a faulty migration.`,
 							},
 							{ tag: migration.tag, tables: hit },
 						);
@@ -130,7 +130,7 @@ export function knownMigrationTags(): string[] {
 
 // ── An extension's own migrations ───────────────────────────────────────────
 
-// Apart from Community's: `migrate` never reads it, so Pulso boots the same
+// Apart from Community's: `migrate` never reads it, so Ocicat boots the same
 // with or without an extension's rows and tables.
 const EXT_CONTROL_TABLE: Record<Dialect, SQL> = {
 	sqlite: sql`CREATE TABLE IF NOT EXISTS __ocicat_ext_migrations (ext text NOT NULL, tag text NOT NULL, applied_at integer NOT NULL, PRIMARY KEY (ext, tag))`,
@@ -176,7 +176,7 @@ export async function migrateExtension(
 	options: { beforeApplying?: () => Promise<void> } = {},
 ): Promise<{ applied: string[] }> {
 	if (!EXTENSION_ID.test(extId))
-		throw new PulsoError("validation", {
+		throw new OcicatError("validation", {
 			es: `Id de extensión no válido: ${extId}.`,
 			en: `Invalid extension id: ${extId}.`,
 		});
@@ -185,7 +185,7 @@ export async function migrateExtension(
 	const checked = new Map<string, ExtensionMigration>();
 	for (const { tag, sql: text } of list) {
 		if (checked.has(tag))
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `El módulo ${extId} trae la migración ${tag} repetida: cada una lleva su propio nombre.`,
@@ -200,7 +200,7 @@ export async function migrateExtension(
 			);
 		} catch (e) {
 			if (!(e instanceof RefusedSql)) throw e;
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `La migración ${tag} del módulo ${extId} no se puede aplicar: ${e.text.es}.`,
@@ -224,7 +224,7 @@ export async function migrateExtension(
 		const known = new Set(list.map((m) => m.tag));
 		const unknown = applied.filter((tag) => !known.has(tag));
 		if (unknown.length > 0)
-			throw new PulsoError(
+			throw new OcicatError(
 				"conflict",
 				{
 					es: `La base de datos tiene datos de una versión más nueva del módulo ${extId}. Actualiza el módulo antes de activarlo.`,
@@ -247,7 +247,7 @@ export async function migrateExtension(
 					for (const table of statement.drops) {
 						const hit = await dependentsOf(tx, table);
 						if (hit.length > 0)
-							throw new PulsoError(
+							throw new OcicatError(
 								"validation",
 								{
 									es: `La migración ${migration.tag} del módulo ${extId} reemplaza tablas y, al borrar ${table}, borraría o vaciaría filas de ${hit.join(", ")}: dentro de la transacción las claves foráneas no se pueden apagar (PRAGMA foreign_keys=OFF no tiene efecto). Reescríbela para conservar esas filas.`,

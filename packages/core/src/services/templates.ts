@@ -5,14 +5,14 @@ import {
 	type FieldValuesInput,
 	MAX_TEMPLATES,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type TemplateBody,
 	TemplateBody as TemplateBodySchema,
 	type TemplateDropped,
 	type TemplateDTO,
 	type UpdateTemplateInput,
 	UpdateTemplateInput as UpdateTemplateInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -30,12 +30,12 @@ import { loadProjectFor, type ProjectRow } from "./projects";
 import { announce, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
 
-export { MAX_TEMPLATE_SUBTASKS, MAX_TEMPLATES } from "@cactusdeck/pulso-shared";
+export { MAX_TEMPLATE_SUBTASKS, MAX_TEMPLATES } from "@ocicat/shared";
 
 type TemplateRow = typeof taskTemplates.$inferSelect;
 
 const templateNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa plantilla",
 		en: "We could not find that template",
 	});
@@ -58,7 +58,7 @@ async function loadTemplateFor(
 		const project = await loadProjectFor(ctx, actor, row.projectId, action, db);
 		return { row, project };
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw templateNotFound();
 		throw e;
 	}
@@ -115,7 +115,7 @@ async function sanitize(
 			});
 			if (planned && planned.value !== null) fields[fieldId] = planned.value;
 		} catch (e) {
-			if (!(e instanceof PulsoError) || e.code !== "validation") throw e;
+			if (!(e instanceof OcicatError) || e.code !== "validation") throw e;
 			if (def.kind === "select" && typeof value === "string")
 				drop("option", value);
 			else if (def.kind === "person" && typeof value === "string")
@@ -204,7 +204,7 @@ async function assertNameFree(
 }
 
 const nameTaken = () =>
-	new PulsoError(
+	new OcicatError(
 		"conflict",
 		{
 			es: "Ya existe una plantilla con ese nombre",
@@ -266,7 +266,7 @@ export async function createTemplate(
 			.from(taskTemplates)
 			.where(eq(taskTemplates.projectId, project.id));
 		if ((total?.n ?? 0) >= MAX_TEMPLATES)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `Un proyecto admite como máximo ${MAX_TEMPLATES} plantillas`,
@@ -372,7 +372,7 @@ export async function templateSubtaskTitles(
 		.where(eq(taskTemplates.id, templateId))
 		.limit(1);
 	if (!row || row.projectId !== projectId)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Esa plantilla no existe en este proyecto",

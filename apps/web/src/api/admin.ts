@@ -3,7 +3,7 @@ import type {
 	AdminWorkspaceDTO,
 	CreateWorkspaceInput,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

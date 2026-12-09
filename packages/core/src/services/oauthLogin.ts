@@ -1,8 +1,4 @@
-import {
-	ProviderLoginInput,
-	PulsoError,
-	type UserDTO,
-} from "@cactusdeck/pulso-shared";
+import { OcicatError, ProviderLoginInput, type UserDTO } from "@ocicat/shared";
 import { and, eq, ne } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -27,7 +23,7 @@ const NAME_MAX = 80;
 const AVATAR_MAX = 2048;
 
 const noInvitation = (ctx: Pick<Ctx, "hooks">) =>
-	new PulsoError("forbidden", {
+	new OcicatError("forbidden", {
 		es: `Pide una invitación a quien administra tu ${appNameOf(ctx)}`,
 		en: `Ask your ${appNameOf(ctx)} administrator for an invitation`,
 	});
@@ -48,7 +44,7 @@ type LoginRow = typeof users.$inferSelect;
 
 function assertCanSignIn(user: LoginRow | undefined): LoginRow {
 	if (user?.kind !== "person" || user.disabledAt !== null)
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "Esta cuenta no puede iniciar sesión",
 			en: "This account cannot sign in",
 		});
@@ -91,7 +87,7 @@ export async function loginWithProvider(
 			return await attempt(ctx, input, tokenHash, meta);
 		} catch (second) {
 			if (!isUniqueViolation(second)) throw second;
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "No pudimos completar el acceso. Inténtalo de nuevo.",
 				en: "We could not complete the sign-in. Try again.",
 			});
@@ -126,7 +122,7 @@ function attempt(
 		}
 
 		if (!input.emailVerified)
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: `Tu correo no está verificado en ${PROVIDER_LABEL[input.provider]}`,
 				en: `Your email is not verified on ${PROVIDER_LABEL[input.provider]}`,
 			});
@@ -168,7 +164,7 @@ function attempt(
 		if (tokenHash === null) throw noInvitation(ctx);
 		const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 		if (inv.email !== null && inv.email !== email)
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: "Esta invitación es para otro correo",
 				en: "This invitation is for another email",
 			});

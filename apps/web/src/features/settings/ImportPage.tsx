@@ -2,7 +2,7 @@ import {
 	IMPORT_SOURCE_NAMES,
 	type ImportJobDTO,
 	type ImportState,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
 	OPEN_IMPORT_STATES,

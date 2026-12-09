@@ -2,12 +2,12 @@
 // the server (so it imports nothing from Vitest).
 
 /**
- * From `PULSO_TEST_DB`: `pglite` → PostgreSQL in PGlite (in memory, no server);
- * `postgres` → a real PostgreSQL, the server of `PULSO_TEST_PG_URL`, through
+ * From `OCICAT_TEST_DB`: `pglite` → PostgreSQL in PGlite (in memory, no server);
+ * `postgres` → a real PostgreSQL, the server of `OCICAT_TEST_PG_URL`, through
  * postgres-js like the server (CI's postgres job); anything else → SQLite.
  */
 export function testEngine(): "sqlite" | "pglite" | "postgres" {
-	const asked = process.env.PULSO_TEST_DB;
+	const asked = process.env.OCICAT_TEST_DB;
 	return asked === "pglite" || asked === "postgres" ? asked : "sqlite";
 }
 

@@ -1,4 +1,4 @@
-import type { PriorityIconName, ProjectIcon } from "@cactusdeck/pulso-shared";
+import type { PriorityIconName, ProjectIcon } from "@ocicat/shared";
 import type { ReactElement, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };

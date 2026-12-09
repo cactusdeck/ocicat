@@ -51,7 +51,7 @@ async function scenario(ctx: Ctx) {
 	await seedUser(ctx, { id: BOB, name: "bob", email: "bob@team.com" });
 	await seedMembership(ctx, { workspaceId: workspace.id, userId: BOB });
 	const project = await createProject(ctx, as(ana.id), workspace.id, {
-		name: "Pulso",
+		name: "Ocicat",
 		key: "PUL",
 	});
 	// Names that sort differently by bytes and by language.

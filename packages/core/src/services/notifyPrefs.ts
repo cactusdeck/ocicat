@@ -4,7 +4,7 @@ import {
 	type NotificationKind,
 	type NotifyPrefs,
 	type NotifyPrefsPatch,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { users } from "../db/schema";
 
 /**

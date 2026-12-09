@@ -1,4 +1,4 @@
-import { PulsoError, UNREADABLE } from "@cactusdeck/pulso-shared";
+import { OcicatError, UNREADABLE } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { createTestCtx } from "../testing/harness";
 import { instanceSettings } from "./schema";
@@ -37,7 +37,7 @@ describe("runTx", () => {
 
 	it("rolls back a throwing transaction, keeps the error, and the next still runs", async () => {
 		const ctx = await createTestCtx();
-		const boom = new PulsoError("conflict", "boom");
+		const boom = new OcicatError("conflict", "boom");
 		const failing = runTx(ctx, async (tx) => {
 			await tx.insert(instanceSettings).values({ key: "x", value: "1" });
 			throw boom;

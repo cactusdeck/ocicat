@@ -24,7 +24,7 @@ function put(dir, files) {
 }
 
 function makeRepo(t, files) {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-inventory-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-inventory-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	execFileSync("git", ["init", "-q"], { cwd: dir });
 	put(dir, files);
@@ -46,7 +46,7 @@ test.each([[1], [2]])("row %s", (n) => expect(n).toBeGreaterThan(0));
 // Takes the inventory before and after an edit of `src/a.test.ts`.
 function compare(t, edit, { renames, rename } = {}) {
 	const dir = makeRepo(t, { "src/a.test.ts": BASE });
-	const out = mkdtempSync(join(tmpdir(), "pulso-inventory-out-"));
+	const out = mkdtempSync(join(tmpdir(), "ocicat-inventory-out-"));
 	t.after(() => rmSync(out, { recursive: true, force: true }));
 	const before = join(out, "before.json");
 	const after = join(out, "after.json");
@@ -196,7 +196,7 @@ const report = (passed, total = 10, failed = 0, file = "/r/a.test.ts") => ({
 });
 
 function totals(t, before, after, ...extra) {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-inventory-totals-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-inventory-totals-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	put(dir, {
 		"before.json": JSON.stringify(before),

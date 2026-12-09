@@ -39,6 +39,11 @@
 	],
 	"texts": [
 		{
+			"path": "apps/web/src/features/cycles/cycleTasks.test.tsx",
+			"text": "Ocicat la pasó al Ciclo 2",
+			"why": "the catalogue's activity line with its names filled in, too long for the corpus to recognise"
+		},
+		{
 			"path": "packages/shared/src/mcpSchemas.test.ts",
 			"text": "Lanzamiento",
 			"why": "the Spanish example the test says no tool description gives"
@@ -845,7 +850,7 @@
 		},
 		{
 			"path": "packages/core/src/services/emailVerification.test.ts",
-			"text": "Confirma tu correo en Pulso",
+			"text": "Confirma tu correo en Ocicat",
 			"why": "a Spanish mail, under test"
 		},
 		{
@@ -895,7 +900,7 @@
 		},
 		{
 			"path": "packages/core/src/services/invitations.test.ts",
-			"text": "Ana te invitó a Team Acme en Pulso",
+			"text": "Ana te invitó a Team Acme en Ocicat",
 			"why": "a Spanish mail, under test"
 		},
 		{
@@ -930,7 +935,7 @@
 		},
 		{
 			"path": "packages/core/src/services/passwordReset.test.ts",
-			"text": "Cambia tu contraseña de Pulso",
+			"text": "Cambia tu contraseña de Ocicat",
 			"why": "a Spanish mail, under test"
 		},
 		{
@@ -1200,7 +1205,7 @@
 		},
 		{
 			"path": "apps/web/src/features/auth/branding.test.tsx",
-			"text": "Tu bandeja de Pulso",
+			"text": "Tu bandeja de Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{
@@ -1400,7 +1405,7 @@
 		},
 		{
 			"path": "apps/web/src/features/inbox/inbox.test.tsx",
-			"text": "Bandeja · Acme · Pulso",
+			"text": "Bandeja · Acme · Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{
@@ -1440,12 +1445,12 @@
 		},
 		{
 			"path": "apps/web/src/features/projects/projects.test.tsx",
-			"text": "Inicio · Acme · Pulso",
+			"text": "Inicio · Acme · Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{
 			"path": "apps/web/src/features/projects/rights.test.tsx",
-			"text": "No puedes crear tareas en Pulso",
+			"text": "No puedes crear tareas en Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{
@@ -1550,17 +1555,17 @@
 		},
 		{
 			"path": "apps/web/src/features/shell/shell.test.tsx",
-			"text": "Inicio · Acme · Pulso",
+			"text": "Inicio · Acme · Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{
 			"path": "apps/web/src/features/shell/shell.test.tsx",
-			"text": "Equipos · Acme · Pulso",
+			"text": "Equipos · Acme · Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{
 			"path": "apps/web/src/features/shell/shell.test.tsx",
-			"text": "Miembros · Acme · Pulso",
+			"text": "Miembros · Acme · Ocicat",
 			"why": "a Spanish interface text under test"
 		},
 		{

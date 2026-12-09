@@ -6,7 +6,7 @@ import type {
 	UpdateInstanceAppearanceInput,
 	UpdateWorkspaceAppearanceInput,
 	WorkspaceAppearance,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,
@@ -38,7 +38,7 @@ const wsPath = (ws: string) => `/workspaces/${encodeURIComponent(ws)}`;
  * installation's name also reaches the web through `GET /instance` (consent, sign-in).
  */
 export function refreshThemes(qc: QueryClient) {
-	void qc.invalidateQueries({ queryKey: queryKeys.pulsoJson });
+	void qc.invalidateQueries({ queryKey: queryKeys.ocicatJson });
 	void qc.invalidateQueries({ queryKey: queryKeys.instance });
 	void qc.invalidateQueries({
 		predicate: (q) =>

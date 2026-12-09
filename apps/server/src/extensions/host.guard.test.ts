@@ -4,8 +4,8 @@ import {
 	runTx,
 	schema,
 	TOKEN_WRITES_PAUSED,
-} from "@cactusdeck/pulso-core";
-import type { CreatedTokenDTO } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { CreatedTokenDTO } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { ask, bootMcp } from "../testing/mcp";

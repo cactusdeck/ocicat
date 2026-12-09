@@ -1,8 +1,4 @@
-import type {
-	ColorName,
-	ProjectDetailDTO,
-	ProjectDTO,
-} from "@cactusdeck/pulso-shared";
+import type { ColorName, ProjectDetailDTO, ProjectDTO } from "@ocicat/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, upload } from "./client";
 import { projectKeys } from "./projects";

@@ -1,4 +1,4 @@
-import { ImportJobDTO, JIRA_ENGLISH_COLUMNS } from "@cactusdeck/pulso-shared";
+import { ImportJobDTO, JIRA_ENGLISH_COLUMNS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import type { TestClient } from "../../testing/client";

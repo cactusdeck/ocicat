@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useT } from "../../i18n";
 
-/** "<Page> · <Workspace> · Pulso"; recomputed on render, so a language switch updates it too. */
+/** "<Page> · <Workspace> · Ocicat"; recomputed on render, so a language switch updates it too. */
 export function useDocumentTitle(
 	page: string | undefined,
 	workspace?: string | undefined,

@@ -1,7 +1,4 @@
-import type {
-	ProjectDetailDTO,
-	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, TaskSummaryDTO } from "@ocicat/shared";
 import { type RefObject, useState } from "react";
 import { dependencyError, useAddDependency } from "../../api/dependencies";
 import { useT } from "../../i18n";

@@ -14,8 +14,8 @@ import {
 } from "node:fs";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
-import { agentWebhooks, knownMigrationTags } from "@cactusdeck/pulso-core";
 import { createClient } from "@libsql/client";
+import { agentWebhooks, knownMigrationTags } from "@ocicat/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	BackupError,
@@ -323,11 +323,11 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		const config = await installation({
 			s3: {
 				endpoint: "https://s3.example.com",
-				bucket: "pulso-files",
+				bucket: "ocicat-files",
 				region: "auto",
 				accessKeyId: "AKIA",
 				secretAccessKey: "secret",
-				prefix: "pulso/",
+				prefix: "ocicat/",
 				pathStyle: true,
 			},
 		});
@@ -429,7 +429,9 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + 5 * MIN + 29_000 }),
-		).rejects.toThrow("Stop Pulso before restoring: docker compose stop pulso");
+		).rejects.toThrow(
+			"Stop Ocicat before restoring: docker compose stop ocicat",
+		);
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -439,7 +441,7 @@ describe("restoreBackup", () => {
 		const beat = live(config, HEARTBEAT_FILE);
 		const err = await restoreBackup(config, backup.dir, {
 			now: T0,
-			// Called after the first check and before staging: Pulso starts now.
+			// Called after the first check and before staging: Ocicat starts now.
 			freeBytes: async () => {
 				writeFileSync(beat, "");
 				utimesSync(beat, new Date(T0), new Date(T0));
@@ -447,7 +449,7 @@ describe("restoreBackup", () => {
 			},
 		}).catch((e: unknown) => e);
 		expect((err as Error).message).toBe(
-			"Stop Pulso before restoring: docker compose stop pulso",
+			"Stop Ocicat before restoring: docker compose stop ocicat",
 		);
 		rmSync(beat);
 		expect(snapshot(config.dataDir)).toEqual(before);
@@ -541,7 +543,7 @@ describe("restoreBackup", () => {
 		expect(readFileSync(secretKeyPath(target), "utf8")).toBe("original-key");
 	});
 
-	it("refuses a backup from a newer Pulso and touches nothing", async () => {
+	it("refuses a backup from a newer Ocicat and touches nothing", async () => {
 		const { config, backup } = await changedAfterBackup();
 		const manifestFile = join(backup.dir, "manifest.json");
 		const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
@@ -552,7 +554,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow("This backup comes from a newer version of Pulso");
+		).rejects.toThrow("This backup comes from a newer version of Ocicat");
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -566,7 +568,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow("This backup comes from a newer version of Pulso");
+		).rejects.toThrow("This backup comes from a newer version of Ocicat");
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -763,7 +765,7 @@ describe("restoreBackup", () => {
 		const { config } = await changedAfterBackup();
 		await expect(
 			restoreBackup(config, live(config, "files"), { now: T0 }),
-		).rejects.toThrow(/is not a Pulso backup/);
+		).rejects.toThrow(/is not an Ocicat backup/);
 	});
 
 	it("a failure in the middle of the swap puts the live data back as it was", async () => {
@@ -826,7 +828,7 @@ describe("restoreBackup", () => {
 
 const PG_DATABASE = {
 	dialect: "postgres",
-	url: "postgres://pulso:s3cr3t@db.internal:5432/pulso",
+	url: "postgres://ocicat:s3cr3t@db.internal:5432/ocicat",
 	pool: 10,
 } as const;
 
@@ -852,11 +854,11 @@ function pgInstallation(overrides: Partial<CliConfig> = {}): CliConfig {
 
 const S3 = {
 	endpoint: "https://s3.example.com",
-	bucket: "pulso-files",
+	bucket: "ocicat-files",
 	region: "auto",
 	accessKeyId: "AKIA",
 	secretAccessKey: "secret",
-	prefix: "pulso/",
+	prefix: "ocicat/",
 	pathStyle: true,
 };
 
@@ -911,7 +913,7 @@ describe("files-only backups (--files-only)", () => {
 		const config: CliConfig = { ...sqliteAt(), database: PG_DATABASE };
 		await expect(
 			createBackup(config, { now: T0, filesOnly: true }),
-		).rejects.toThrow(/PULSO_DATA_DIR/);
+		).rejects.toThrow(/OCICAT_DATA_DIR/);
 		expect(existsSync(config.dataDir)).toBe(false);
 	});
 
@@ -1001,7 +1003,7 @@ describe("files-only backups (--files-only)", () => {
 		writeFileSync(live(config, HEARTBEAT_FILE), "");
 		await expect(
 			restoreBackup(config, backup.dir, { now: Date.now(), filesOnly: true }),
-		).rejects.toThrow("Stop Pulso before restoring");
+		).rejects.toThrow("Stop Ocicat before restoring");
 	});
 
 	it("restore refuses a copy that lost an attachment or secret.key, and touches nothing", async () => {

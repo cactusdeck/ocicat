@@ -3,8 +3,8 @@ import {
 	getBoardBackground,
 	loadProjectFor,
 	setBoardBackgroundImage,
-} from "@cactusdeck/pulso-core";
-import { BOARD_BACKGROUND_MAX_BYTES } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { BOARD_BACKGROUND_MAX_BYTES } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { matches, notModified } from "../conditional";

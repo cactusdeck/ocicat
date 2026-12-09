@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { useInstance, usePulsoJson } from "../../api/queries";
+import { useInstance, useOcicatJson } from "../../api/queries";
 import { useLocale, useT } from "../../i18n";
 import { BrandMark } from "../../ui";
 import { useDocumentTitle } from "../common/useDocumentTitle";
@@ -13,7 +13,7 @@ const BRAND_PATH = /^\/brand\/[A-Za-z0-9-]{1,100}$/;
  * media query reads it, so a narrow screen never downloads it.
  */
 function useLoginImageStyle(): CSSProperties | null {
-	const path = usePulsoJson().data?.theme.loginImage;
+	const path = useOcicatJson().data?.theme.loginImage;
 	if (!path || !BRAND_PATH.test(path)) return null;
 	return { "--login-image": `url("${path}")` } as CSSProperties;
 }

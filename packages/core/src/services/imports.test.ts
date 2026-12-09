@@ -3,7 +3,7 @@ import {
 	ImportJobDTO,
 	type ImportSource,
 	JIRA_ENGLISH_COLUMNS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -273,10 +273,10 @@ describe("uploading and reading an import", () => {
 		await readImportFile(ctx, job.id);
 		const error = expectDefined((await getImport(ctx, admin, job.id)).error);
 		expect(error).toEqual({
-			es: JIRA_ENGLISH_COLUMNS.es.replace("Pulso", "Acme"),
-			en: JIRA_ENGLISH_COLUMNS.en.replace("Pulso", "Acme"),
+			es: JIRA_ENGLISH_COLUMNS.es.replace("Ocicat", "Acme"),
+			en: JIRA_ENGLISH_COLUMNS.en.replace("Ocicat", "Acme"),
 		});
-		expect(`${error.es} ${error.en}`).not.toContain("Pulso");
+		expect(`${error.es} ${error.en}`).not.toContain("Ocicat");
 	});
 
 	it("an error, warnings and skipped reasons stored as plain text (an older database) read as both languages", async () => {
@@ -477,7 +477,7 @@ describe("starting an import", () => {
 			["Done", "done"],
 			["Won't Do", "canceled"],
 		]);
-		// Every category keeps at least one status: the missing ones get Pulso's.
+		// Every category keeps at least one status: the missing ones get Ocicat's.
 		expect(await columns(expectDefined(ops).id)).toEqual([
 			["Por hacer", "unstarted"],
 			["En curso", "started"],

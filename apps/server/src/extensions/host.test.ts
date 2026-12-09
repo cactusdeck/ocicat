@@ -9,8 +9,8 @@ import {
 	queueAfterCommit,
 	runTx,
 	updateTask,
-} from "@cactusdeck/pulso-core";
-import { PulsoError, UNREADABLE } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { OcicatError, UNREADABLE } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
@@ -1159,13 +1159,13 @@ describe("ExtensionHost: what the module throws reads safely", {
 		},
 	);
 
-	it("a policy's PulsoError keeps its code, message and details", async () => {
+	it("a policy's OcicatError keeps its code, message and details", async () => {
 		const w = await world();
 		await w.host.activate(
 			sampleExtension({
 				parts: {
 					policy: async () => {
-						throw new PulsoError("validation", "License expired", {
+						throw new OcicatError("validation", "License expired", {
 							field: "license",
 						});
 					},
@@ -1176,7 +1176,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 			() => null,
 			(e: unknown) => e,
 		);
-		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).toBeInstanceOf(OcicatError);
 		expect(out).toMatchObject({
 			code: "validation",
 			message: "License expired",
@@ -1215,7 +1215,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 					hooks: {
 						taskEvents: [
 							async () => {
-								throw new PulsoError(
+								throw new OcicatError(
 									"validation",
 									"The module does not allow it",
 									{

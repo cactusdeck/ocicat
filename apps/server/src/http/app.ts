@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { Ctx } from "@cactusdeck/pulso-core";
+import type { Ctx } from "@ocicat/core";
 import { Hono } from "hono";
 import type { Config } from "../config";
 import type { ExtensionHost } from "../extensions/host";
@@ -207,7 +207,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", mailRoutes(routeDeps));
 	app.route("/api/v1", licenseRoutes(routeDeps));
 	app.route("/api/v1", consentRoutes(routeDeps));
-	// Last of `/api/v1`: the extension's routes shadow none of Pulso's.
+	// Last of `/api/v1`: the extension's routes shadow none of Ocicat's.
 	app.route("/api/v1", extensionRoutes(routeDeps));
 
 	// Outside /api: no session middleware and no Origin check (see each module).

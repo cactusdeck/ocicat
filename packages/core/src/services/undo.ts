@@ -1,9 +1,9 @@
 import {
-	PulsoError,
+	OcicatError,
 	UNDO_SESSION_MAX,
 	UNDOABLE_EVENT_KINDS,
 	UndoInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, desc, eq, notLike, type SQL } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { inJsonList } from "../db/dialect";
@@ -35,7 +35,7 @@ export type { UndoReason };
 export const UNDOABLE_KINDS = UNDOABLE_EVENT_KINDS;
 
 const eventNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese cambio",
 		en: "We could not find that change",
 	});
@@ -161,7 +161,7 @@ export async function undoSession(
 	skipped: { eventId: string; reason: UndoReason }[];
 }> {
 	if (actor.kind !== "user")
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "Solo una persona o un agente puede deshacer",
 			en: "Only a person or an agent can undo",
 		});
@@ -213,7 +213,7 @@ export async function undoSession(
 			.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
 			.limit(UNDO_SESSION_MAX + 1);
 		if (rows.length > UNDO_SESSION_MAX)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `La sesión tiene más de ${UNDO_SESSION_MAX} cambios; deshaz por evento (eventId)`,
@@ -244,7 +244,7 @@ export async function undoSession(
 }
 
 const exactlyOne = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: "Indica eventId o sessionId, solo uno de los dos",

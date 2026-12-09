@@ -8,10 +8,10 @@ import {
 	type MoveCustomFieldInput,
 	MoveCustomFieldInput as MoveCustomFieldInputSchema,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type UpdateCustomFieldInput,
 	UpdateCustomFieldInput as UpdateCustomFieldInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import {
@@ -29,7 +29,7 @@ import { parseInput } from "./validate";
 export type CustomFieldRow = typeof customFields.$inferSelect;
 
 const fieldNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese campo",
 		en: "We could not find that field",
 	});
@@ -58,7 +58,7 @@ export async function loadFieldFor(
 		);
 		return { field, project };
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw fieldNotFound();
 		throw e;
 	}
@@ -128,7 +128,7 @@ async function assertNameFree(
 		)
 		.limit(1);
 	if (rows.length > 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: "Ya existe un campo con ese nombre",
@@ -141,7 +141,7 @@ async function assertNameFree(
 }
 
 const duplicateOption = (field: string) =>
-	new PulsoError(
+	new OcicatError(
 		"conflict",
 		{
 			es: "Ya existe una opción con ese nombre",
@@ -185,7 +185,7 @@ export async function createCustomField(
 			tx,
 		);
 		if (data.options !== undefined && data.kind !== "select")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Solo los campos de selección tienen opciones",
@@ -199,7 +199,7 @@ export async function createCustomField(
 			.where(eq(customFields.projectId, project.id))
 			.orderBy(asc(customFields.position));
 		if (existing.length >= MAX_CUSTOM_FIELDS)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `Un proyecto admite como máximo ${MAX_CUSTOM_FIELDS} campos personalizados`,
@@ -259,7 +259,7 @@ export async function updateCustomField(
 			data.updateOptions !== undefined ||
 			data.removeOptionIds !== undefined;
 		if (touchesOptions && field.kind !== "select")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Solo los campos de selección tienen opciones",
@@ -282,7 +282,7 @@ export async function updateCustomField(
 				.orderBy(asc(customFieldOptions.position));
 			const byId = new Map(current.map((o) => [o.id, o]));
 			const unknown = (id: string, name: string) =>
-				new PulsoError(
+				new OcicatError(
 					"validation",
 					{
 						es: "Esa opción no pertenece a este campo",
@@ -311,7 +311,7 @@ export async function updateCustomField(
 				...(data.addOptions ?? []).map((o) => o.name),
 			];
 			if (finalNames.length > MAX_FIELD_OPTIONS)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: `Un campo admite como máximo ${MAX_FIELD_OPTIONS} opciones`,
@@ -389,7 +389,7 @@ export async function moveCustomField(
 				return dtoOf(tx, project.id, field.id);
 			index = others.findIndex((o) => o.id === data.afterFieldId);
 			if (index < 0)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "El campo de referencia no pertenece a este proyecto",

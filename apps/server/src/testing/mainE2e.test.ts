@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const server = new URL("../..", import.meta.url).pathname;
 const repo = join(server, "../..");
 const MARKERS = [
-	"PULSO_E2E_TRUSTED_KEYS",
+	"OCICAT_E2E_TRUSTED_KEYS",
 	"mainE2e",
 	"makeTestKeys",
 	"signTestLicense",
@@ -59,7 +59,7 @@ describe("the end-to-end entry stays out of what ships", () => {
 		const dockerfile = readFileSync(join(repo, "Dockerfile"), "utf8");
 		for (const text of [buildScript, dockerfile]) {
 			expect(text).not.toMatch(/mainE2e/i);
-			expect(text).not.toContain("PULSO_E2E");
+			expect(text).not.toContain("OCICAT_E2E");
 		}
 		const ignored = readFileSync(join(repo, ".dockerignore"), "utf8")
 			.split("\n")
@@ -78,14 +78,14 @@ describe("the end-to-end entry stays out of what ships", () => {
 			platform: "node",
 			target: "node22",
 			format: "esm",
-			define: { __PULSO_VERSION__: JSON.stringify("0.0.0") },
+			define: { __OCICAT_VERSION__: JSON.stringify("0.0.0") },
 			external: Object.keys(pkg.dependencies).filter(
-				(d) => !d.startsWith("@cactusdeck/"),
+				(d) => !d.startsWith("@ocicat/"),
 			),
 			logLevel: "silent",
 		});
 		const text = result.outputFiles.map((f) => f.text).join("\n");
-		expect(text).toContain("PULSO_E2E_TRUSTED_KEYS");
-		expect(text).toContain("runPulso");
+		expect(text).toContain("OCICAT_E2E_TRUSTED_KEYS");
+		expect(text).toContain("runOcicat");
 	});
 });

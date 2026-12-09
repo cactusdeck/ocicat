@@ -5,7 +5,7 @@ import {
 	type MemberDTO,
 	type StartImportInput,
 	type StatusCategory,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { MessageKey } from "../../i18n";
 
 /** The file each tool exports: what the chooser accepts and checks before sending. */

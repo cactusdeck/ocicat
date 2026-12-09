@@ -16,11 +16,11 @@ Exporting needs the browser: an access token cannot (an assistant does not downl
 
 Each person can have **up to 2 downloads at once**; a third is rejected (code 429) until one finishes. A download open for more than **10 minutes** is cut and the file is left incomplete, and it is also cut if you lose access while it downloads: ask for it again.
 
-This is not a backup of the installation (that is what `pulso backup` is for: it saves the database, the files and the secrets key). It is an export of the work data.
+This is not a backup of the installation (that is what `ocicat backup` is for: it saves the database, the files and the secrets key). It is an export of the work data.
 
 ## JSON (`ocicat-export`, version 1)
 
-The file is called `pulso-<workspace or key>-<YYYY-MM-DD>.json` and holds a single document:
+The file is called `ocicat-<workspace or key>-<YYYY-MM-DD>.json` and holds a single document:
 
 ```json
 {

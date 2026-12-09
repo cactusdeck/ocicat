@@ -1,7 +1,4 @@
-import {
-	generateNKeysBetween,
-	normalizeSearch,
-} from "@cactusdeck/pulso-shared";
+import { generateNKeysBetween, normalizeSearch } from "@ocicat/shared";
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx, Mailer } from "../ctx";
@@ -37,7 +34,7 @@ async function bulkWorld(n: number) {
 		host: "smtp.example.com",
 		port: 587,
 		security: "starttls",
-		fromAddress: "pulso@example.com",
+		fromAddress: "ocicat@example.com",
 	});
 	const cat = await seedUser(s.ctx, { name: "Cat", emailVerifiedAt: 1 });
 	await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: cat.id });

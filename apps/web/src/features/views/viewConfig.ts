@@ -1,4 +1,4 @@
-import type { ViewConfig } from "@cactusdeck/pulso-shared";
+import type { ViewConfig } from "@ocicat/shared";
 
 /** The same view written one way only: conditions and their values in order, the text trimmed. */
 function canonical(config: ViewConfig, ignoreLayout: boolean): string {

@@ -1,4 +1,4 @@
-import type { TaskRefDTO } from "@cactusdeck/pulso-shared";
+import type { TaskRefDTO } from "@ocicat/shared";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import styles from "./Tasks.module.css";
 

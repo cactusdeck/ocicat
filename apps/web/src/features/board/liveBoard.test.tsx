@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

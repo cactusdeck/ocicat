@@ -4,7 +4,7 @@ import type {
 	TaskFilter,
 	TaskSummaryDTO,
 	ViewConfig,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -79,7 +79,7 @@ const detailOf = (task: TaskSummaryDTO): TaskDetailDTO => ({
 	project: {
 		id: "p1",
 		key: "PUL",
-		name: "Pulso",
+		name: "Ocicat",
 		color: "green",
 		icon: "rocket",
 	},

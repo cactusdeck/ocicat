@@ -248,7 +248,7 @@ describe("invitations", () => {
 		).toBeInTheDocument();
 		expect(
 			within(dialog).getByText(
-				"Este Pulso no tiene correo configurado: comparte tú el enlace.",
+				"Este Ocicat no tiene correo configurado: comparte tú el enlace.",
 			),
 		).toBeInTheDocument();
 		expect(

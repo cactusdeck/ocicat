@@ -1,4 +1,4 @@
-import type { ViewConfig } from "@cactusdeck/pulso-shared";
+import type { ViewConfig } from "@ocicat/shared";
 import { useMemo, useRef } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";

@@ -195,7 +195,7 @@ test("b. a mention raises Beto's inbox number, he opens the notice, reads the co
 		await ada.post(`/tasks/${await taskId(ada, slug, other)}/comments`, {
 			body: `<@${betoId}> second notice`,
 		});
-		await expect(beto.page.locator("#pulso-live")).toContainText(
+		await expect(beto.page.locator("#ocicat-live")).toContainText(
 			`${ADMIN.name} ${t("inbox.verb.mention")} ${other}`,
 		);
 		expect(
@@ -350,7 +350,7 @@ test("e. when the server restarts the notice appears and goes by itself, and a l
 }, testInfo) => {
 	test.setTimeout(150_000);
 	const { locale, t } = setup(testInfo);
-	const dataDir = mkdtempSync(join(tmpdir(), "pulso-e2e-restart-"));
+	const dataDir = mkdtempSync(join(tmpdir(), "ocicat-e2e-restart-"));
 	let server: ReturnType<typeof ownServer> | undefined;
 	let adaApi: Api | undefined;
 	let beto: Awaited<ReturnType<typeof openSession>> | undefined;
@@ -450,7 +450,7 @@ test("f. an accent Ada gives the space repaints Beto's open page with no reload,
 
 		await ada.patch(`/workspaces/${slug}/appearance`, { accent: "#7c3aed" });
 		await expect.poll(accent, { timeout: 5000 }).not.toBe(before);
-		await expect(beto.page.locator("#pulso-workspace-theme")).toHaveCount(1);
+		await expect(beto.page.locator("#ocicat-workspace-theme")).toHaveCount(1);
 		await expect(
 			beto.page.locator('link[rel=stylesheet][href^="/theme.css?v="]'),
 		).toHaveCount(1);

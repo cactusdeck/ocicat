@@ -1,7 +1,7 @@
 // What would have left the installation: the queued mail and the pending
 // webhook deliveries, each marked as simulated.
-import type { WebhookDeliveryDTO, WebhookDTO } from "@cactusdeck/pulso-shared";
-import { useLocale } from "@cactusdeck/pulso-web/src/i18n";
+import type { WebhookDeliveryDTO, WebhookDTO } from "@ocicat/shared";
+import { useLocale } from "@ocicat/web/src/i18n";
 import { useEffect, useState } from "react";
 import { MAIL_PATH } from "../paths";
 import type { SentMail } from "../sim/mail";

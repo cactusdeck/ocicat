@@ -5,7 +5,7 @@
 Empieza siempre por mirar lo que dicen los registros (en la carpeta `deploy/`):
 
 ```sh
-docker compose logs pulso
+docker compose logs ocicat
 docker compose logs caddy --tail 50
 ```
 
@@ -34,10 +34,10 @@ El MCP es la conexión que deja a un asistente de IA usar Pulso (leer y crear ta
 - La dirección es `https://<tu dominio>/mcp`, con `/mcp` al final y `https`.
 - Tiene que ser **alcanzable desde internet**: claude.ai se conecta desde sus servidores, no desde tu ordenador. Un Pulso en una red privada o en `localhost` no sirve.
 - El certificado tiene que ser válido y público (ver arriba).
-- Tras añadir el conector, claude.ai te lleva a Pulso para que inicies sesión y autorices. Si esa página no abre, revisa que `PULSO_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
+- Tras añadir el conector, claude.ai te lleva a Pulso para que inicies sesión y autorices. Si esa página no abre, revisa que `OCICAT_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
 - Si usas Cloudflare, déjalo en «solo DNS» (ver arriba); con el proxy activado, además, comprueba que no recomprime ni retiene `/mcp`.
 
-## «Cannot write to PULSO_DATA_DIR (/data)»: el volumen tiene permisos que no son
+## «Cannot write to OCICAT_DATA_DIR (/data)»: el volumen tiene permisos que no son
 
 El contenedor sale con el código 1 y el mensaje termina con la orden que lo arregla. Pasa cuando la carpeta del volumen tiene a root de dueño (por ejemplo, un volumen creado a mano o restaurado). Pulso no corre como root: su usuario es el `10001`. Ejecuta lo que dice el mensaje:
 
@@ -45,11 +45,11 @@ El contenedor sale con el código 1 y el mensaje termina con la orden que lo arr
 sudo chown -R 10001:10001 <carpeta del volumen>
 ```
 
-y arranca de nuevo con `docker compose up -d`. Si usas un volumen de Docker normal (`pulso-data`), no debería hacer falta.
+y arranca de nuevo con `docker compose up -d`. Si usas un volumen de Docker normal (`ocicat-data`), no debería hacer falta.
 
 ## Pulso se reinicia sin parar
 
-Mira `docker compose logs pulso`: dice por qué sale. Las causas habituales:
+Mira `docker compose logs ocicat`: dice por qué sale. Las causas habituales:
 
 - **Una variable mal escrita**: el mensaje dice cuál y cómo corregirla.
 - **S3 mal configurado**: el mensaje empieza por «Cannot use the S3 storage» y dice el código ([Configuración](configuration.md#almacenamiento-s3)).
@@ -58,9 +58,9 @@ Mira `docker compose logs pulso`: dice por qué sale. Las causas habituales:
 
 ## La instalación no pide enlace de configuración
 
-Si `PULSO_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Pulso **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
+Si `OCICAT_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Pulso **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
 
-Si no ves la línea `To set up Pulso, open:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs pulso`.
+Si no ves la línea `To set up Ocicat, open:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs ocicat`.
 
 ## Un webhook a una dirección que no responde ralentiza Pulso
 
@@ -76,4 +76,4 @@ Por seguridad, Pulso no envía webhooks a direcciones privadas, a `http://` ni a
 
 ## Se me llena el disco
 
-Pulso rechaza subir archivos cuando queda menos de `PULSO_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuration.md#pasar-de-disco-a-s3)).
+Pulso rechaza subir archivos cuando queda menos de `OCICAT_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuration.md#pasar-de-disco-a-s3)).

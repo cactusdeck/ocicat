@@ -1,4 +1,4 @@
-// The guides and deploy/ may only name PULSO_* variables that exist, and the
+// The guides and deploy/ may only name OCICAT_* variables that exist, and the
 // configuration guide must name every variable the server reads.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,15 +9,15 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), "utf8");
 
-/** `PULSO_FOO` names; a trailing underscore (`PULSO_S3_*`) is a prefix, not a name. */
+/** `OCICAT_FOO` names; a trailing underscore (`OCICAT_S3_*`) is a prefix, not a name. */
 const names = (text) =>
-	new Set((text.match(/PULSO_[A-Z0-9_]*[A-Z0-9]/g) ?? []).filter(Boolean));
+	new Set((text.match(/OCICAT_[A-Z0-9_]*[A-Z0-9]/g) ?? []).filter(Boolean));
 
 const configNames = names(read("apps/server/src/config.ts"));
-// config.ts builds these two from a template: PULSO_${prefix}_CLIENT_ID
+// config.ts builds these two from a template: OCICAT_${prefix}_CLIENT_ID
 for (const p of ["GOOGLE", "GITHUB"])
 	for (const k of ["CLIENT_ID", "CLIENT_SECRET"])
-		configNames.add(`PULSO_${p}_${k}`);
+		configNames.add(`OCICAT_${p}_${k}`);
 
 const deployFiles = readdirSync(join(root, "deploy")).filter(
 	(f) => !f.startsWith(".env.bak"),
@@ -28,9 +28,9 @@ for (const f of deployFiles.filter((f) => /^docker-compose.*\.yml$/.test(f)))
 
 // The only names deploy/ may add to config.ts: Caddy's site address, the image to run and the
 // build argument a local build of that image needs.
-const deployOnly = new Set(["PULSO_DOMAIN", "PULSO_IMAGE", "PULSO_VERSION"]);
+const deployOnly = new Set(["OCICAT_DOMAIN", "OCICAT_IMAGE", "OCICAT_VERSION"]);
 const deployKnown = new Set([...configNames, ...deployOnly]);
-const known = new Set([...configNames, ...composeNames, "PULSO_VERSION"]);
+const known = new Set([...configNames, ...composeNames, "OCICAT_VERSION"]);
 /** The install guides: English, and their Spanish pairs. */
 const INSTALL = ["docs/install", "docs/es/install"];
 const guidesOf = (dir) =>
@@ -52,11 +52,11 @@ function* texts(files) {
 	}
 }
 
-test("PULSO_VERSION is the Dockerfile's build argument", () => {
-	assert.match(read("Dockerfile"), /\nARG PULSO_VERSION\n/);
+test("OCICAT_VERSION is the Dockerfile's build argument", () => {
+	assert.match(read("Dockerfile"), /\nARG OCICAT_VERSION\n/);
 });
 
-test("every PULSO_* named in deploy/ exists in config.ts (or is one of deploy's own)", () => {
+test("every OCICAT_* named in deploy/ exists in config.ts (or is one of deploy's own)", () => {
 	let seen = 0;
 	for (const [file, text] of texts(deployFiles.map((f) => `deploy/${f}`)))
 		for (const name of names(text)) {
@@ -66,11 +66,11 @@ test("every PULSO_* named in deploy/ exists in config.ts (or is one of deploy's 
 				`${file} names ${name}, which config.ts does not read`,
 			);
 		}
-	assert.ok(composeNames.size > 0, "no PULSO_* found in the compose files");
-	assert.ok(seen > 0, "no PULSO_* found in deploy/");
+	assert.ok(composeNames.size > 0, "no OCICAT_* found in the compose files");
+	assert.ok(seen > 0, "no OCICAT_* found in deploy/");
 });
 
-test("every PULSO_* named in docs/install exists in config.ts or the compose files", () => {
+test("every OCICAT_* named in docs/install exists in config.ts or the compose files", () => {
 	for (const [file, text] of texts(guidePaths))
 		for (const name of names(text))
 			assert.ok(
@@ -119,7 +119,7 @@ test("configuration.md explains mail from the admin screen and that the environm
 	}
 });
 
-test("every pg_dump in the guides and deploy/ writes its dump with umask 077 (0600, like pulso backup)", () => {
+test("every pg_dump in the guides and deploy/ writes its dump with umask 077 (0600, like ocicat backup)", () => {
 	const files = [...guidePaths, ...deployFiles.map((f) => `deploy/${f}`)];
 	for (const [guide, text] of texts(files)) {
 		for (const line of text.split("\n")) {
@@ -160,16 +160,16 @@ test("postgresql.md covers creating the database, the URL, TLS, the pool, backup
 			["creating the database", /CREATE DATABASE/],
 			["a role that owns the database (PG 15+)", /OWNER/],
 			["the public schema", /`public`/],
-			["the URL", /PULSO_DATABASE_URL=postgres:\/\//],
+			["the URL", /OCICAT_DATABASE_URL=postgres:\/\//],
 			["TLS", /sslmode=verify-full/],
-			["the pool", /PULSO_DATABASE_POOL/],
+			["the pool", /OCICAT_DATABASE_POOL/],
 			["pg_dump", /pg_dump -Fc/],
 			["pg_restore", /pg_restore/],
-			["files-only backups", /pulso backup --files-only/],
-			["files-only restore", /pulso restore --files-only/],
+			["files-only backups", /ocicat backup --files-only/],
+			["files-only restore", /ocicat restore --files-only/],
 			["the compose file", /docker-compose\.postgres\.yml/],
 			// The server's own console line, in English in both languages.
-			["one process per database", /Another Pulso is already using this/],
+			["one process per database", /Another Ocicat is already using this/],
 			["no pre-migration copy", noCopy],
 		])
 			assert.match(

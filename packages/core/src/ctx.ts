@@ -1,4 +1,4 @@
-import type { LiveEventItem, SmtpSecurity } from "@cactusdeck/pulso-shared";
+import type { LiveEventItem, SmtpSecurity } from "@ocicat/shared";
 import type { Dialect } from "./db/dialect";
 import type { Db, DbOrTx } from "./db/types";
 import type { ExtensionHooks } from "./extensions";
@@ -72,14 +72,14 @@ export type Actor =
 			agentSessionId?: string;
 	  }
 	/**
-	 * Pulso itself. `clientName` names an outside source acting through it
-	 * ("GitHub", an import); the history shows it instead of "Pulso".
+	 * Ocicat itself. `clientName` names an outside source acting through it
+	 * ("GitHub", an import); the history shows it instead of "Ocicat".
 	 */
 	| {
 			kind: "system";
 			clientName?: string;
 			/**
-			 * Groups what one run of Pulso or of an extension did (stored as the history's session):
+			 * Groups what one run of Ocicat or of an extension did (stored as the history's session):
 			 * a workspace admin with a browser session may undo one of its changes or the whole run.
 			 * Shape `SYSTEM_RUN_ID` (`<extension id>:<rest>`); another shape fails the write.
 			 */
@@ -131,8 +131,8 @@ export interface Mailer {
 }
 
 /**
- * The mail configuration the environment imposes (`PULSO_SMTP_URL` and
- * `PULSO_MAIL_FROM`), described for the admin screen. Never the password.
+ * The mail configuration the environment imposes (`OCICAT_SMTP_URL` and
+ * `OCICAT_MAIL_FROM`), described for the admin screen. Never the password.
  */
 export interface MailEnv {
 	host: string;
@@ -176,7 +176,7 @@ export interface FileStore {
 	 * Stores `body` while it arrives, never holding the whole file in memory,
 	 * and resolves once the file is complete and in place with its size and its
 	 * first 16 bytes (fewer for a shorter file). Rejects, leaving nothing stored
-	 * and the body cancelled, with `PulsoError` `too_large` past `maxBytes`,
+	 * and the body cancelled, with `OcicatError` `too_large` past `maxBytes`,
 	 * `timeout` when the body has not ended within `deadlineMs`, `storage_full`,
 	 * or `validation` for an empty body; a body that fails (the client went
 	 * away) rejects with its own error.

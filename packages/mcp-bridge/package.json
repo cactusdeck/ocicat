@@ -1,12 +1,12 @@
 {
-	"name": "@cactusdeck/pulso-mcp",
+	"name": "ocicat-mcp",
 	"version": "1.0.0-rc.1",
 	"private": true,
 	"license": "AGPL-3.0-only",
-	"description": "Stdio bridge for MCP clients that cannot speak HTTP: relays to the /mcp endpoint of a Pulso installation.",
+	"description": "Stdio bridge for MCP clients that cannot speak HTTP: relays to the /mcp endpoint of an Ocicat installation.",
 	"type": "module",
 	"bin": {
-		"pulso-mcp": "dist/index.js"
+		"ocicat-mcp": "dist/index.js"
 	},
 	"files": [
 		"dist"

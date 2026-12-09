@@ -3,7 +3,7 @@ import type {
 	CustomFieldDTO,
 	MoveCustomFieldInput,
 	UpdateCustomFieldInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

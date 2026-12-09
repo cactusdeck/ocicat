@@ -1,8 +1,4 @@
-import {
-	type CycleState,
-	CycleSummary,
-	PulsoError,
-} from "@cactusdeck/pulso-shared";
+import { type CycleState, CycleSummary, OcicatError } from "@ocicat/shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { cycles } from "../db/schema";
 import type { DbOrTx } from "../db/types";
@@ -61,7 +57,7 @@ export async function assertValidCycle(
 		.where(and(eq(cycles.projectId, projectId), isNull(cycles.closedAt)))
 		.orderBy(asc(cycles.startDate), asc(cycles.number))
 		.limit(VALID_LIST_MAX);
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		{
 			es: "Ese ciclo no existe en este proyecto o ya está cerrado",

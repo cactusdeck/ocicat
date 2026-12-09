@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import type {
 	InvalidateOptions,
 	InvalidateQueryFilters,
@@ -223,7 +223,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "theme":
 			// The installation's colors are a stylesheet: a new `?v=` makes the browser fetch it again.
 			setThemeLinkVersion(event.version);
-			stale(queryKeys.pulsoJson);
+			stale(queryKeys.ocicatJson);
 			// The installation's name also comes with `GET /instance` (consent, sign-in).
 			stale(queryKeys.instance);
 			stale(queryKeys.workspaceTheme(event.workspaceId));
@@ -236,7 +236,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "ext": {
 			const ext = activeExtension();
 			if (ext?.id !== event.ext || !ext.parts.invalidate) return;
-			// The module's own refresh failing, now or later, is not Pulso's screens' to break.
+			// The module's own refresh failing, now or later, is not Ocicat's screens' to break.
 			const failed = () =>
 				console.warn("[extension] invalidate failed for a live event");
 			try {
@@ -340,7 +340,7 @@ interface Follower {
 const followers = new Map<Follower, number>();
 
 /**
- * Calls `onChange` after Pulso's own refresh of the project's tasks: with the ids of its task
+ * Calls `onChange` after Ocicat's own refresh of the project's tasks: with the ids of its task
  * events, or "project" when many may have changed (its project event, a label, milestone or member
  * change in the workspace, the live channel reconnecting, or its first `watching` when the follower
  * started before that `watch` left). A held project's waits for the release, as its lists do.

@@ -56,7 +56,7 @@ import { inViewFrame, views } from "./viewContext";
  * A chunk of its own, fetched only when `/instance` names one (`check:bundle`
  * fails if this marker reaches the initial JavaScript).
  */
-export const CHUNK_MARKER = "pulso-extensions-loader";
+export const CHUNK_MARKER = "ocicat-extensions-loader";
 
 /**
  * A chunk and its `register` not done by then count as failed; so does each language of its words
@@ -240,7 +240,7 @@ const isComponent = (v: unknown) =>
 	typeof v === "function" || (typeof v === "object" && v !== null);
 const withoutSlash = (path: unknown) =>
 	typeof path === "string" ? path.replace(/^\//, "") : null;
-/** A label is painted by Pulso's own frames: one that throws shows `fallback` instead. */
+/** A label is painted by Ocicat's own frames: one that throws shows `fallback` instead. */
 const safeLabel =
 	(label: () => unknown, fallback: string): (() => string) =>
 	() => {
@@ -326,7 +326,7 @@ function checkParts(
 				value: {
 					name: item.name,
 					label: safeLabel(item.label as () => unknown, item.name),
-					// In Pulso's frame of a project's view: `host.views` work inside it.
+					// In Ocicat's frame of a project's view: `host.views` work inside it.
 					element: inViewFrame(
 						item.element as React.ComponentType<{ projectKey: string }>,
 					),
@@ -361,7 +361,7 @@ const LOCALES: readonly Locale[] = ["es", "en"];
 type WordSources = Record<Locale, Words | (() => unknown)>;
 
 /**
- * Only `ext.<id>.` keys with text, copied: Pulso's own words and another module's stay out. A
+ * Only `ext.<id>.` keys with text, copied: Ocicat's own words and another module's stay out. A
  * language given as a function is checked the same way when it arrives.
  */
 function checkMessages(id: string, value: unknown): WordSources | null {

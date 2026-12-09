@@ -7,13 +7,13 @@ import {
 	listGithubIntegrations,
 	rotateGithubSecret,
 	updateGithubIntegration,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type CreateGithubIntegrationInput,
 	GITHUB_EVENT_MAX_BYTES,
-	PulsoError,
+	OcicatError,
 	type UpdateGithubIntegrationInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDeps } from "../app";
@@ -80,7 +80,7 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			secret = await ctx.secrets.decrypt(found.secretEnc);
 		} catch {
 			ctx.log.warn(
-				`[pulso] the GitHub integration ${id} has a secret this installation cannot read: it must be rotated`,
+				`[ocicat] the GitHub integration ${id} has a secret this installation cannot read: it must be rotated`,
 			);
 			return notFound(c);
 		}
@@ -119,7 +119,8 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			result = await handleGithubEvent(ctx, id, event, delivery, payload);
 		} catch (e) {
 			// Disconnected while the event was arriving: the same answer as an unknown id.
-			if (e instanceof PulsoError && e.code === "not_found") return notFound(c);
+			if (e instanceof OcicatError && e.code === "not_found")
+				return notFound(c);
 			throw e;
 		}
 		if (event === "ping") return c.body(null, 204);

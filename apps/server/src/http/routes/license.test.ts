@@ -1,5 +1,5 @@
-import { refuseWritesTo } from "@cactusdeck/pulso-core/testing";
-import { LicenseStatus } from "@cactusdeck/pulso-shared";
+import { refuseWritesTo } from "@ocicat/core/testing";
+import { LicenseStatus } from "@ocicat/shared";
 import { describe, expect, it, vi } from "vitest";
 import { MODULE_MAX_BYTES } from "../../license/moduleFile";
 import { makeTestKeys, signTestLicense } from "../../license/testing";
@@ -397,7 +397,7 @@ describe("POST and DELETE /admin/license/module", { timeout: 60_000 }, () => {
 		expect((res.body as ErrorBody).error.details?.problem).toBe("malformed");
 	});
 
-	it("while Pulso closes, an upload and a key that would activate are 503", async () => {
+	it("while Ocicat closes, an upload and a key that would activate are 503", async () => {
 		const w = await world();
 		await upload(w, w.ana, w.mod());
 		w.t.extensions.close();

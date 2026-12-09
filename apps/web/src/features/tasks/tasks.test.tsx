@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -65,7 +65,7 @@ describe("project task list", () => {
 				],
 			},
 		});
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		const headings = await screen.findAllByRole("heading", { level: 2 });
 		expect(headings.map((h) => h.textContent)).toEqual([
 			"Por hacer 2",
@@ -76,7 +76,7 @@ describe("project task list", () => {
 		]);
 		const todo = await section("Por hacer");
 		expect(await within(todo).findAllByRole("link")).toHaveLength(2);
-		expect(document.title).toBe("Pulso · Acme · Pulso");
+		expect(document.title).toBe("Ocicat · Acme · Ocicat");
 		await expectNoA11yViolations();
 	});
 
@@ -205,7 +205,7 @@ describe("project task list", () => {
 				oldKeys: { OLD: "p1" },
 			},
 		});
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/board"));
 	});
 
@@ -557,7 +557,7 @@ describe("TaskChip and ProjectEditorOnly", () => {
 						project: {
 							id: "p1",
 							key: "PUL",
-							name: "Pulso",
+							name: "Ocicat",
 							color: "green",
 							icon: "rocket",
 						},
@@ -567,7 +567,7 @@ describe("TaskChip and ProjectEditorOnly", () => {
 		);
 		expect(screen.getByText("PUL-3")).toBeInTheDocument();
 		expect(screen.getByText("Some task")).toBeInTheDocument();
-		expect(screen.getByText("Pulso")).toBeInTheDocument();
+		expect(screen.getByText("Ocicat")).toBeInTheDocument();
 	});
 
 	function renderGuarded(opts: {

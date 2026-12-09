@@ -29,7 +29,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
 	timeout: 408,
 };
 
-/** A text a person reads, in both languages Pulso speaks. */
+/** A text a person reads, in both languages Ocicat speaks. */
 export type Text = { readonly es: string; readonly en: string };
 
 /** The language of whatever has no preference: a request without `Accept-Language`, a mail to nobody in particular. */
@@ -133,7 +133,7 @@ function bothSides(message: Text | string, fallback: string): Text {
 	};
 }
 
-export class PulsoError extends Error {
+export class OcicatError extends Error {
 	readonly code: ErrorCode;
 	/** What a person reads, in both languages; `message` is its English side. */
 	readonly text: Text;
@@ -151,7 +151,7 @@ export class PulsoError extends Error {
 	) {
 		const text = bothSides(message, code);
 		super(text.en);
-		this.name = "PulsoError";
+		this.name = "OcicatError";
 		this.code = code;
 		this.text = Object.freeze(text);
 		if (details !== undefined) this.details = details;
@@ -163,14 +163,14 @@ export class PulsoError extends Error {
  * languages. What a batch says to name the item that failed.
  */
 export const withDetails = (
-	err: PulsoError,
+	err: OcicatError,
 	extra: Record<string, unknown>,
-): PulsoError =>
-	new PulsoError(err.code, err.text, { ...err.details, ...extra });
+): OcicatError =>
+	new OcicatError(err.code, err.text, { ...err.details, ...extra });
 
 /** The one 401 for "no usable session", so every layer words it the same. */
 export const unauthenticated = () =>
-	new PulsoError("unauthenticated", {
+	new OcicatError("unauthenticated", {
 		es: "Inicia sesión para continuar",
 		en: "Sign in to continue",
 	});
@@ -181,7 +181,7 @@ const MiB = 1024 * 1024;
 export const tooLarge = (max: number) => {
 	const size =
 		max >= MiB ? `${Math.floor(max / MiB)} MB` : `${Math.round(max / 1024)} KB`;
-	return new PulsoError(
+	return new OcicatError(
 		"too_large",
 		{
 			es: `El archivo supera el máximo de ${size}`,
@@ -193,14 +193,14 @@ export const tooLarge = (max: number) => {
 
 /** A body that did not finish arriving in time. */
 export const bodyTimeout = () =>
-	new PulsoError("timeout", {
+	new OcicatError("timeout", {
 		es: "La subida tardó demasiado en llegar. Inténtalo de nuevo.",
 		en: "The upload took too long to arrive. Try again.",
 	});
 
 /** A body with no bytes at all. */
 export const emptyBody = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{ es: "El archivo está vacío", en: "The file is empty" },
 		{ field: "file" },

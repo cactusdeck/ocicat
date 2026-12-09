@@ -1,4 +1,4 @@
-import { Button } from "@cactusdeck/pulso-web/src/ui";
+import { Button } from "@ocicat/web/src/ui";
 import { useEffect, useState } from "react";
 import { TEAMMATE_PATH } from "../paths";
 import type { TeammateDone } from "../sim/teammate";

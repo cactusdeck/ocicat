@@ -1,4 +1,4 @@
-import type { PublicLinkDTO } from "@cactusdeck/pulso-shared";
+import type { PublicLinkDTO } from "@ocicat/shared";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../api/client";
 import {

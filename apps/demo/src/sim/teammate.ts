@@ -1,14 +1,14 @@
 // "Simulate a teammate": the seed's second person shows up on the project,
 // moves a card and comments on it, through the same API and live hub a real
 // person uses.
-import { signInPerson, users } from "@cactusdeck/pulso-core";
+import { signInPerson, users } from "@ocicat/core";
 import type {
 	ProjectDetailDTO,
 	StatusDTO,
 	TaskPageDTO,
 	TaskSummaryDTO,
 	Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { asc, eq } from "drizzle-orm";
 import { createCookieJar } from "../cookieJar";
 import type { DemoApp, LiveConnection } from "../demoApp";

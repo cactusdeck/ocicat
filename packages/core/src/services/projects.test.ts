@@ -1,4 +1,4 @@
-import { DEFAULT_STATUSES } from "@cactusdeck/pulso-shared";
+import { DEFAULT_STATUSES } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -71,8 +71,8 @@ async function setupWs() {
 describe("createProject", () => {
 	it("derives the key and creates the five statuses in the creator's language", async () => {
 		const { ctx, ana, ws, add } = await setupWs();
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
-		expect(p.key).toBe("PUL");
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
+		expect(p.key).toBe("OCI");
 		expect(p.visibility).toBe("workspace");
 		expect(p.statuses.every((s) => s.taskCount === 0)).toBe(true);
 		const en = await add("member", { locale: "en" });
@@ -93,18 +93,18 @@ describe("createProject", () => {
 
 	it("numbers a repeated derived key and rejects a repeated explicit one with a suggestion", async () => {
 		const { ctx, ana, ws, code } = await setupWs();
-		await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		expect(
-			(await createProject(ctx, as(ana.id), ws, { name: "Pulso" })).key,
-		).toBe("PUL2");
+			(await createProject(ctx, as(ana.id), ws, { name: "Ocicat" })).key,
+		).toBe("OCI2");
 		await expect(
-			createProject(ctx, as(ana.id), ws, { name: "X", key: "pul" }),
+			createProject(ctx, as(ana.id), ws, { name: "X", key: "oci" }),
 		).rejects.toMatchObject({
 			code: "conflict",
-			details: { field: "key", suggestion: "PUL3" },
+			details: { field: "key", suggestion: "OCI3" },
 		});
 		expect(
-			await code(createProject(ctx, as(ana.id), ws, { name: "X", key: "PUL" })),
+			await code(createProject(ctx, as(ana.id), ws, { name: "X", key: "OCI" })),
 		).toBe("conflict");
 	});
 
@@ -116,10 +116,10 @@ describe("createProject", () => {
 			userId: ana.id,
 			role: "admin",
 		});
-		await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		expect(
-			(await createProject(ctx, as(ana.id), other.id, { name: "Pulso" })).key,
-		).toBe("PUL");
+			(await createProject(ctx, as(ana.id), other.id, { name: "Ocicat" })).key,
+		).toBe("OCI");
 	});
 
 	it("guests cannot create; outsiders get not_found", async () => {
@@ -192,8 +192,8 @@ describe("createProject", () => {
 
 	it("stores the project, its key row and its statuses together", async () => {
 		const { ctx, ana, ws, keysAgree } = await setupWs();
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
-		expect(await keysAgree(p.id)).toEqual(["PUL"]);
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
+		expect(await keysAgree(p.id)).toEqual(["OCI"]);
 		expect(
 			await ctx.db.select().from(statuses).where(eq(statuses.projectId, p.id)),
 		).toHaveLength(5);
@@ -203,22 +203,22 @@ describe("createProject", () => {
 describe("resolveProject / updateProject", () => {
 	it("keeps the old key resolving after a rename and reserves it", async () => {
 		const { ctx, ana, ws, keysAgree } = await setupWs();
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		const updated = await updateProject(ctx, as(ana.id), p.id, { key: "WEB" });
 		expect(updated.key).toBe("WEB");
-		expect((await resolveProject(ctx.db, ws, "pul")).id).toBe(p.id);
+		expect((await resolveProject(ctx.db, ws, "oci")).id).toBe(p.id);
 		expect((await resolveProject(ctx.db, ws, "WEB")).id).toBe(p.id);
 		expect((await resolveProject(ctx.db, ws, p.id)).id).toBe(p.id);
-		expect((await getProject(ctx, as(ana.id), ws, "PUL")).key).toBe("WEB");
+		expect((await getProject(ctx, as(ana.id), ws, "OCI")).key).toBe("WEB");
 		await expect(
-			createProject(ctx, as(ana.id), ws, { name: "Other", key: "PUL" }),
+			createProject(ctx, as(ana.id), ws, { name: "Other", key: "OCI" }),
 		).rejects.toMatchObject({ code: "conflict" });
-		expect(await keysAgree(p.id)).toEqual(["PUL", "WEB"]);
+		expect(await keysAgree(p.id)).toEqual(["OCI", "WEB"]);
 		// Going back to an old own key is fine.
 		expect(
-			(await updateProject(ctx, as(ana.id), p.id, { key: "PUL" })).key,
-		).toBe("PUL");
-		expect(await keysAgree(p.id)).toEqual(["PUL", "WEB"]);
+			(await updateProject(ctx, as(ana.id), p.id, { key: "OCI" })).key,
+		).toBe("OCI");
+		expect(await keysAgree(p.id)).toEqual(["OCI", "WEB"]);
 	});
 
 	it("a failed rename leaves key and history untouched", async () => {
@@ -269,7 +269,7 @@ describe("resolveProject / updateProject", () => {
 
 	it("updates the other fields and rejects unknown refs", async () => {
 		const { ctx, ana, ws, code } = await setupWs();
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		const u = await updateProject(ctx, as(ana.id), p.id, {
 			name: "New",
 			color: "blue",
@@ -281,7 +281,7 @@ describe("resolveProject / updateProject", () => {
 			color: "blue",
 			icon: "rocket",
 			description: "hello",
-			key: "PUL",
+			key: "OCI",
 		});
 		expect(await code(resolveProject(ctx.db, ws, "NOPE"))).toBe("not_found");
 		expect(await code(updateProject(ctx, as(ana.id), p.id, {}))).toBe(
@@ -292,11 +292,11 @@ describe("resolveProject / updateProject", () => {
 	it("does not resolve a project through another workspace", async () => {
 		const { ctx, ana, ws, code } = await setupWs();
 		const other = await seedWorkspace(ctx);
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		expect(await code(resolveProject(ctx.db, other.id, p.id))).toBe(
 			"not_found",
 		);
-		expect(await code(resolveProject(ctx.db, other.id, "PUL"))).toBe(
+		expect(await code(resolveProject(ctx.db, other.id, "OCI"))).toBe(
 			"not_found",
 		);
 	});
@@ -382,7 +382,7 @@ describe("listProjects / archive", () => {
 
 	it("archived projects reject writes with conflict but can be read and restored", async () => {
 		const { ctx, ana, ws, code } = await setupWs();
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		await setProjectArchived(ctx, as(ana.id), p.id, true);
 		expect(
 			await code(updateProject(ctx, as(ana.id), p.id, { name: "x" })),
@@ -403,7 +403,7 @@ describe("listProjects / archive", () => {
 			loadProjectFor(ctx, as(ana.id), p.id, "project.read"),
 		).resolves.toMatchObject({ id: p.id });
 		expect(
-			(await getProject(ctx, as(ana.id), ws, "PUL")).archivedAt,
+			(await getProject(ctx, as(ana.id), ws, "OCI")).archivedAt,
 		).not.toBeNull();
 		expect(await getProjectAccess(ctx, as(ana.id), p.id)).toMatchObject({
 			visibility: "workspace",
@@ -418,7 +418,7 @@ describe("listProjects / archive", () => {
 	it("only someone who can manage restores; a hidden archived project stays not_found", async () => {
 		const { ctx, ana, ws, add, code } = await setupWs();
 		const g = await add("guest");
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		await setProjectArchived(ctx, as(ana.id), p.id, true);
 		expect(await code(setProjectArchived(ctx, as(g.id), p.id, false))).toBe(
 			"not_found",
@@ -434,7 +434,7 @@ describe("setProjectAccess / getProjectAccess", () => {
 		const m = await add("member");
 		const t1 = await seedTeam(ctx, { workspaceId: ws });
 		const t2 = await seedTeam(ctx, { workspaceId: ws });
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		const first = await setProjectAccess(ctx, as(ana.id), p.id, {
 			visibility: "restricted",
 			teamIds: [t1.id, t1.id],
@@ -463,7 +463,7 @@ describe("setProjectAccess / getProjectAccess", () => {
 		const { ctx, ana, ws } = await setupWs();
 		const other = await seedWorkspace(ctx);
 		const foreign = await seedTeam(ctx, { workspaceId: other.id });
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		await expect(
 			setProjectAccess(ctx, as(ana.id), p.id, {
 				visibility: "restricted",
@@ -485,7 +485,7 @@ describe("setProjectAccess keeps the actor inside; tolerates disabled grants", (
 		const { ctx, ana, ws, add } = await setupWs();
 		const m = await add("member");
 		const team = await seedTeam(ctx, { workspaceId: ws });
-		const p = await createProject(ctx, as(m.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(m.id), ws, { name: "Ocicat" });
 		const res = await setProjectAccess(ctx, as(m.id), p.id, {
 			visibility: "restricted",
 			teamIds: [team.id],
@@ -501,7 +501,7 @@ describe("setProjectAccess keeps the actor inside; tolerates disabled grants", (
 		const m = await add("member");
 		const other = await add("member");
 		const p = await createProject(ctx, as(m.id), ws, {
-			name: "Pulso",
+			name: "Ocicat",
 			visibility: "restricted",
 			memberIds: [m.id, other.id],
 		});
@@ -517,7 +517,7 @@ describe("setProjectAccess keeps the actor inside; tolerates disabled grants", (
 		const { ctx, ana, ws, add } = await setupWs();
 		const m = await add("member");
 		const team = await seedTeam(ctx, { workspaceId: ws, memberIds: [m.id] });
-		const p = await createProject(ctx, as(m.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(m.id), ws, { name: "Ocicat" });
 		expect(
 			(
 				await setProjectAccess(ctx, as(m.id), p.id, {
@@ -543,7 +543,7 @@ describe("setProjectAccess keeps the actor inside; tolerates disabled grants", (
 		const later = await add("member");
 		const fresh = await add("member", { disabledAt: 1 });
 		const p = await createProject(ctx, as(ana.id), ws, {
-			name: "Pulso",
+			name: "Ocicat",
 			memberIds: [later.id],
 		});
 		await ctx.db

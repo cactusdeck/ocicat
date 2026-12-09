@@ -50,21 +50,21 @@ describe("CSV columns", () => {
 });
 
 describe("exportFileName", () => {
-	it("is pulso-<name>-<day>.<ext>, safe for a header", () => {
+	it("is ocicat-<name>-<day>.<ext>, safe for a header", () => {
 		expect(exportFileName("acme", "2026-11-19", "json")).toBe(
-			"pulso-acme-2026-11-19.json",
+			"ocicat-acme-2026-11-19.json",
 		);
 		expect(exportFileName("PUL", "2026-11-19", "csv")).toBe(
-			"pulso-PUL-2026-11-19.csv",
+			"ocicat-PUL-2026-11-19.csv",
 		);
 		expect(exportFileName('a"b/c d', "2026-11-19", "csv")).toBe(
-			"pulso-a-b-c-d-2026-11-19.csv",
+			"ocicat-a-b-c-d-2026-11-19.csv",
 		);
 	});
 
 	it("starts with the app's name when an extension renames it", () => {
-		expect(exportFileName("acme", "2026-11-19", "json", "Pulso")).toBe(
-			"pulso-acme-2026-11-19.json",
+		expect(exportFileName("acme", "2026-11-19", "json", "Ocicat")).toBe(
+			"ocicat-acme-2026-11-19.json",
 		);
 		expect(exportFileName("PUL", "2026-11-19", "csv", "Board Ñ")).toBe(
 			"board-PUL-2026-11-19.csv",

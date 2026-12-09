@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeEvent, makeTask, makeUser } from "../../testing/fixtures";
@@ -321,7 +321,7 @@ describe("history lines about the cycle", () => {
 		).toBeInTheDocument();
 	});
 
-	it("says Pulso when the hand-over moved it, and names a closed cycle", async () => {
+	it("says Ocicat when the hand-over moved it, and names a closed cycle", async () => {
 		await renderApp("/w/acme/t/PUL-7", {
 			db: cycleDb({
 				events: [
@@ -346,10 +346,10 @@ describe("history lines about the cycle", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Pulso la pasó al Ciclo 2"),
+			await screen.findByText("Ocicat la pasó al Ciclo 2"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Pulso la devolvió al backlog al cerrar el Ciclo 1"),
+			screen.getByText("Ocicat la devolvió al backlog al cerrar el Ciclo 1"),
 		).toBeInTheDocument();
 	});
 
@@ -371,7 +371,7 @@ describe("history lines about the cycle", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Pulso carried it over to Cycle 2"),
+			await screen.findByText("Ocicat carried it over to Cycle 2"),
 		).toBeInTheDocument();
 	});
 

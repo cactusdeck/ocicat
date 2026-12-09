@@ -1,9 +1,6 @@
-import {
-	DEFAULT_PRIORITY_APPEARANCE,
-	type Priority,
-} from "@cactusdeck/pulso-shared";
+import { DEFAULT_PRIORITY_APPEARANCE, type Priority } from "@ocicat/shared";
 import type { CSSProperties } from "react";
-import { usePulsoJson } from "../api/queries";
+import { useOcicatJson } from "../api/queries";
 import { PRIORITY_ICON_COMPONENTS } from "./icons";
 import styles from "./PriorityIcon.module.css";
 
@@ -19,7 +16,7 @@ export function PriorityIcon({
 	size?: number;
 }) {
 	const appearance =
-		usePulsoJson().data?.theme.priorities[priority] ??
+		useOcicatJson().data?.theme.priorities[priority] ??
 		DEFAULT_PRIORITY_APPEARANCE[priority];
 	const Glyph = PRIORITY_ICON_COMPONENTS[appearance.icon];
 	return (

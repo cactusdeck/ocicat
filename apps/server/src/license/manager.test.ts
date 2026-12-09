@@ -12,9 +12,9 @@ import {
 	instanceSettings,
 	readLicenseKey,
 	runTx,
-} from "@cactusdeck/pulso-core";
-import { refuseWritesTo } from "@cactusdeck/pulso-core/testing";
-import { LicenseStatus, PulsoError } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { refuseWritesTo } from "@ocicat/core/testing";
+import { LicenseStatus, OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
@@ -85,8 +85,8 @@ async function refused(p: Promise<unknown>) {
 		() => null,
 		(e: unknown) => e,
 	);
-	expect(err).toBeInstanceOf(PulsoError);
-	const e = err as PulsoError;
+	expect(err).toBeInstanceOf(OcicatError);
+	const e = err as OcicatError;
 	expect(e.code).toBe("validation");
 	return e.details as { problem: string; version?: string; detail?: string };
 }
@@ -230,7 +230,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 		},
 	);
 
-	it("another version of Pulso: 422 with the running major.minor", async () => {
+	it("another version of Ocicat: 422 with the running major.minor", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
 		const details = await refused(
@@ -499,7 +499,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 		expect(lines.join("\n")).toContain("was not turned on again");
 	});
 
-	it("a rename that fails while Pulso starts closing: the new one is unplugged all the same, and the answer says none runs", async () => {
+	it("a rename that fails while Ocicat starts closing: the new one is unplugged all the same, and the answer says none runs", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
 		await w.license.installModule(w.admin, w.mod({ version: "1.0.0" }));
@@ -609,7 +609,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(again.lines.join("\n").includes(KEY.slice(-7))).toBe(false);
 	});
 
-	it("a plain key the database cannot rewrite at boot: said without it, and Pulso starts with it", async () => {
+	it("a plain key the database cannot rewrite at boot: said without it, and Ocicat starts with it", async () => {
 		const w = await world();
 		await w.license.installModule(w.admin, w.mod());
 		await w.t.ctx.db
@@ -649,7 +649,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(w.t.ctx.warnings.join("\n")).toContain("secret.key");
 	});
 
-	it("after an update to another minor: inactive (other_version), its data kept, Pulso starts", async () => {
+	it("after an update to another minor: inactive (other_version), its data kept, Ocicat starts", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
 		await w.license.installModule(w.admin, w.mod({ table: true }));
@@ -664,7 +664,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(again.lines.join("\n")).toContain("other_version");
 	});
 
-	it("PULSO_EXTENSION_DISABLED: never loaded, shown disabled", async () => {
+	it("OCICAT_EXTENSION_DISABLED: never loaded, shown disabled", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
 		await w.license.installModule(w.admin, w.mod());
@@ -678,7 +678,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(again.lines.join("\n")).not.toContain("mark setup");
 	});
 
-	it("a cut-short file or another build's keys: Pulso starts without it, inactive and said", async () => {
+	it("a cut-short file or another build's keys: Ocicat starts without it, inactive and said", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
 		await w.license.installModule(w.admin, w.mod());
@@ -701,7 +701,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		["setup", { setupThrows: true }],
 		["start", { startThrows: true }],
 	] as const)(
-		"a module whose %s throws at boot: Pulso starts, the module inactive with the reason",
+		"a module whose %s throws at boot: Ocicat starts, the module inactive with the reason",
 		async (what, options) => {
 			const w = await world();
 			await w.license.setKey(w.admin, KEY);
@@ -725,7 +725,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		},
 	);
 
-	it("a key that would activate the module while Pulso is closing: refused before saving (503 upstream) (ronda 1)", async () => {
+	it("a key that would activate the module while Ocicat is closing: refused before saving (503 upstream) (ronda 1)", async () => {
 		const w = await world();
 		await w.license.installModule(w.admin, w.mod());
 		w.t.extensions.close();

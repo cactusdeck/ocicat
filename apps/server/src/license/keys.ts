@@ -4,12 +4,12 @@ import {
 	type KeyObject,
 	verify,
 } from "node:crypto";
-import type { LicenseProblem } from "@cactusdeck/pulso-shared";
+import type { LicenseProblem } from "@ocicat/shared";
 
 export type Problem = LicenseProblem;
 
 /**
- * A public key Pulso trusts: its 32 raw Ed25519 bytes in base64url without
+ * A public key Ocicat trusts: its 32 raw Ed25519 bytes in base64url without
  * padding (a JWK's `x`) and its `kid` (`kidOf`).
  */
 export type TrustedKey = { readonly kid: string; readonly publicKey: string };

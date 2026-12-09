@@ -1,4 +1,4 @@
-import { UNDOABLE_EVENT_KINDS } from "@cactusdeck/pulso-shared";
+import { UNDOABLE_EVENT_KINDS } from "@ocicat/shared";
 import { and, eq, inArray, isNull, notLike, type SQL } from "drizzle-orm";
 import { projects, taskEvents } from "../db/schema";
 

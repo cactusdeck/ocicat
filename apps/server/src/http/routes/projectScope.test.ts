@@ -1,9 +1,5 @@
-import {
-	addAttachment,
-	createComment,
-	createLabel,
-} from "@cactusdeck/pulso-core";
-import type { CommentDTO, StatusDTO } from "@cactusdeck/pulso-shared";
+import { addAttachment, createComment, createLabel } from "@ocicat/core";
+import type { CommentDTO, StatusDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";

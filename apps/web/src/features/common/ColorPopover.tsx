@@ -1,4 +1,4 @@
-import type { ColorName } from "@cactusdeck/pulso-shared";
+import type { ColorName } from "@ocicat/shared";
 import { useState } from "react";
 import { ColorPicker, colorVars, Popover } from "../../ui";
 import styles from "./ColorPopover.module.css";

@@ -1,8 +1,8 @@
 import {
 	type FieldValue,
-	PulsoError,
+	OcicatError,
 	UNDOABLE_EVENT_KINDS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, count, eq, isNull, not, or, sql } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { ancestorsOf, inJsonList, jsonRows } from "../db/dialect";
@@ -513,7 +513,7 @@ export async function loadUndoSnapshot(
 		if (!node || snap.readable.has(node.projectId)) continue;
 		const known = snap.access.get(node.projectId);
 		if (known) {
-			if ("error" in known && !(known.error instanceof PulsoError))
+			if ("error" in known && !(known.error instanceof OcicatError))
 				throw known.error;
 			snap.readable.set(node.projectId, "project" in known);
 			continue;
@@ -524,7 +524,7 @@ export async function loadUndoSnapshot(
 			});
 			snap.readable.set(node.projectId, true);
 		} catch (e) {
-			if (!(e instanceof PulsoError)) throw e;
+			if (!(e instanceof OcicatError)) throw e;
 			snap.readable.set(node.projectId, false);
 		}
 	}

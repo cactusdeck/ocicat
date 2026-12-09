@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { FileStore } from "@cactusdeck/pulso-core";
+import type { FileStore } from "@ocicat/core";
 import { describe, expect, it } from "vitest";
 
 async function readAll(stream: {

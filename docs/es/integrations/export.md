@@ -16,11 +16,11 @@ Exportar necesita el navegador: un token de acceso no puede (un asistente no baj
 
 Cada persona puede tener **hasta 2 descargas a la vez**; una tercera se rechaza (código 429) hasta que termine alguna. Una descarga abierta más de **10 minutos** se corta y el archivo queda incompleto, y también se corta si pierdes el acceso mientras baja: vuelve a pedirla.
 
-Esto no es una copia de seguridad de la instalación (para eso está `pulso backup`, que guarda la base de datos, los archivos y la clave de secretos). Es una exportación de los datos de trabajo.
+Esto no es una copia de seguridad de la instalación (para eso está `ocicat backup`, que guarda la base de datos, los archivos y la clave de secretos). Es una exportación de los datos de trabajo.
 
 ## JSON (`ocicat-export`, versión 1)
 
-El archivo se llama `pulso-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo documento:
+El archivo se llama `ocicat-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo documento:
 
 ```json
 {

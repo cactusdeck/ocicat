@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import { milestones } from "../db/schema";
@@ -8,7 +8,7 @@ import { can } from "../policy";
 export type MilestoneRow = typeof milestones.$inferSelect;
 
 export const milestoneNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese hito",
 		en: "We could not find that milestone",
 	});
@@ -47,7 +47,7 @@ export async function assertMilestoneAccess(
 		action === "milestone.manage" &&
 		!(await can(ctx, actor, action, { type: "workspace", workspaceId }, db))
 	)
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "No tienes permiso para hacer esto",
 			en: "You don't have permission to do this",
 		});

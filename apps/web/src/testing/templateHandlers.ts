@@ -8,7 +8,7 @@ import {
 	type TemplateDropped,
 	type TemplateDTO,
 	UpdateTemplateInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { fieldsOfProject } from "./fieldHandlers";
 import type { FakeDb } from "./handlers";

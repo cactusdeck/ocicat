@@ -1,10 +1,10 @@
 import {
 	NOTIFICATION_KINDS,
 	type NotificationKind,
-	PulsoError,
+	OcicatError,
 	UnsubscribeResultDTO,
 	UnsubscribeToken,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { unsubscribeTokens, users } from "../db/schema";
@@ -26,7 +26,7 @@ export type UnsubscribeWhat = NotificationKind[] | "digest";
 
 /** Used, expired, invented or of an account that is gone: one answer that reveals nothing. */
 const invalidLink = () =>
-	new PulsoError("expired", {
+	new OcicatError("expired", {
 		es: "El enlace no es válido o venció",
 		en: "The link is not valid or has expired",
 	});

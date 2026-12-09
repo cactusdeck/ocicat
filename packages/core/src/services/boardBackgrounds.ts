@@ -2,11 +2,11 @@ import {
 	BOARD_BACKGROUND_MAX_BYTES,
 	BOARD_BACKGROUND_READ_DEADLINE_MS,
 	BOARD_BACKGROUND_TYPES,
+	OcicatError,
 	type ProjectBackground,
 	type ProjectDetailDTO,
-	PulsoError,
 	sniffImageType,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Actor, ByteStream, Ctx } from "../ctx";
 import { boardBackgrounds, projects } from "../db/schema";
@@ -16,7 +16,7 @@ import { loadProjectFor, removeFile, toProjectDetail } from "./projects";
 import { announce, projectEvent } from "./realtime";
 
 const notAnImage = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: "El fondo debe ser una imagen PNG, JPEG o WebP",
@@ -179,7 +179,7 @@ export async function getBoardBackground(
 		.limit(1);
 	const found = row ? await ctx.files.stream(row.storageKey) : null;
 	if (!row || !found)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "Este proyecto no tiene imagen de fondo",
 			en: "This project has no background image",
 		});

@@ -3,7 +3,7 @@ import {
 	daysBetween,
 	type ExternalDependencyDTO,
 	type TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type KeyboardEvent,
 	memo,

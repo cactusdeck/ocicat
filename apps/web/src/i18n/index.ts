@@ -1,4 +1,4 @@
-import { DEFAULT_APP_NAME, type Locale } from "@cactusdeck/pulso-shared";
+import { DEFAULT_APP_NAME, type Locale } from "@ocicat/shared";
 import { useSyncExternalStore } from "react";
 import type { MessageKey } from "./es";
 
@@ -71,7 +71,7 @@ let latestRequest = 0;
  *   so the caller decides what to show.
  * - Only an explicit choice is persisted: pass `persist: false` for a merely detected locale.
  * - An extension that brings its words one language at a time is waited for too (never failed for),
- *   also one whose loader arrives while this waits: Pulso and the extension end in `next` together.
+ *   also one whose loader arrives while this waits: Ocicat and the extension end in `next` together.
  * - Meanwhile `useLocale().pending` says which language is on its way.
  */
 export async function activateLocale(
@@ -88,8 +88,8 @@ export async function activateLocale(
 }
 
 async function switchTo(next: Locale, request: number, persist: boolean) {
-	// The extension's words of `next` come with Pulso's (no paint with its keys); their failing is
-	// the extension's alone: Pulso changes language all the same.
+	// The extension's words of `next` come with Ocicat's (no paint with its keys); their failing is
+	// the extension's alone: Ocicat changes language all the same.
 	const extensionWords = (load: (l: Locale) => Promise<void>) =>
 		Promise.resolve()
 			.then(() => load(next))
@@ -196,7 +196,7 @@ export const currentLocale = (): Locale => locale;
 
 /**
  * `t` for the extension's own keys: its word in the active language, else in
- * the other one, else the key itself. Pulso's keys are not reachable from here.
+ * the other one, else the key itself. Ocicat's keys are not reachable from here.
  */
 export function extensionT(
 	key: string,

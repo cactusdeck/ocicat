@@ -1,4 +1,4 @@
-import type { PulsoError } from "@cactusdeck/pulso-shared";
+import type { OcicatError } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	assignProjectKeys,
@@ -39,7 +39,7 @@ describe("categoryFromName", () => {
 		expect(categoryFromName(name)).toBe(category);
 	});
 
-	it("puts Backlog with the not-started work (Pulso has no backlog category)", () => {
+	it("puts Backlog with the not-started work (Ocicat has no backlog category)", () => {
 		expect(categoryFromName("Backlog")).toBe("unstarted");
 	});
 
@@ -272,11 +272,11 @@ describe("errors", () => {
 	});
 });
 
-function rejectionOf(f: () => void): PulsoError | null {
+function rejectionOf(f: () => void): OcicatError | null {
 	try {
 		f();
 	} catch (e) {
-		return e as PulsoError;
+		return e as OcicatError;
 	}
 	return null;
 }

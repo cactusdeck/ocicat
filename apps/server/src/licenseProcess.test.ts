@@ -36,8 +36,8 @@ beforeAll(async () => {
 	const entry = join(scratch, "entry.ts");
 	writeFileSync(
 		entry,
-		`import { runPulso } from ${JSON.stringify(join(root, "src", "boot.ts"))};
-runPulso(process.env, { trustedKeys: JSON.parse(process.env.PULSO_TEST_KEYS ?? "") }).catch((err) => {
+		`import { runOcicat } from ${JSON.stringify(join(root, "src", "boot.ts"))};
+runOcicat(process.env, { trustedKeys: JSON.parse(process.env.OCICAT_TEST_KEYS ?? "") }).catch((err) => {
 	console.error(err);
 	process.exit(1);
 });
@@ -54,9 +54,9 @@ runPulso(process.env, { trustedKeys: JSON.parse(process.env.PULSO_TEST_KEYS ?? "
 		platform: "node",
 		target: "node22",
 		format: "esm",
-		define: { __PULSO_VERSION__: JSON.stringify("0.0.0-license") },
+		define: { __OCICAT_VERSION__: JSON.stringify("0.0.0-license") },
 		external: Object.keys(pkg.dependencies).filter(
-			(d) => !d.startsWith("@cactusdeck/"),
+			(d) => !d.startsWith("@ocicat/"),
 		),
 		logLevel: "silent",
 	});
@@ -103,10 +103,10 @@ function start(dataDir: string, port: number) {
 		cwd: scratch,
 		env: {
 			PATH: process.env.PATH,
-			PULSO_PUBLIC_URL: `http://localhost:${port}`,
+			OCICAT_PUBLIC_URL: `http://localhost:${port}`,
 			PORT: String(port),
-			PULSO_DATA_DIR: dataDir,
-			PULSO_TEST_KEYS: JSON.stringify(keys.trusted),
+			OCICAT_DATA_DIR: dataDir,
+			OCICAT_TEST_KEYS: JSON.stringify(keys.trusted),
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -166,7 +166,7 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 		expect(p.output()).not.toContain("OCICAT1.");
 	});
 
-	it("a module whose setup never ends: Pulso listens within 15 s and a margin, without it (C6)", async () => {
+	it("a module whose setup never ends: Ocicat listens within 15 s and a margin, without it (C6)", async () => {
 		const dataDir = await prepared({ setupDelay: "hang" });
 		const p = start(dataDir, await freePort());
 		const seconds = await p.until("listening", 40_000);

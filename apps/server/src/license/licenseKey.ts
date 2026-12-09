@@ -1,4 +1,4 @@
-import { License } from "@cactusdeck/pulso-shared";
+import { License } from "@ocicat/shared";
 import {
 	decodeStrict,
 	type Problem,

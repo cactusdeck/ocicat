@@ -1,4 +1,4 @@
-import { normalizeSearch } from "@cactusdeck/pulso-shared";
+import { normalizeSearch } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { projects, taskEvents, tasks } from "../db/schema";

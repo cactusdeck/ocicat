@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO, UpdateTaskInput } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO, UpdateTaskInput } from "@ocicat/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { invalidateTaskSearch } from "../../api/search";

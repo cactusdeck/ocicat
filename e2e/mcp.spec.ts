@@ -29,8 +29,8 @@ import {
 	test,
 } from "./support";
 
-// An agent as an MCP client of the SDK sees Pulso, and Ada's browser, open the whole time, as
-// the place where its work shows: a personal token limited to PUL, the project WEB it must not
+// An agent as an MCP client of the SDK sees Ocicat, and Ada's browser, open the whole time, as
+// the place where its work shows: a personal token limited to OCI, the project WEB it must not
 // see, the OAuth consent, an agent member with a webhook, undoing the session, and revoking.
 // Everything the agent does goes over HTTP to `/mcp`; everything Ada does goes through the screens.
 test.describe.configure({ mode: "serial" });
@@ -110,7 +110,7 @@ async function startCallback() {
 
 let slug = "";
 let workspaceId = "";
-let pul: SeededProject;
+let main: SeededProject;
 let web: SeededProject;
 
 function setup(testInfo: { project: { metadata: unknown } }) {
@@ -125,23 +125,23 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 		const workspace = await signInAsAdmin(admin, locale);
 		slug = workspace.slug;
 		workspaceId = workspace.id;
-		// PUL is the project the account journey made (PUL-1 and more): reuse it; alone, make it.
+		// OCI is the project the account journey made (OCI-1 and more): reuse it; alone, make it.
 		const projects = await admin.get<{ id: string; key: string }[]>(
 			`/workspaces/${slug}/projects`,
 		);
-		const existing = projects.find((p) => p.key === "PUL");
+		const existing = projects.find((p) => p.key === "OCI");
 		if (existing) {
 			const statuses = await admin.get<{ id: string }[]>(
 				`/projects/${existing.id}/statuses`,
 			);
-			pul = {
+			main = {
 				id: existing.id,
-				key: "PUL",
+				key: "OCI",
 				statusIds: statuses.map((s) => s.id),
-				refs: ["PUL-1"],
+				refs: ["OCI-1"],
 			};
 		} else {
-			pul = await seedProject(admin, slug, { name: "Pulso", key: "PUL" }, [
+			main = await seedProject(admin, slug, { name: "Ocicat", key: "OCI" }, [
 				{ title: "Agent base task" },
 			]);
 		}
@@ -193,7 +193,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 
 		let token = "";
 		let newRef = "";
-		await test.step("a. Ada makes a write token limited to PUL on the Agents and MCP screen", async () => {
+		await test.step("a. Ada makes a write token limited to OCI on the Agents and MCP screen", async () => {
 			await page.goto(`/w/${slug}/settings/agents`);
 			await expect(
 				page.getByRole("heading", { name: t("agents.connect.title") }),
@@ -216,7 +216,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await dialog
 				.getByRole("button", { name: t("agents.projects.picker") })
 				.click();
-			await page.getByRole("checkbox", { name: /\(PUL\)/ }).check();
+			await page.getByRole("checkbox", { name: /\(OCI\)/ }).check();
 			await page.keyboard.press("Escape");
 			await expectNoSeriousViolations(page);
 			await dialog
@@ -239,7 +239,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 		clients.push(agent);
 
 		await test.step("the agent lists tools, searches and creates a task; Ada's board shows it with no reload", async () => {
-			await page.goto(`/w/${slug}/p/PUL/board`);
+			await page.goto(`/w/${slug}/p/OCI/board`);
 			await expect(page.locator("section[id^=column-]").first()).toBeVisible();
 			const { tools } = await agent.listTools();
 			const names = tools.map((tool) => tool.name);
@@ -255,23 +255,23 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 					"undo",
 				]),
 			);
-			const found = await callTool(agent, "search_issues", { project: "PUL" });
+			const found = await callTool(agent, "search_issues", { project: "OCI" });
 			expect(found.ok, found.text).toBe(true);
-			expect(found.text).toContain(pul.refs[0]);
+			expect(found.text).toContain(main.refs[0]);
 
 			const created = await callTool(agent, "create_issue", {
-				issues: [{ project: "PUL", title: "Review the mail copy" }],
+				issues: [{ project: "OCI", title: "Review the mail copy" }],
 			});
 			expect(created.ok, created.text).toBe(true);
-			newRef = /PUL-\d+/.exec(created.text)?.[0] ?? "";
-			expect(newRef).not.toBe(pul.refs[0]);
+			newRef = /OCI-\d+/.exec(created.text)?.[0] ?? "";
+			expect(newRef).not.toBe(main.refs[0]);
 			await expect(page.locator("section[id^=column-]").first()).toContainText(
 				"Review the mail copy",
 			);
 		});
 
 		await test.step("the agent claims it and moves it to In review with a comment; Ada's open task page shows all of it", async () => {
-			const review = await restStatusName(rest, pul.id, 2);
+			const review = await restStatusName(rest, main.id, 2);
 			await page.goto(`/w/${slug}/t/${newRef}`);
 			await expect(
 				page.getByRole("heading", { name: "Review the mail copy" }),
@@ -324,7 +324,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(search.text).not.toContain(SECRET_TITLE);
 			expect(search.text).not.toContain(webRef);
 			// The refusal is the plain "not found" a missing task gets, not another error.
-			const missingRef = "PUL-99999";
+			const missingRef = "OCI-99999";
 			const missing = await callTool(agent, "get_issue", { issue: missingRef });
 			expect(missing.ok).toBe(false);
 			const get = await callTool(agent, "get_issue", { issue: webRef });
@@ -333,7 +333,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(get.text.replaceAll(webRef, missingRef)).toBe(missing.text);
 			const projects = await callTool(agent, "list_projects", {});
 			expect(projects.ok, projects.text).toBe(true);
-			expect(projects.text).toContain("PUL");
+			expect(projects.text).toContain("OCI");
 			expect(projects.text).not.toContain("WEB");
 			expect(projects.text).not.toContain("Web site");
 		});
@@ -395,7 +395,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 
 		let robotId = "";
 		let secret = "";
-		await test.step("d. Ada makes the agent member Robot with a webhook and assigns PUL-1; the receiver gets the signed call", async () => {
+		await test.step("d. Ada makes the agent member Robot with a webhook and assigns OCI-1; the receiver gets the signed call", async () => {
 			await page.goto(`/w/${slug}/settings/agent-members`);
 			await expect(
 				page.getByRole("heading", { name: t("agentMembers.title") }),
@@ -438,7 +438,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			robotId = agents?.find((a) => a.name === "Robot")?.id ?? "";
 			expect(robotId).not.toBe("");
 			const base = await rest?.get<{ id: string }>(
-				`/workspaces/${slug}/tasks/${pul.refs[0]}`,
+				`/workspaces/${slug}/tasks/${main.refs[0]}`,
 			);
 			await rest?.patch(`/tasks/${base?.id}`, { addAssigneeIds: [robotId] });
 
@@ -448,7 +448,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(call.headers["ocicat-delivery"]).toBeTruthy();
 			expect(JSON.parse(call.body)).toMatchObject({
 				event: "task.assigned",
-				ref: pul.refs[0],
+				ref: main.refs[0],
 				workspaceId,
 			});
 			expect(call.body).not.toContain("base task");
@@ -457,7 +457,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 		await test.step("e. undoing the whole session reverts the agent's changes and Ada's screens show it", async () => {
 			// Ada's board stays open in another tab: the undo must reach it with no reload.
 			const board = await ada.context.newPage();
-			await board.goto(`/w/${slug}/p/PUL/board`);
+			await board.goto(`/w/${slug}/p/OCI/board`);
 			const holder = board
 				.locator("section[id^=column-]")
 				.filter({ hasText: "Review the mail copy" });

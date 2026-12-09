@@ -12,12 +12,8 @@ import {
 	listStatuses,
 	updateProfile,
 	updateStatus,
-} from "@cactusdeck/pulso-core";
-import {
-	formatToken,
-	MCP_TOOL_INPUTS,
-	TOKEN_KINDS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { formatToken, MCP_TOOL_INPUTS, TOKEN_KINDS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	anthropicModel,
@@ -523,11 +519,11 @@ describe("secrets never reach the log or the reports", () => {
 		}
 	});
 
-	it("an API error that echoes the key and the Pulso token is clean in the log, the .md and the .json", async () => {
+	it("an API error that echoes the key and the Ocicat token is clean in the log, the .md and the .json", async () => {
 		const { r } = await boot();
 		const tok = await mintToken(r.ana, r.ws.id);
 		const key = "sk-ant-fakekey-1234567890";
-		const dir = mkdtempSync(join(tmpdir(), "pulso-evals-"));
+		const dir = mkdtempSync(join(tmpdir(), "ocicat-evals-"));
 		const lines: string[] = [];
 		const io = {
 			log: (m: string) => lines.push(m),
@@ -544,9 +540,9 @@ describe("secrets never reach the log or the reports", () => {
 			const code = await main(
 				{
 					ANTHROPIC_API_KEY: key,
-					PULSO_EVAL_URL: r.url,
-					PULSO_EVAL_TOKEN: tok.token,
-					PULSO_EVAL_MODELS: "m",
+					OCICAT_EVAL_URL: r.url,
+					OCICAT_EVAL_TOKEN: tok.token,
+					OCICAT_EVAL_MODELS: "m",
 				},
 				["--only", "s05"],
 				io,
@@ -593,7 +589,7 @@ describe("the GitHub setup of s35", () => {
 		await expect(seedScenario(setup, scenario)).rejects.toThrow(
 			/needs a GitHub integration/,
 		);
-		const dir = mkdtempSync(join(tmpdir(), "pulso-evals-"));
+		const dir = mkdtempSync(join(tmpdir(), "ocicat-evals-"));
 		const lines: string[] = [];
 		const io = {
 			log: (m: string) => lines.push(m),
@@ -606,9 +602,9 @@ describe("the GitHub setup of s35", () => {
 			const code = await main(
 				{
 					ANTHROPIC_API_KEY: "sk-ant-fakekey-1234567890",
-					PULSO_EVAL_URL: "http://127.0.0.1:9",
-					PULSO_EVAL_TOKEN: "ocicat_pat_fake1234_xyz",
-					PULSO_EVAL_MODELS: "m",
+					OCICAT_EVAL_URL: "http://127.0.0.1:9",
+					OCICAT_EVAL_TOKEN: "ocicat_pat_fake1234_xyz",
+					OCICAT_EVAL_MODELS: "m",
 				},
 				["--only", "s35"],
 				io,
@@ -616,7 +612,7 @@ describe("the GitHub setup of s35", () => {
 			);
 			expect(code).toBe(0);
 			expect(lines.join("\n")).toContain("Skipped s35");
-			expect(lines.join("\n")).toContain("PULSO_EVAL_GITHUB_URL");
+			expect(lines.join("\n")).toContain("OCICAT_EVAL_GITHUB_URL");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -701,7 +697,7 @@ describe("run.mjs as a command", () => {
 	const clean = () => {
 		const env = { ...process.env };
 		delete env.ANTHROPIC_API_KEY;
-		delete env.PULSO_EVAL_API_KEY;
+		delete env.OCICAT_EVAL_API_KEY;
 		return env;
 	};
 
@@ -715,13 +711,13 @@ describe("run.mjs as a command", () => {
 		expect(res.stdout).toContain("ANTHROPIC_API_KEY");
 	});
 
-	it("with a key but no instance it asks for PULSO_EVAL_URL and PULSO_EVAL_TOKEN and makes no request", () => {
+	it("with a key but no instance it asks for OCICAT_EVAL_URL and OCICAT_EVAL_TOKEN and makes no request", () => {
 		const res = spawnSync(process.execPath, [RUN_MJS], {
-			env: { ...clean(), PULSO_EVAL_API_KEY: "fake-key" },
+			env: { ...clean(), OCICAT_EVAL_API_KEY: "fake-key" },
 			encoding: "utf8",
 		});
 		expect(res.status).toBe(2);
-		expect(res.stderr).toContain("PULSO_EVAL_URL");
+		expect(res.stderr).toContain("OCICAT_EVAL_URL");
 		expect(res.stderr).not.toContain("fake-key");
 	});
 });

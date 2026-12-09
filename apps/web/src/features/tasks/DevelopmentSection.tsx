@@ -1,4 +1,4 @@
-import type { TaskDetailDTO, TaskLinkDTO } from "@cactusdeck/pulso-shared";
+import type { TaskDetailDTO, TaskLinkDTO } from "@ocicat/shared";
 import { useId } from "react";
 import { type MessageKey, useT } from "../../i18n";
 import {

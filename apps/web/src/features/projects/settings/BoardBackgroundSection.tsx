@@ -3,7 +3,7 @@ import {
 	BOARD_BACKGROUND_TYPES,
 	type ColorName,
 	type ProjectDetailDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useState } from "react";
 import {
 	useRemoveBoardBackground,

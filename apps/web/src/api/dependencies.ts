@@ -1,7 +1,4 @@
-import type {
-	ProjectDependenciesDTO,
-	RelationDTO,
-} from "@cactusdeck/pulso-shared";
+import type { ProjectDependenciesDTO, RelationDTO } from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

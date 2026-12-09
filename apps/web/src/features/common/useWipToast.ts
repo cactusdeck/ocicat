@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO, TaskWarning } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, TaskWarning } from "@ocicat/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useT } from "../../i18n";

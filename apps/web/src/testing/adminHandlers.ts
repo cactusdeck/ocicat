@@ -3,8 +3,8 @@ import type {
 	AdminWorkspaceDTO,
 	UserDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
-import { slugify } from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
+import { slugify } from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { makeWorkspace } from "./fixtures";
 import type { FakeDb } from "./handlers";

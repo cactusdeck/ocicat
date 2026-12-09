@@ -1,4 +1,4 @@
-import type { Role } from "@cactusdeck/pulso-shared";
+import type { Role } from "@ocicat/shared";
 import type { MessageKey } from "../../i18n";
 
 export const ROLE_KEY: Record<Role, MessageKey> = {

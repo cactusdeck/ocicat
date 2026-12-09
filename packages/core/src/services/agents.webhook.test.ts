@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -174,7 +174,7 @@ describe("final wave I4: the address is checked before it is saved", () => {
 		const check = async (url: string, allowPrivate: boolean) => {
 			seen.push([url, allowPrivate]);
 			if (url.includes("10.0.0.") && !allowPrivate)
-				throw new PulsoError("validation", "private", {
+				throw new OcicatError("validation", "private", {
 					field: "url",
 					reason: "private",
 				});

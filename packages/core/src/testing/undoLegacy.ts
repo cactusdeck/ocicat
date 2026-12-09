@@ -9,13 +9,13 @@ import {
 	MAX_ASSIGNEES,
 	MAX_LABELS,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	type StatusCategory,
 	type TaskType,
 	UNDO_SESSION_MAX,
 	UNDOABLE_EVENT_KINDS,
 	UndoInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -221,7 +221,7 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		try {
 			await assertValidParent(tx, task, from);
 		} catch (e) {
-			if (e instanceof PulsoError) return no("changed_since");
+			if (e instanceof OcicatError) return no("changed_since");
 			throw e;
 		}
 	}
@@ -237,7 +237,7 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 				from,
 			);
 		} catch (e) {
-			if (e instanceof PulsoError) return no("not_undoable");
+			if (e instanceof OcicatError) return no("not_undoable");
 			throw e;
 		}
 	}
@@ -246,7 +246,7 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		try {
 			await assertValidCycle(tx, task.projectId, from);
 		} catch (e) {
-			if (e instanceof PulsoError) return no("not_undoable");
+			if (e instanceof OcicatError) return no("not_undoable");
 			throw e;
 		}
 	}
@@ -255,7 +255,7 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		try {
 			await assertValidMilestone(tx, env.project.workspaceId, from);
 		} catch (e) {
-			if (e instanceof PulsoError) return no("not_undoable");
+			if (e instanceof OcicatError) return no("not_undoable");
 			throw e;
 		}
 	}
@@ -346,7 +346,7 @@ async function undoField(env: Env): Promise<Outcome> {
 		try {
 			await assertAssignable(ctx, tx, env.project, [from]);
 		} catch (e) {
-			if (e instanceof PulsoError) return no("changed_since");
+			if (e instanceof OcicatError) return no("changed_since");
 			throw e;
 		}
 	}
@@ -460,7 +460,7 @@ async function undoAssigneeRemoved(env: Env): Promise<Outcome> {
 	try {
 		await assertAssignable(ctx, tx, project, [userId]);
 	} catch (e) {
-		if (e instanceof PulsoError) return no("changed_since");
+		if (e instanceof OcicatError) return no("changed_since");
 		throw e;
 	}
 	const now = ctx.now();
@@ -598,7 +598,7 @@ async function undoRelationRemoved(env: Env): Promise<Outcome> {
 	try {
 		await loadTaskFor(ctx, actor, info.other, "project.read", tx);
 	} catch (e) {
-		if (e instanceof PulsoError) return no("changed_since");
+		if (e instanceof OcicatError) return no("changed_since");
 		throw e;
 	}
 	// Any relation of that type between the two, in either direction, blocks it
@@ -771,7 +771,7 @@ const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
 };
 
 const eventNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese cambio");
+	new OcicatError("not_found", "No encontramos ese cambio");
 
 /** Most events one session undo touches; a longer run is undone event by event. */
 export { UNDO_SESSION_MAX };
@@ -981,7 +981,7 @@ async function undoMember(
 		.returning({ id: taskEvents.id });
 	// Writers are serialized, so this cannot happen; if it did, roll everything back.
 	if (marked.length === 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			"Ese cambio ya se deshizo; inténtalo de nuevo",
 		);
@@ -1175,7 +1175,7 @@ export async function undoSession(
 	skipped: { eventId: string; reason: UndoReason }[];
 }> {
 	if (actor.kind !== "user")
-		throw new PulsoError(
+		throw new OcicatError(
 			"forbidden",
 			"Solo una persona o un agente puede deshacer",
 		);
@@ -1226,7 +1226,7 @@ export async function undoSession(
 			.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
 			.limit(UNDO_SESSION_MAX + 1);
 		if (rows.length > UNDO_SESSION_MAX)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				`La sesión tiene más de ${UNDO_SESSION_MAX} cambios; deshaz por evento (eventId)`,
 				{ field: "sessionId", max: UNDO_SESSION_MAX },
@@ -1244,7 +1244,7 @@ export async function undoSession(
 				result = await undoGroup(ctx, actor, tx, e, touched, access);
 			} catch (err) {
 				// A task the actor cannot see: nothing is done and nothing is said about it.
-				if (err instanceof PulsoError && err.code === "not_found") continue;
+				if (err instanceof OcicatError && err.code === "not_found") continue;
 				throw err;
 			}
 			for (const m of result.members) handled.add(m.id);
@@ -1259,7 +1259,7 @@ export async function undoSession(
 }
 
 const exactlyOne = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		"Indica eventId o sessionId, solo uno de los dos",
 		{ field: "eventId", fields: ["eventId", "sessionId"] },

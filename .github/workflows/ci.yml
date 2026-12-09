@@ -34,7 +34,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: End-to-end on SQLite (PostgreSQL runs in the postgres job)
         env:
-          PULSO_E2E_DB: sqlite
+          OCICAT_E2E_DB: sqlite
         run: pnpm e2e
       - name: Budget of a project with a thousand tasks
         run: pnpm check:perf
@@ -59,7 +59,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: The image, as anyone builds it
-        run: docker build -t pulso:check --build-arg PULSO_VERSION=0.0.0-ci .
+        run: docker build -t ocicat:check --build-arg OCICAT_VERSION=0.0.0-ci .
       - name: Image, compose with Caddy and MinIO, compose with PostgreSQL
         run: pnpm check:docker --postgres
       - name: Memory budget in the image
@@ -86,7 +86,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      PULSO_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      OCICAT_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -95,7 +95,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%
+      - run: pnpm --filter @ocicat/core test:postgres --maxWorkers=50%
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -114,7 +114,7 @@ jobs:
           --health-retries 20
     env:
       # The one PostgreSQL of the job: tests, e2e and budgets make their own databases on it.
-      PULSO_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      OCICAT_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -126,18 +126,18 @@ jobs:
       # Every core and server test on PostgreSQL, twice: in PGlite, and through postgres-js
       # (the server's client) against the service. Half the cores: one PGlite per test file
       # and worker took ~5.8 GB with the default workers.
-      - run: pnpm --filter @cactusdeck/pulso-core test:pg --maxWorkers=50%
-      - run: pnpm --filter @cactusdeck/pulso-server test:pg --maxWorkers=50%
-      - run: pnpm --filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%
-      - run: pnpm --filter @cactusdeck/pulso-server test:postgres --maxWorkers=50%
+      - run: pnpm --filter @ocicat/core test:pg --maxWorkers=50%
+      - run: pnpm --filter @ocicat/server test:pg --maxWorkers=50%
+      - run: pnpm --filter @ocicat/core test:postgres --maxWorkers=50%
+      - run: pnpm --filter @ocicat/server test:postgres --maxWorkers=50%
       # A bulk_update and a session undo hold the single writer queue for their whole
       # transaction: R1 and the undo of 300 events with their strict ceilings on the real
       # service (test:postgres above only gives them the lax ones).
       - name: Budget of a bulk_update of 200 tasks with mail (R1) and a session undo of 300 events, on PostgreSQL
         env:
-          PULSO_PERF: "1"
-          PULSO_TEST_DB: postgres
-        run: pnpm --filter @cactusdeck/pulso-core exec vitest run src/services/noticeMail.perf.test.ts src/services/undoSession.perf.test.ts --silent=false
+          OCICAT_PERF: "1"
+          OCICAT_TEST_DB: postgres
+        run: pnpm --filter @ocicat/core exec vitest run src/services/noticeMail.perf.test.ts src/services/undoSession.perf.test.ts --silent=false
       - name: Cache Playwright browsers
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -146,11 +146,11 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: End-to-end, the light-es-pg chain
         env:
-          PULSO_E2E_DB: postgres
+          OCICAT_E2E_DB: postgres
         run: pnpm e2e
       - name: Budget of a project with a thousand tasks, on PostgreSQL
         env:
-          PULSO_PERF_DB: postgres
+          OCICAT_PERF_DB: postgres
         run: pnpm check:perf
       - name: Memory budget with the PostgreSQL pool open
         run: pnpm check:rss --postgres

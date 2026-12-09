@@ -1,4 +1,4 @@
-import type { ImportJobDTO, ImportResult } from "@cactusdeck/pulso-shared";
+import type { ImportJobDTO, ImportResult } from "@ocicat/shared";
 import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import { useLocale, useT } from "../../i18n";

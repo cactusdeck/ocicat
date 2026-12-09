@@ -1,4 +1,4 @@
-import { createComment, runTx } from "@cactusdeck/pulso-core";
+import { createComment, runTx } from "@ocicat/core";
 import * as realDb from "../db";
 import * as realHost from "../extensions/host";
 import type { ExtEnv, Extension, HostApi } from "../extensions/types";
@@ -17,7 +17,7 @@ const never = () => new Promise<never>(() => {});
 const nap = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
 const has = (what: string) =>
-	(process.env.PULSO_PROBE ?? "").split(",").includes(what);
+	(process.env.OCICAT_PROBE ?? "").split(",").includes(what);
 
 function probe(): Extension {
 	return {

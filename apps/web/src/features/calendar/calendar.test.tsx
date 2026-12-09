@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { todayISO } from "../../api/today";
@@ -423,7 +423,9 @@ describe("moving a due date", () => {
 				}),
 			).toHaveFocus(),
 		);
-		expect(document.getElementById("pulso-live")?.textContent).toMatch(/PUL-1/);
+		expect(document.getElementById("ocicat-live")?.textContent).toMatch(
+			/PUL-1/,
+		);
 	});
 
 	it("cancelling sends nothing, gives the focus back to the menu, and the next opening starts from the task's date", async () => {

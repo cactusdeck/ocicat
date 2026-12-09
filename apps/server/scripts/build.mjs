@@ -1,6 +1,6 @@
-// Bundles the server into dist/main.js and the `pulso` command line into
+// Bundles the server into dist/main.js and the `ocicat` command line into
 // dist/cli.js (beside main.js; `node scripts/build.mjs <main outfile>`).
-// Workspace packages (@cactusdeck/*) and their pure-JS deps (zod) are inlined,
+// Workspace packages (@ocicat/*) and their pure-JS deps (zod) are inlined,
 // so plain `node dist/main.js` needs no build step in core/shared. The
 // server's own runtime dependencies stay external (they are installed next to
 // it and some are native).
@@ -12,12 +12,12 @@ const pkg = JSON.parse(
 	readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 );
 const external = Object.keys(pkg.dependencies).filter(
-	(d) => !d.startsWith("@cactusdeck/"),
+	(d) => !d.startsWith("@ocicat/"),
 );
 
 const outfile = process.argv[2] ?? "dist/main.js";
 const common = {
-	define: { __PULSO_VERSION__: JSON.stringify(pkg.version) },
+	define: { __OCICAT_VERSION__: JSON.stringify(pkg.version) },
 	bundle: true,
 	platform: "node",
 	target: "node22",
@@ -29,7 +29,7 @@ const common = {
 
 await build({ ...common, entryPoints: ["src/main.ts"], outfile });
 
-// Linked as /usr/local/bin/pulso in the image: a shebang and the executable bit.
+// Linked as /usr/local/bin/ocicat in the image: a shebang and the executable bit.
 const cli = join(dirname(outfile), "cli.js");
 await build({
 	...common,

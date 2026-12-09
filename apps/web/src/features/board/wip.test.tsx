@@ -1,4 +1,4 @@
-import type { LiveEvent, StatusDTO } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, StatusDTO } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";

@@ -1,4 +1,4 @@
-import type { AgentDTO } from "@cactusdeck/pulso-shared";
+import type { AgentDTO } from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { useSetAgentWebhook } from "../../api/agents";
 import { ApiError } from "../../api/client";

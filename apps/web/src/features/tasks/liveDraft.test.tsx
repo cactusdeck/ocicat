@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
@@ -68,7 +68,7 @@ const patches = (db: {
 	calls: { method: string; path: string; body: unknown }[];
 }) => db.calls.filter((c) => c.method === "PATCH" && c.path === "/tasks/t1");
 
-afterEach(() => document.getElementById("pulso-live")?.remove());
+afterEach(() => document.getElementById("ocicat-live")?.remove());
 
 describe("a description draft", () => {
 	it("is never overwritten by someone else's change: it stays, a notice says so, and saving still works", async () => {
@@ -94,9 +94,9 @@ describe("a description draft", () => {
 			"My draft",
 		);
 		expect(screen.getByRole("textbox", { name: "Descripción" })).toHaveFocus();
-		expect(document.getElementById("pulso-live")?.textContent).toBe("");
+		expect(document.getElementById("ocicat-live")?.textContent).toBe("");
 		await waitFor(() =>
-			expect(document.getElementById("pulso-live")?.textContent).toBe(
+			expect(document.getElementById("ocicat-live")?.textContent).toBe(
 				"Esta tarea cambió mientras editabas",
 			),
 		);

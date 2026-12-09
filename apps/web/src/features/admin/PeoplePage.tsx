@@ -1,4 +1,4 @@
-import type { AdminUserDTO } from "@cactusdeck/pulso-shared";
+import type { AdminUserDTO } from "@ocicat/shared";
 import { useEffect, useState } from "react";
 import {
 	useCreateUserResetLink,

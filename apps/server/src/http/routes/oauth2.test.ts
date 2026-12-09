@@ -3,7 +3,7 @@ import type {
 	ConsentRequestDTO,
 	TokenDTO,
 	TokenResponse,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { runMaintenance } from "../../jobs";
 import { bearer, mintToken } from "../../testing/bearer";
@@ -315,11 +315,11 @@ describe("GET /oauth/authorize", () => {
 	it("accepts resource only when it is this server's MCP URL", async () => {
 		const s = await boot();
 		const ok = await s.requestFor(s.ana, {
-			resource: "https://pulso.test/mcp",
+			resource: "https://ocicat.test/mcp",
 		});
 		expect(ok.location).toMatch(/^\/oauth\/consent\?request_id=/);
 		const bad = await s.requestFor(s.ana, {
-			resource: "https://pulso.test/other",
+			resource: "https://ocicat.test/other",
 		});
 		expect(bad.location).toContain("error=invalid_target");
 	});
@@ -336,7 +336,7 @@ describe("GET /oauth/authorize", () => {
 		const next = new URL(location, "https://x").searchParams.get("next") ?? "";
 		expect(sanitizeNext(next)).toBe(next);
 		expect(next.startsWith("/oauth/authorize?")).toBe(true);
-		const back = new URL(next, "https://pulso.test").searchParams;
+		const back = new URL(next, "https://ocicat.test").searchParams;
 		expect(back.get("client_id")).toBe(s.clientId);
 		expect(back.get("redirect_uri")).toBe(REDIRECT);
 		expect(back.get("state")).toBe("st 1&x");
@@ -687,7 +687,7 @@ describe("POST /oauth/token (authorization_code)", () => {
 		expect(wrongResource.status).toBe(400);
 		expect(wrongResource.body.error).toBe("invalid_target");
 		const okResource = await s.exchange(code, {
-			resource: "https://pulso.test/mcp",
+			resource: "https://ocicat.test/mcp",
 		});
 		expect(okResource.status).toBe(200);
 		const wrongType = await s.anon().post<OAuthErr>("/oauth/token", "x", {
@@ -874,7 +874,7 @@ describe("round 1 fixes", () => {
 		expect(bad.status).toBe(400);
 		expect(bad.body.error).toBe("invalid_target");
 		const ok = await s.refresh(first.body.refresh_token ?? "", {
-			resource: "https://pulso.test/mcp",
+			resource: "https://ocicat.test/mcp",
 		});
 		expect(ok.status).toBe(200);
 	});

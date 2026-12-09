@@ -1,7 +1,4 @@
-import {
-	type AdminWorkspaceDTO,
-	CreateWorkspaceInput,
-} from "@cactusdeck/pulso-shared";
+import { type AdminWorkspaceDTO, CreateWorkspaceInput } from "@ocicat/shared";
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {

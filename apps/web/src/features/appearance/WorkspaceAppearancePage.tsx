@@ -1,5 +1,5 @@
 import { useWorkspaceAppearance } from "../../api/appearance";
-import { usePulsoJson } from "../../api/queries";
+import { useOcicatJson } from "../../api/queries";
 import { useT } from "../../i18n";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
@@ -13,7 +13,7 @@ export default function WorkspaceAppearancePage() {
 	const t = useT();
 	const { workspace } = useShell();
 	const appearance = useWorkspaceAppearance(workspace?.id);
-	const instance = usePulsoJson();
+	const instance = useOcicatJson();
 	useDocumentTitle(t("appearance.title"), workspace?.name);
 	if (!workspace) return null;
 	if (appearance.isError || instance.isError)

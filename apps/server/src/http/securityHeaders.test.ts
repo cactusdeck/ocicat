@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { createTestCtx } from "@ocicat/core/testing";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { tempDir, testConfig } from "../testing";
@@ -9,7 +9,7 @@ import { createApp } from "./app";
 import { createStaticCompression, staticCompression } from "./securityHeaders";
 import type { GzipKey } from "./static";
 
-const BIG_JS = `${"export const x = 'pulso';\n".repeat(200)}`;
+const BIG_JS = `${"export const x = 'ocicat';\n".repeat(200)}`;
 
 async function makeApp(publicUrl: string) {
 	const webDir = join(tempDir(), "web");
@@ -27,7 +27,7 @@ const gz = { "accept-encoding": "gzip" };
 
 describe("content security policy", () => {
 	it("index.html carries the exact policy with the installation's wss:// host", async () => {
-		const app = await makeApp("https://pulso.example.com");
+		const app = await makeApp("https://ocicat.example.com");
 		const res = await app.request("/");
 		expect(res.headers.get("content-security-policy")).toBe(
 			[
@@ -36,7 +36,7 @@ describe("content security policy", () => {
 				"style-src 'self' 'unsafe-inline'",
 				"img-src 'self' blob: data: https://avatars.githubusercontent.com https://*.googleusercontent.com",
 				"font-src 'self'",
-				"connect-src 'self' wss://pulso.example.com",
+				"connect-src 'self' wss://ocicat.example.com",
 				"object-src 'none'",
 				"base-uri 'none'",
 				"frame-ancestors 'none'",
@@ -63,7 +63,7 @@ describe("content security policy", () => {
 	});
 
 	it("also covers /theme.css, /.well-known and static files, but not /api, /mcp or /brand", async () => {
-		const app = await makeApp("https://pulso.example.com");
+		const app = await makeApp("https://ocicat.example.com");
 		for (const path of [
 			"/theme.css",
 			"/.well-known/ocicat.json",
@@ -83,7 +83,7 @@ describe("content security policy", () => {
 
 describe("compression", () => {
 	it("gzips the web's static files, theme.css and ocicat.json", async () => {
-		const app = await makeApp("https://pulso.example.com");
+		const app = await makeApp("https://ocicat.example.com");
 		const js = await app.request("/assets/x.js", { headers: gz });
 		expect(js.headers.get("content-encoding")).toBe("gzip");
 		expect(gunzipSync(Buffer.from(await js.arrayBuffer())).toString()).toBe(
@@ -151,7 +151,7 @@ describe("compression", () => {
 	});
 
 	it("never compresses /api, /mcp or /brand", async () => {
-		const app = await makeApp("https://pulso.example.com");
+		const app = await makeApp("https://ocicat.example.com");
 		for (const path of ["/api/v1/instance", "/api/v1/health", "/mcp"]) {
 			const res = await app.request(path, { headers: gz });
 			expect(res.headers.get("content-encoding"), path).toBeNull();

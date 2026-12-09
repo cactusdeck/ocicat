@@ -1,4 +1,4 @@
-import type { ColorName } from "@cactusdeck/pulso-shared";
+import type { ColorName } from "@ocicat/shared";
 import type { CSSProperties } from "react";
 
 /** Points `--c` and `--c-soft` at a palette color, for CSS that paints with them. */

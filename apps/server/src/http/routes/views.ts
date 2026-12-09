@@ -1,13 +1,5 @@
-import {
-	createView,
-	deleteView,
-	listViews,
-	updateView,
-} from "@cactusdeck/pulso-core";
-import type {
-	CreateViewInput,
-	UpdateViewInput,
-} from "@cactusdeck/pulso-shared";
+import { createView, deleteView, listViews, updateView } from "@ocicat/core";
+import type { CreateViewInput, UpdateViewInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

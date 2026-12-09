@@ -2,7 +2,7 @@ import type {
 	PublicBoardDTO,
 	PublicCardDTO,
 	PublicColumnDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type ReactNode, useEffect } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "../../api/client";
@@ -26,7 +26,7 @@ import { formatCalendarDate } from "../tasks/taskDates";
 import styles from "./PublicBoard.module.css";
 
 /** Read by `scripts/check-bundle.mjs`: this string must be in the page's chunk and never in the initial JavaScript. */
-const CHUNK_MARKER = "pulso-public-board";
+const CHUNK_MARKER = "ocicat-public-board";
 
 /**
  * `/public/:token`: a project's board as anyone with its link sees it — no session, no shell, no

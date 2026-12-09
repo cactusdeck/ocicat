@@ -2,7 +2,7 @@ import {
 	type Locale,
 	NOTIFICATION_KINDS,
 	type NotificationKind,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx, MailMessage } from "../ctx";
 import {

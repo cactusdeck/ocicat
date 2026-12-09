@@ -1,5 +1,5 @@
 import type { Server } from "node:net";
-import { afterCommitIdle, type Ctx } from "@cactusdeck/pulso-core";
+import { afterCommitIdle, type Ctx } from "@ocicat/core";
 import type { ExtensionHost } from "./extensions/host";
 import { ANSWERS_MARGIN_MS, IN_FLIGHT_WAIT_MS, type Intake } from "./intake";
 
@@ -25,7 +25,7 @@ export type ShutdownSteps = {
  * The server's way out, in order:
  * 1. at once, before any await, nothing new is taken, no module is activated
  *    any more and the 5 s of what is in flight in the module start;
- * 2. Pulso's own work stops, whatever was in flight ends (the server still
+ * 2. Ocicat's own work stops, whatever was in flight ends (the server still
  *    answers 503 to whoever comes) and the server stops, all with the
  *    extension still plugged in: its policy and its hook decide until there is
  *    nothing left to decide;

@@ -463,7 +463,7 @@ describe("deleteStatus with many tasks", () => {
 	it("moves 1,200 live tasks with one event each", async () => {
 		const { ctx, ana, project, byName } = await setupProject();
 		const from = byName("En curso");
-		const { generateNKeysBetween } = await import("@cactusdeck/pulso-shared");
+		const { generateNKeysBetween } = await import("@ocicat/shared");
 		const ranks = generateNKeysBetween(null, null, 1200);
 		await ctx.db.insert(tasks).values(
 			ranks.map((rank, i) => ({
@@ -489,7 +489,7 @@ describe("deleteStatus with many tasks", () => {
 	async function seedMany(n: number) {
 		const s = await setupProject();
 		const from = s.byName("En curso");
-		const { generateNKeysBetween } = await import("@cactusdeck/pulso-shared");
+		const { generateNKeysBetween } = await import("@ocicat/shared");
 		const ranks = generateNKeysBetween(null, null, n);
 		for (let i = 0; i < n; i += 100)
 			await s.ctx.db.insert(tasks).values(

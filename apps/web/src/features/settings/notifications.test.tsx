@@ -161,7 +161,7 @@ describe("'Ajustes → Personal → Avisos'", () => {
 		const { user, db } = await open();
 		const notices = await section();
 		expect(
-			notices.getByText(/Tu bandeja de Pulso recibe siempre todos los avisos/),
+			notices.getByText(/Tu bandeja de Ocicat recibe siempre todos los avisos/),
 		).toBeInTheDocument();
 		const states = [
 			"Menciones",

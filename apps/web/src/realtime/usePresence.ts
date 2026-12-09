@@ -1,4 +1,4 @@
-import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, PresenceScope } from "@ocicat/shared";
 import { useEffect, useState } from "react";
 import { useRealtime, useRealtimeEvents } from "./RealtimeProvider";
 

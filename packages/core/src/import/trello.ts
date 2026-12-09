@@ -4,7 +4,7 @@ import {
 	type StatusCategory,
 	type Text,
 	TRELLO_ARCHIVED_STATUS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { readJsonObject } from "./jsonStream";
 import {
 	assignProjectKeys,

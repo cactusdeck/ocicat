@@ -131,7 +131,7 @@ describe("ThemeDTO", () => {
 	const theme = {
 		version: 3,
 		workspaceId: null,
-		name: "Pulso",
+		name: "Ocicat",
 		accent: "#1a7f55",
 		colors,
 		adjusted,

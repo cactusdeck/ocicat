@@ -1,5 +1,5 @@
-import { createTask, setProjectArchived } from "@cactusdeck/pulso-core";
-import type { PublicBoardDTO, PublicLinkDTO } from "@cactusdeck/pulso-shared";
+import { createTask, setProjectArchived } from "@ocicat/core";
+import type { PublicBoardDTO, PublicLinkDTO } from "@ocicat/shared";
 import { describe, expect, it, vi } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";

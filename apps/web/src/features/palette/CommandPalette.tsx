@@ -1,4 +1,4 @@
-import type { ProjectDTO, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDTO, TaskSummaryDTO } from "@ocicat/shared";
 import {
 	type KeyboardEvent,
 	type RefObject,
@@ -36,7 +36,7 @@ const REFERENCE = /^[a-z][a-z0-9]*-\d+$/i;
 const optionIdOf = (list: string, id: string) => `${list}-${id}`;
 
 /** Only the palette's chunk contains this: the bundle check looks for it in the initial JavaScript. */
-export const CHUNK_MARKER = "pulso-command-palette";
+export const CHUNK_MARKER = "ocicat-command-palette";
 
 type Item =
 	| { kind: "command"; id: string; group: string; command: Command }

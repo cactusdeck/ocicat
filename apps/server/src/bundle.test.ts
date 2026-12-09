@@ -36,9 +36,9 @@ it("the built bundle reports its version without a package.json next to dist/", 
 		cwd: scratch,
 		env: {
 			PATH: process.env.PATH,
-			PULSO_PUBLIC_URL: `http://localhost:${port}`,
+			OCICAT_PUBLIC_URL: `http://localhost:${port}`,
 			PORT: String(port),
-			PULSO_DATA_DIR: tempDir(),
+			OCICAT_DATA_DIR: tempDir(),
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -53,5 +53,5 @@ it("the built bundle reports its version without a package.json next to dist/", 
 		child?.on("exit", () => resolve(text));
 		setTimeout(() => reject(new Error(`timeout: ${text}`)), 15000);
 	});
-	expect(output).toContain(`Pulso ${version} listening`);
+	expect(output).toContain(`Ocicat ${version} listening`);
 }, 30000);

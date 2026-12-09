@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import { cycles } from "../db/schema";
@@ -8,7 +8,7 @@ import { loadProjectFor, type ProjectRow } from "./projects";
 export type CycleRow = typeof cycles.$inferSelect;
 
 export const cycleNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese ciclo",
 		en: "We could not find that cycle",
 	});
@@ -41,7 +41,7 @@ export async function loadCycleFor(
 		);
 		return { cycle, project };
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw cycleNotFound();
 		throw e;
 	}

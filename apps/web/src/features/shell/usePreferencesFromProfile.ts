@@ -1,4 +1,4 @@
-import type { UserDTO } from "@cactusdeck/pulso-shared";
+import type { UserDTO } from "@ocicat/shared";
 import { useEffect } from "react";
 import { useDensity } from "../../app/density";
 import { useTheme } from "../../app/theme";

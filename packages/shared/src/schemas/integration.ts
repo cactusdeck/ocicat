@@ -3,7 +3,7 @@ import { trimmed } from "./common";
 
 /**
  * Integrations → GitHub: a workspace connects a repository by pasting, in
- * GitHub's webhook settings, the events address and the secret Pulso shows
+ * GitHub's webhook settings, the events address and the secret Ocicat shows
  * once. Pull requests and commits that name a task (`PUL-12`) are linked to
  * it and, if the integration says so, move it.
  */
@@ -23,13 +23,13 @@ export const GithubIntegrationDTO = z.object({
 	workspaceId: z.string(),
 	/** A name for people, usually `owner/repo`. */
 	label: z.string(),
-	/** Where GitHub posts: `PULSO_PUBLIC_URL/api/v1/integrations/github/<id>/events`. */
+	/** Where GitHub posts: `OCICAT_PUBLIC_URL/api/v1/integrations/github/<id>/events`. */
 	eventsUrl: z.string(),
 	/** An opened (not draft) pull request starts its tasks. */
 	moveOnOpen: z.boolean(),
 	/** A merged pull request finishes its tasks. */
 	moveOnMerge: z.boolean(),
-	/** When GitHub last reached Pulso with a valid signature (ms); `null` before. */
+	/** When GitHub last reached Ocicat with a valid signature (ms); `null` before. */
 	lastEventAt: z.number().nullable(),
 	createdAt: z.number(),
 });
@@ -94,7 +94,7 @@ export const TaskLinkDTO = z.object({
 export type TaskLinkDTO = z.infer<typeof TaskLinkDTO>;
 
 /**
- * The parts of GitHub's event bodies Pulso reads (the rest is ignored). Links
+ * The parts of GitHub's event bodies Ocicat reads (the rest is ignored). Links
  * must be https: they end up as links in the task's page.
  */
 const HttpsUrl = z

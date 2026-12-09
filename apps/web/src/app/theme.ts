@@ -1,4 +1,4 @@
-import type { ThemePref } from "@cactusdeck/pulso-shared";
+import type { ThemePref } from "@ocicat/shared";
 import { useSyncExternalStore } from "react";
 
 export type { ThemePref };

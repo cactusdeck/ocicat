@@ -1,11 +1,11 @@
-import { usePulsoJson, useWorkspaceTheme } from "../api/queries";
+import { useOcicatJson, useWorkspaceTheme } from "../api/queries";
 import { useTheme } from "../app/theme";
 import { useT } from "../i18n";
 import styles from "./BrandMark.module.css";
 
 /**
  * The name the server wrote into `index.html` (`<meta name="ocicat-name">`): what the mark shows
- * until `ocicat.json` arrives, so it never flashes "Pulso" on an installation with another name.
+ * until `ocicat.json` arrives, so it never flashes "Ocicat" on an installation with another name.
  */
 function nameFromPage(): string | null {
 	if (typeof document === "undefined") return null;
@@ -17,7 +17,7 @@ function nameFromPage(): string | null {
 
 /**
  * The installation's mark and name. A logo (the dark one in dark mode, the light one when there is
- * no dark one) replaces the Pulso tile; with none, the tile stays, in the accent color. Inside a
+ * no dark one) replaces the Ocicat tile; with none, the tile stays, in the accent color. Inside a
  * workspace (`workspaceId`) the workspace's own logos win. The name is the installation's, while
  * `ocicat.json` is on its way the app's.
  */
@@ -30,7 +30,7 @@ export function BrandMark({
 }) {
 	const t = useT();
 	const { resolved } = useTheme();
-	const instance = usePulsoJson().data;
+	const instance = useOcicatJson().data;
 	const workspace = useWorkspaceTheme(workspaceId).data;
 	const theme =
 		workspace && workspace.workspaceId === workspaceId

@@ -3,7 +3,7 @@ import {
 	type LicenseProblem,
 	type LicenseStatus,
 	type UserDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 
@@ -38,11 +38,11 @@ const MESSAGES: Record<LicenseProblem, string> = {
 	malformed: "El archivo o la clave no tiene el formato esperado.",
 	too_large: "El archivo supera el máximo de 10 MB.",
 	unknown_key:
-		"Está firmado con una clave que esta versión de Pulso no conoce.",
+		"Está firmado con una clave que esta versión de Ocicat no conoce.",
 	bad_signature: "La firma no es válida: el archivo o la clave fue modificado.",
 	bad_files: "Los archivos del módulo no coinciden con su manifiesto.",
-	other_version: "Este módulo es para otra versión de Pulso.",
-	other_api: "Este módulo usa otra versión del contrato de módulos de Pulso.",
+	other_version: "Este módulo es para otra versión de Ocicat.",
+	other_api: "Este módulo usa otra versión del contrato de módulos de Ocicat.",
 	no_license: "Falta una clave de licencia válida para activar el módulo.",
 	after_updates:
 		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
@@ -77,7 +77,7 @@ export function licenseHandlers(db: FakeDb, h: LicenseHandlerHelpers) {
 	};
 	const refuse = (problem: LicenseProblem, details: object = {}) =>
 		h.err(422, "validation", MESSAGES[problem], { problem, ...details });
-	/** `<major>.<minor>` of the Pulso that runs. */
+	/** `<major>.<minor>` of the Ocicat that runs. */
 	const minor = () =>
 		/^(\d+\.\d+)\./.exec(db.instance.version)?.[1] ?? db.instance.version;
 	const answer = () => {

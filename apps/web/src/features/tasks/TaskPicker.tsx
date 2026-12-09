@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO } from "@ocicat/shared";
 import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";

@@ -1,4 +1,4 @@
-import { PulsoError, type Text } from "@cactusdeck/pulso-shared";
+import { OcicatError, type Text } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { workspaces } from "../db/schema";
@@ -26,7 +26,7 @@ export const TOKEN_WRITES_PAUSED_REASON = "token_writes_paused";
 
 /** What `assertCan` throws for a token write the pause stops. */
 export const tokenWritesPausedError = () =>
-	new PulsoError("forbidden", TOKEN_WRITES_PAUSED, {
+	new OcicatError("forbidden", TOKEN_WRITES_PAUSED, {
 		reason: TOKEN_WRITES_PAUSED_REASON,
 	});
 
@@ -111,7 +111,7 @@ export async function setTokenWriteGuard(
 		.where(eq(workspaces.id, workspaceId))
 		.limit(1);
 	if (!ws)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos ese espacio de trabajo",
 			en: "We could not find that workspace",
 		});

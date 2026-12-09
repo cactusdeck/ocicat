@@ -5,7 +5,7 @@ import {
 	STATUS_CATEGORIES,
 	type StatusCategory,
 	TRELLO_ARCHIVED_STATUS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useStartImport } from "../../api/imports";
@@ -372,7 +372,7 @@ export function ImportReview({
 	);
 }
 
-/** The statuses of one project of the file, each with its Pulso category. */
+/** The statuses of one project of the file, each with its Ocicat category. */
 function StatusGroup({
 	project,
 	preview,

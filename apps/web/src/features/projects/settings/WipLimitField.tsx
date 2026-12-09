@@ -1,4 +1,4 @@
-import { WIP_LIMIT_MAX, WipLimit } from "@cactusdeck/pulso-shared";
+import { WIP_LIMIT_MAX, WipLimit } from "@ocicat/shared";
 import { useState } from "react";
 import { useT } from "../../../i18n";
 import { Input } from "../../../ui";

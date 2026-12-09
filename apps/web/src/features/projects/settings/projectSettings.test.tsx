@@ -58,7 +58,7 @@ describe("project settings: routes", () => {
 		const { path } = await renderApp("/w/acme/p/PUL/settings/access", {
 			db: asGuest,
 		});
-		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await screen.findByRole("heading", { level: 1, name: "Ocicat" });
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL"));
 	});
 
@@ -88,7 +88,7 @@ describe("general page", () => {
 		const { user, db, path } = await renderApp("/w/acme/p/PUL/settings");
 		const name = await screen.findByRole("textbox", { name: /Nombre/ });
 		await user.clear(name);
-		await user.type(name, "Pulso web");
+		await user.type(name, "Ocicat web");
 		const key = screen.getByRole("textbox", { name: /Clave/ });
 		await user.clear(key);
 		await user.type(key, "WEB");
@@ -102,7 +102,7 @@ describe("general page", () => {
 			expect(lastCall(db)).toMatchObject({
 				method: "PATCH",
 				path: "/projects/p1",
-				body: { name: "Pulso web", key: "WEB" },
+				body: { name: "Ocicat web", key: "WEB" },
 			}),
 		);
 		await waitFor(() => expect(path()).toBe("/w/acme/p/WEB/settings"));
@@ -464,7 +464,7 @@ describe("access page", () => {
 			db: { ...restricted, session: "u2" },
 		});
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Pulso" }),
+			await screen.findByRole("heading", { level: 1, name: "Ocicat" }),
 		).toBeInTheDocument();
 	});
 

@@ -7,11 +7,8 @@ import {
 	pingWebhook,
 	redeliver,
 	updateWebhook,
-} from "@cactusdeck/pulso-core";
-import type {
-	CreateWebhookInput,
-	UpdateWebhookInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { CreateWebhookInput, UpdateWebhookInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import { selfGuard, webhookAddressCheck } from "../../webhooks";
 import type { RouteDeps } from "../app";

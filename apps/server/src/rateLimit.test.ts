@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { createRateLimiter } from "./rateLimit";
 
@@ -12,7 +12,7 @@ describe("createRateLimiter", () => {
 		});
 		limiter.hit("a");
 		limiter.hit("a");
-		expect(() => limiter.hit("a")).toThrow(PulsoError);
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
 		limiter.hit("b");
 		now = 1001;
 		limiter.hit("a");
@@ -29,8 +29,8 @@ describe("createRateLimiter", () => {
 			limiter.hit("a");
 			expect.unreachable();
 		} catch (e) {
-			expect((e as PulsoError).code).toBe("rate_limited");
-			expect((e as PulsoError).details).toEqual({ retryAfterSeconds: 1 });
+			expect((e as OcicatError).code).toBe("rate_limited");
+			expect((e as OcicatError).details).toEqual({ retryAfterSeconds: 1 });
 		}
 	});
 
@@ -43,7 +43,7 @@ describe("createRateLimiter", () => {
 		limiter.hit("a");
 		limiter.clear("a");
 		limiter.hit("a");
-		expect(() => limiter.hit("a")).toThrow(PulsoError);
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
 	});
 
 	it("prunes expired entries so memory stays bounded", () => {

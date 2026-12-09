@@ -9,14 +9,14 @@ Esta guía es para quien administra la instalación y para quien escribe el mód
 ## La clave
 
 - Se pega entera, tal como llegó. Pulso comprueba su firma y muestra el comprador, la edición, hasta cuándo tiene actualizaciones y los **últimos 6 caracteres**. La clave entera no vuelve a mostrarse: no sale en la pantalla, en las respuestas de la API, en el registro (tampoco cuando falla al guardarse: el error dice solo que no se pudo), en los eventos de administración ni en las exportaciones.
-- Se guarda **cifrada** con la clave de la instalación (`secret.key`, como la contraseña del correo) en los ajustes de la instalación, dentro de la base de datos: va con la base en las copias (`pulso backup` en SQLite; `pg_dump` en PostgreSQL), y ni la base ni su copia la llevan en claro. Una clave guardada en claro por una versión anterior se cifra sola al arrancar.
-- Para leerla hace falta **el mismo `secret.key`**: guárdalo con las copias (`pulso backup` y `pulso backup --files-only` lo llevan). Si restauras la base sin el suyo, Pulso arranca sin clave (lo dice en el registro y el módulo queda inactivo): vuelve a pegarla en Administración → Licencia.
+- Se guarda **cifrada** con la clave de la instalación (`secret.key`, como la contraseña del correo) en los ajustes de la instalación, dentro de la base de datos: va con la base en las copias (`ocicat backup` en SQLite; `pg_dump` en PostgreSQL), y ni la base ni su copia la llevan en claro. Una clave guardada en claro por una versión anterior se cifra sola al arrancar.
+- Para leerla hace falta **el mismo `secret.key`**: guárdalo con las copias (`ocicat backup` y `ocicat backup --files-only` lo llevan). Si restauras la base sin el suyo, Pulso arranca sin clave (lo dice en el registro y el módulo queda inactivo): vuelve a pegarla en Administración → Licencia.
 - Cuando terminan las actualizaciones, **lo instalado sigue funcionando**. Lo que cambia es qué módulos se aceptan: uno publicado después de esa fecha no se activa.
 - Quitar la clave desactiva el módulo y conserva su archivo y sus datos: vuelve a activarse al poner otra vez una clave válida.
 
 ## El módulo
 
-Un archivo `.pulsomod` de **10 MB** como mucho. Antes de cambiar nada, Pulso comprueba, en este orden:
+Un archivo `.ocicatmod` de **10 MB** como mucho. Antes de cambiar nada, Pulso comprueba, en este orden:
 
 1. la firma del archivo;
 2. que lleve exactamente los archivos firmados, ni uno más ni uno menos;
@@ -26,11 +26,11 @@ Un archivo `.pulsomod` de **10 MB** como mucho. Antes de cambiar nada, Pulso com
 
 Después lo importa desde esos bytes en memoria y lo activa **al momento**, sin reiniciar ni reinstalar. Un archivo rechazado no toca el módulo activo, y la pantalla dice por qué no se aceptó.
 
-- Se guarda en `<carpeta de datos>/extensions/module.pulsomod` (también con S3: el módulo va al disco de datos, como `secret.key`) y entra en `pulso backup`, en `pulso backup --files-only` y en `pulso restore`.
+- Se guarda en `<carpeta de datos>/extensions/module.ocicatmod` (también con S3: el módulo va al disco de datos, como `secret.key`) y entra en `ocicat backup`, en `ocicat backup --files-only` y en `ocicat restore`.
 - Sin clave, o fuera del periodo de actualizaciones, el módulo se guarda **inactivo** solo si no hay otro activo; la clave, después, lo activa. Con uno activo, se rechaza y el activo sigue.
 - **Quitar el módulo** lo desactiva y borra su archivo. Sus tablas y sus datos se quedan: si vuelve, los encuentra.
 - Al actualizar Pulso a otra versión menor, el módulo instalado queda inactivo (con sus datos) hasta que subas el de esa versión.
-- `PULSO_EXTENSION_DISABLED=1` arranca Pulso sin cargar el módulo, para salir de uno que no deja trabajar ([configuración](install/configuration.md#módulo-y-licencia)).
+- `OCICAT_EXTENSION_DISABLED=1` arranca Pulso sin cargar el módulo, para salir de uno que no deja trabajar ([configuración](install/configuration.md#módulo-y-licencia)).
 - El módulo corre **dentro** del proceso de Pulso, con acceso a todo: la firma dice de dónde viene, no lo encierra.
 
 ### Reemplazar el módulo

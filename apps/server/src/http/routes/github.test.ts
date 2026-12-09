@@ -1,9 +1,9 @@
 import { createHmac } from "node:crypto";
-import { createTask, getTaskById, integrations } from "@cactusdeck/pulso-core";
+import { createTask, getTaskById, integrations } from "@ocicat/core";
 import {
 	type CreatedGithubIntegrationDTO,
 	GithubIntegrationDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";

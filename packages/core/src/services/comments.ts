@@ -4,13 +4,13 @@ import {
 	CreateCommentInput as CreateCommentInputSchema,
 	extractMentionIds,
 	MAX_MENTIONS_PER_COMMENT,
-	PulsoError,
+	OcicatError,
 	REACTIONS,
 	type Reaction,
 	ReactionEmoji,
 	type UpdateCommentInput,
 	UpdateCommentInput as UpdateCommentInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { commentMentions, commentReactions, comments } from "../db/schema";
@@ -28,7 +28,7 @@ import { parseInput } from "./validate";
 export type CommentRow = typeof comments.$inferSelect;
 
 const commentNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese comentario",
 		en: "We could not find that comment",
 	});
@@ -111,7 +111,7 @@ async function assertMentionable(
 		if (!ok) invalid.push(userId);
 	}
 	if (invalid.length > 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Solo puedes mencionar a personas con acceso a este proyecto",
@@ -123,7 +123,7 @@ async function assertMentionable(
 
 function assertFewMentions(ids: string[]) {
 	if (ids.length > MAX_MENTIONS_PER_COMMENT)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: `Un comentario admite como máximo ${MAX_MENTIONS_PER_COMMENT} menciones distintas`,
@@ -231,7 +231,7 @@ async function loadCommentFor(
 		);
 		return { comment, task, project };
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw commentNotFound();
 		throw e;
 	}
@@ -252,7 +252,7 @@ export async function updateComment(
 			tx,
 		);
 		if (actor.kind !== "user" || comment.authorId !== actor.userId)
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: "Solo quien escribió el comentario puede editarlo",
 				en: "Only the author of the comment can edit it",
 			});
@@ -321,7 +321,7 @@ export async function deleteComment(
 				tx,
 			))
 		)
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: "Solo quien escribió el comentario o quien administra el espacio puede borrarlo",
 				en: "Only the author of the comment or a workspace administrator can delete it",
 			});
@@ -347,7 +347,7 @@ export async function setReaction(
 			tx,
 		);
 		if (actor.kind !== "user")
-			throw new PulsoError("forbidden", {
+			throw new OcicatError("forbidden", {
 				es: "Solo las personas pueden reaccionar",
 				en: "Only people can react",
 			});

@@ -1,5 +1,5 @@
-import { createTask, schema } from "@cactusdeck/pulso-core";
-import { z } from "@cactusdeck/pulso-shared";
+import { createTask, schema } from "@ocicat/core";
+import { z } from "@ocicat/shared";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shutdownInOrder } from "../shutdown";

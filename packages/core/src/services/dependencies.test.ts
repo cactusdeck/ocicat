@@ -1,4 +1,4 @@
-import { generateNKeysBetween } from "@cactusdeck/pulso-shared";
+import { generateNKeysBetween } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { taskRelations, tasks } from "../db/schema";

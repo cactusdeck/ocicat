@@ -10,7 +10,7 @@ import {
 	updateWebhook,
 	webhookEventDeliveries,
 	webhooks,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { bootWork } from "./testing/work";
 import { createWebhookRunner, guardSecretKey } from "./webhooks";

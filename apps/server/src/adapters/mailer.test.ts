@@ -1,5 +1,5 @@
-import { type Actor, setup, updateSmtpSettings } from "@cactusdeck/pulso-core";
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { type Actor, setup, updateSmtpSettings } from "@ocicat/core";
+import { createTestCtx } from "@ocicat/core/testing";
 import { createTransport } from "nodemailer";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,7 +10,7 @@ import {
 	transportOptions,
 } from "./mailer";
 
-const smtp = { url: "smtp://localhost:2525", from: "Pulso <no-reply@x.com>" };
+const smtp = { url: "smtp://localhost:2525", from: "Ocicat <no-reply@x.com>" };
 const msg = { to: "ana@example.com", subject: "Hello", text: "t", html: "h" };
 
 /** An environment-configured mailer over a fresh test database. */
@@ -90,12 +90,13 @@ describe("createMailer, configured by the environment", () => {
 		await mailer.send({
 			...msg,
 			headers: {
-				"List-Unsubscribe": "<https://pulso.test/u/t>\r\nBcc: evil@example.com",
+				"List-Unsubscribe":
+					"<https://ocicat.test/u/t>\r\nBcc: evil@example.com",
 				"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 			},
 		});
 		expect(sent[0]?.headers).toEqual({
-			"List-Unsubscribe": "<https://pulso.test/u/t>Bcc: evil@example.com",
+			"List-Unsubscribe": "<https://ocicat.test/u/t>Bcc: evil@example.com",
 			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 		});
 	});
@@ -115,21 +116,21 @@ describe("createMailer, configured by the environment", () => {
 				sendMail: async () => {
 					throw Object.assign(
 						new Error(
-							"Invalid login: pulsouser:p@ss/w0rd (p%40ss%2Fw0rd) for pulsouser",
+							"Invalid login: ocicatuser:p@ss/w0rd (p%40ss%2Fw0rd) for ocicatuser",
 						),
 						{ response: "535 p@ss/w0rd" },
 					);
 				},
 			},
 			{
-				url: "smtps://pulsouser:p%40ss%2Fw0rd@mail.x.com",
+				url: "smtps://ocicatuser:p%40ss%2Fw0rd@mail.x.com",
 				from: "no-reply@x.com",
 			},
 		);
 		const err = (await mailer.send(msg).catch((e: unknown) => e)) as Error;
 		expect(err).toBeInstanceOf(Error);
 		expect(err.message).toContain("Invalid login");
-		for (const secret of ["p@ss/w0rd", "p%40ss%2Fw0rd", "pulsouser"])
+		for (const secret of ["p@ss/w0rd", "p%40ss%2Fw0rd", "ocicatuser"])
 			expect(JSON.stringify({ ...err, m: err.message })).not.toContain(secret);
 	});
 });
@@ -182,7 +183,7 @@ const SETTINGS = {
 	username: "u",
 	password: "secret",
 	fromAddress: "no-reply@a.com",
-	fromName: "Pulso A",
+	fromName: "Ocicat A",
 } as const;
 
 describe("createMailer, configured from the admin screen", () => {
@@ -208,7 +209,7 @@ describe("createMailer, configured from the admin screen", () => {
 			},
 		]);
 		expect(sent[0]?.from).toEqual({
-			name: "Pulso A",
+			name: "Ocicat A",
 			address: "no-reply@a.com",
 		});
 	});
@@ -295,19 +296,19 @@ describe("transportOptions", () => {
 });
 
 describe("mailEnvOf", () => {
-	it("describes PULSO_SMTP_URL and PULSO_MAIL_FROM without the password", () => {
+	it("describes OCICAT_SMTP_URL and OCICAT_MAIL_FROM without the password", () => {
 		const env = mailEnvOf({
-			url: "smtps://pulso%40x.com:s3cr3t@mail.x.com",
-			from: "Pulso Acme <no-reply@x.com>",
+			url: "smtps://ocicat%40x.com:s3cr3t@mail.x.com",
+			from: "Ocicat Acme <no-reply@x.com>",
 		});
 		expect(env).toEqual({
 			host: "mail.x.com",
 			port: 465,
 			security: "tls",
-			username: "pulso@x.com",
+			username: "ocicat@x.com",
 			hasPassword: true,
 			fromAddress: "no-reply@x.com",
-			fromName: "Pulso Acme",
+			fromName: "Ocicat Acme",
 		});
 		expect(JSON.stringify(env)).not.toContain("s3cr3t");
 		expect(

@@ -3,7 +3,7 @@ import { API_BASE } from "./client";
 /**
  * Downloads (Integraciones → Exportar, and "Exportar" in a project's header): ordinary links the
  * browser follows with the session cookie; the server streams the file with its name
- * (`pulso-<espacio|clave>-<AAAA-MM-DD>.json|csv`).
+ * (`ocicat-<espacio|clave>-<AAAA-MM-DD>.json|csv`).
  */
 export type ExportFormat = "json" | "csv";
 

@@ -1,4 +1,4 @@
-import type { TaskLinkDTO } from "@cactusdeck/pulso-shared";
+import type { TaskLinkDTO } from "@ocicat/shared";
 import { asc, eq } from "drizzle-orm";
 import { taskLinks } from "../db/schema";
 import type { DbOrTx } from "../db/types";

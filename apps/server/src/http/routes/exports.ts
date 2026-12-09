@@ -6,12 +6,8 @@ import {
 	exportWorkspaceJson,
 	loadProjectFor,
 	resolveWorkspace,
-} from "@cactusdeck/pulso-core";
-import {
-	exportFileName,
-	PulsoError,
-	thrownMessage,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { exportFileName, OcicatError, thrownMessage } from "@ocicat/shared";
 import { type Context, Hono } from "hono";
 import { todayIn } from "../../cycleJobs";
 import type { RouteDeps } from "../app";
@@ -56,7 +52,7 @@ export function exportRoutes({
 		const who = actor.kind === "user" ? actor.userId : "system";
 		const held = open.get(who) ?? 0;
 		if (held >= EXPORTS_PER_PERSON)
-			throw new PulsoError(
+			throw new OcicatError(
 				"rate_limited",
 				{
 					es: `Ya tienes ${EXPORTS_PER_PERSON} descargas en curso. Espera a que termine una y vuelve a intentarlo.`,

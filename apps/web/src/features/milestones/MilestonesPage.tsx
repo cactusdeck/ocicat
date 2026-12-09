@@ -1,4 +1,4 @@
-import type { MilestoneDTO } from "@cactusdeck/pulso-shared";
+import type { MilestoneDTO } from "@ocicat/shared";
 import { useState } from "react";
 import { Link } from "react-router";
 import {

@@ -2,7 +2,7 @@ import {
 	NOTIFICATION_KINDS,
 	type NotificationKind,
 	type NotifyPrefsPatch,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useId, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useInstance, useUpdateProfile } from "../../api/queries";

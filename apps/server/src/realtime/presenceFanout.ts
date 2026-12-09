@@ -4,8 +4,8 @@ import type {
 	Presence,
 	PresenceChange,
 	ResolvedScope,
-} from "@cactusdeck/pulso-core";
-import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { LiveEvent, PresenceScope } from "@ocicat/shared";
 
 /** At most one presence broadcast per scope in this time; a change inside it waits and goes out with the latest state. */
 export const PRESENCE_COALESCE_MS = 500;

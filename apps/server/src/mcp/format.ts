@@ -1,9 +1,4 @@
-import {
-	type Actor,
-	type Ctx,
-	requireUser,
-	schema,
-} from "@cactusdeck/pulso-core";
+import { type Actor, type Ctx, requireUser, schema } from "@ocicat/core";
 import {
 	type ActivityItemDTO,
 	type CustomFieldDTO,
@@ -11,7 +6,7 @@ import {
 	type FieldValue,
 	MCP_TEXT_MAX,
 	type NotificationDTO,
-	PulsoError,
+	OcicatError,
 	type TaskDetailDTO,
 	type TaskLinkDTO,
 	type TaskSummaryDTO,
@@ -19,7 +14,7 @@ import {
 	type Text,
 	textIn,
 	truncateByCodePoints,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 
 /*
@@ -64,7 +59,7 @@ export async function storedLocale(ctx: Ctx, actor: Actor): Promise<McpLocale> {
 	}
 }
 
-/** The language of the token's owner: theirs when it is one Pulso speaks, else English. */
+/** The language of the token's owner: theirs when it is one Ocicat speaks, else English. */
 export async function localeOf(ctx: Ctx, actor: Actor): Promise<McpLocale> {
 	const { locale } = await requireUser(ctx.db, actor);
 	return locale === "es" || locale === "en" ? locale : DEFAULT_LOCALE;
@@ -137,7 +132,7 @@ export function errorText(
 	/** What the app is called (`appNameOf`). */
 	app: string,
 ): string {
-	if (!(err instanceof PulsoError))
+	if (!(err instanceof OcicatError))
 		return pick(
 			locale,
 			`Error inesperado. Inténtalo de nuevo; si sigue fallando, avisa a la persona que administra ${app}.`,
@@ -532,7 +527,7 @@ export function decodeOffset(cursor: string | undefined): number {
 	} catch {
 		// falls through to the validation error
 	}
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		{ es: "El cursor no es válido", en: "The cursor is not valid" },
 		{

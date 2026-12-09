@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO, ViewConfig } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO, ViewConfig } from "@ocicat/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -752,7 +752,7 @@ describe("saved views: shared views in the sidebar", () => {
 			db: { tasks: TASKS, views: [...many, ...others] },
 		});
 		const nav = await screen.findByRole("list", {
-			name: "Vistas compartidas de Pulso",
+			name: "Vistas compartidas de Ocicat",
 		});
 		await waitFor(() =>
 			expect(within(nav).getAllByRole("link")).toHaveLength(5),

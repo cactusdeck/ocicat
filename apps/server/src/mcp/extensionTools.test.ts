@@ -1,3 +1,6 @@
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
 	can,
 	createTask,
@@ -5,11 +8,8 @@ import {
 	schema,
 	updateProfile,
 	updateWorkspace,
-} from "@cactusdeck/pulso-core";
-import { PulsoError, TOOL_CALLS_PER_MIN, z } from "@cactusdeck/pulso-shared";
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
+} from "@ocicat/core";
+import { OcicatError, TOOL_CALLS_PER_MIN, z } from "@ocicat/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type SampleOptions,
@@ -626,7 +626,7 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 		expect(who?.actor).toMatchObject({ userId: w.admin.userId, via: "mcp" });
 	});
 
-	it("is not asked about what Pulso already refuses", async () => {
+	it("is not asked about what Ocicat already refuses", async () => {
 		let asked = 0;
 		const w = await world({
 			parts: {
@@ -674,7 +674,7 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 		});
 	});
 
-	it("cannot change what Pulso then runs, nor as whom", async () => {
+	it("cannot change what Ocicat then runs, nor as whom", async () => {
 		const w = await world({
 			parts: {
 				beforeTool: async ({ input, call }: Parameters<BeforeTool>[0]) => {
@@ -709,9 +709,9 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 			},
 		],
 		[
-			"throws a PulsoError",
+			"throws an OcicatError",
 			() => {
-				throw new PulsoError("forbidden", SECRET);
+				throw new OcicatError("forbidden", SECRET);
 			},
 		],
 		["rejects with a string", () => Promise.reject(SECRET)],
@@ -765,10 +765,10 @@ describe("what a module's tool throws never reaches the client", {
 			},
 		],
 		[
-			"a PulsoError",
+			"an OcicatError",
 			{
 				run: async () => {
-					throw new PulsoError("validation", SECRET, {
+					throw new OcicatError("validation", SECRET, {
 						field: SECRET,
 						valid: [SECRET],
 					});
@@ -852,7 +852,7 @@ describe("what a module throws, when reading it throws", {
 		"a message getter": () =>
 			Object.defineProperty(new Error("visible"), "message", {
 				get() {
-					throw new PulsoError("conflict", SECRET);
+					throw new OcicatError("conflict", SECRET);
 				},
 			}),
 		"a message's toString": () =>
@@ -877,7 +877,7 @@ describe("what a module throws, when reading it throws", {
 				{},
 				{
 					getPrototypeOf() {
-						throw new PulsoError("conflict", SECRET);
+						throw new OcicatError("conflict", SECRET);
 					},
 				},
 			);
@@ -925,7 +925,7 @@ describe("what a module throws, when reading it throws", {
 			},
 		);
 
-		it("from its policy, under a tool of Pulso's: no text of the module's", async () => {
+		it("from its policy, under a tool of Ocicat's: no text of the module's", async () => {
 			let armed = false;
 			const policy: Policy = async (_q, next) => {
 				if (armed) throw make();
@@ -946,7 +946,7 @@ describe("what a module throws, when reading it throws", {
 				code: "custom",
 				message: {
 					toString() {
-						throw new PulsoError("conflict", SECRET);
+						throw new OcicatError("conflict", SECRET);
 					},
 				} as unknown as string,
 			});

@@ -15,7 +15,7 @@ const SAVED: FakeMail["saved"] = {
 	host: "smtp.mycompany.com",
 	port: 587,
 	security: "starttls",
-	username: "pulso",
+	username: "ocicat",
 	password: "saved-password",
 	fromAddress: "no-reply@mycompany.com",
 	fromName: "Acme",
@@ -28,7 +28,7 @@ const ENV: FakeMail["env"] = {
 	username: "envuser",
 	hasPassword: true,
 	fromAddress: "no-reply@env.com",
-	fromName: "Pulso",
+	fromName: "Ocicat",
 };
 
 /** Ana runs the installation; `mail` is what the fake server has configured. */
@@ -88,7 +88,7 @@ describe("saving the settings", () => {
 		const { user, db } = await open();
 		await form();
 		expect(
-			screen.getByText(/Este Pulso todavía no envía correos/),
+			screen.getByText(/Este Ocicat todavía no envía correos/),
 		).toBeInTheDocument();
 		// Nothing to test or remove yet.
 		expect(
@@ -122,7 +122,7 @@ describe("saving the settings", () => {
 		await user.type(box("Puerto"), "465");
 		await user.click(screen.getByRole("combobox", { name: "Seguridad" }));
 		await user.click(await screen.findByRole("option", { name: /^TLS/ }));
-		await user.type(box("Usuario"), "pulso");
+		await user.type(box("Usuario"), "ocicat");
 		await user.type(passwordBox(), "s3creta");
 		await user.type(box("Dirección del remitente"), "no-reply@mycompany.com");
 		const instanceReads = db.reads.filter((r) => r === "/instance").length;
@@ -134,7 +134,7 @@ describe("saving the settings", () => {
 				host: "smtp.mycompany.com",
 				port: 465,
 				security: "tls",
-				username: "pulso",
+				username: "ocicat",
 				password: "s3creta",
 				fromAddress: "no-reply@mycompany.com",
 				fromName: null,
@@ -247,7 +247,7 @@ describe("saving the settings", () => {
 		expect(db.instance.mail).toBe(false);
 		expect(box("Servidor")).toHaveValue("");
 		expect(
-			screen.getByText(/Este Pulso todavía no envía correos/),
+			screen.getByText(/Este Ocicat todavía no envía correos/),
 		).toBeInTheDocument();
 	});
 });
@@ -303,7 +303,7 @@ describe("set by the environment", () => {
 				name: "Configurado por el entorno",
 			}),
 		).toBeInTheDocument();
-		expect(screen.getByText(/PULSO_SMTP_URL/)).toBeInTheDocument();
+		expect(screen.getByText(/OCICAT_SMTP_URL/)).toBeInTheDocument();
 		const main = screen.getByRole("main");
 		expect(within(main).queryByRole("form")).toBeNull();
 		expect(within(main).queryByRole("textbox")).toBeNull();
@@ -320,7 +320,7 @@ describe("set by the environment", () => {
 			"465",
 			"TLS (normalmente el puerto 465)",
 			"envuser",
-			"Pulso <no-reply@env.com>",
+			"Ocicat <no-reply@env.com>",
 		])
 			expect(within(facts).getByText(value)).toBeInTheDocument();
 		// The saved settings underneath are not shown: the environment wins.

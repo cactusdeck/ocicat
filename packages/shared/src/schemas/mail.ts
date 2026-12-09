@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { Email } from "./common";
 
-/** How Pulso talks to the SMTP server: TLS from the start, STARTTLS, or plain. */
+/** How Ocicat talks to the SMTP server: TLS from the start, STARTTLS, or plain. */
 export const SMTP_SECURITIES = ["tls", "starttls", "none"] as const;
 export const SmtpSecurity = z.enum(SMTP_SECURITIES);
 export type SmtpSecurity = z.infer<typeof SmtpSecurity>;
 
 /**
  * The installation's outgoing mail as the admin sees it. `env` = set by
- * `PULSO_SMTP_URL` (read only here; it wins), `settings` = saved from the
+ * `OCICAT_SMTP_URL` (read only here; it wins), `settings` = saved from the
  * admin screen, `none` = no mail. The password is never part of it.
  */
 export const SmtpSettingsDTO = z.object({

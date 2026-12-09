@@ -4,11 +4,11 @@ import {
 	getMilestone,
 	listMilestones,
 	updateMilestone,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import type {
 	CreateMilestoneInput,
 	UpdateMilestoneInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

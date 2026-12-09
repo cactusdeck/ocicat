@@ -1,4 +1,4 @@
-import { PRESENCE_TTL_MS } from "@cactusdeck/pulso-shared";
+import { PRESENCE_TTL_MS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { createPresence } from "./presence";
 

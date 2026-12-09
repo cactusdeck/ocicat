@@ -37,7 +37,7 @@ s32 the milestone `Launch` and s34 the milestone `Beta s34`; a second run needs 
 Scenario s35 reads a task with a pull request linked from GitHub. Its setup has a `github_pr` step (no MCP tool
 creates links): the harness sends a signed `pull_request` event, as GitHub would, to the events address of a GitHub
 integration of the throwaway Pulso. Connect one in Settings, Integrations, GitHub (any name), and give the address and
-the secret to the command with `PULSO_EVAL_GITHUB_URL` and `PULSO_EVAL_GITHUB_SECRET`; without them s35 is skipped and
+the secret to the command with `OCICAT_EVAL_GITHUB_URL` and `OCICAT_EVAL_GITHUB_SECRET`; without them s35 is skipped and
 the command says so. The scripted test creates that integration itself. Opening the pull request moves the task if the
 integration moves tasks on open (the default); the scenario only checks the link.
 Scenarios s28 and s29 attach small text files (`import.log`, `notas.txt`) to their own tasks, and s26 leaves the
@@ -53,21 +53,21 @@ Then:
 
 ```sh
 ANTHROPIC_API_KEY=... \
-PULSO_EVAL_URL=http://127.0.0.1:8790 \
-PULSO_EVAL_TOKEN=ocicat_pat_... \
+OCICAT_EVAL_URL=http://127.0.0.1:8790 \
+OCICAT_EVAL_TOKEN=ocicat_pat_... \
 node mcp-evals/run.mjs
 ```
 
-| Variable                                    | Meaning                                                                             |
-| ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY` or `PULSO_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).                                |
-| `PULSO_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`).                            |
-| `PULSO_EVAL_TOKEN`                          | A `write` token of that instance.                                                   |
-| `PULSO_EVAL_GITHUB_URL`                     | Events address of a GitHub integration of that instance (s35 only).                 |
-| `PULSO_EVAL_GITHUB_SECRET`                  | Its secret (s35 only; blanked out of every log and report).                         |
-| `PULSO_EVAL_MODELS`                         | Comma-separated model ids; default `claude-sonnet-5-5`.                             |
-| `PULSO_EVAL_API_URL`                        | Optional base URL of an Anthropic-compatible API.                                   |
-| `PULSO_EVAL_MAX_TOKENS`                     | Ceiling of input + output tokens for the whole run (all models). Default 3,000,000. |
+| Variable                                     | Meaning                                                                             |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY` or `OCICAT_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).                                |
+| `OCICAT_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`).                            |
+| `OCICAT_EVAL_TOKEN`                          | A `write` token of that instance.                                                   |
+| `OCICAT_EVAL_GITHUB_URL`                     | Events address of a GitHub integration of that instance (s35 only).                 |
+| `OCICAT_EVAL_GITHUB_SECRET`                  | Its secret (s35 only; blanked out of every log and report).                         |
+| `OCICAT_EVAL_MODELS`                         | Comma-separated model ids; default `claude-sonnet-5-5`.                             |
+| `OCICAT_EVAL_API_URL`                        | Optional base URL of an Anthropic-compatible API.                                   |
+| `OCICAT_EVAL_MAX_TOKENS`                     | Ceiling of input + output tokens for the whole run (all models). Default 3,000,000. |
 
 Options: `--only s01,s05` runs just those scenarios.
 

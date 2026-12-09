@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { drizzleKitMigrations } from "../testing/drizzleKitFixtures";
@@ -46,12 +46,12 @@ async function refused(dialect: Dialect, statement: string) {
 		() => null,
 		(e: unknown) => e,
 	);
-	expect(err).toBeInstanceOf(PulsoError);
-	expect((err as PulsoError).code).toBe("validation");
-	expect((err as PulsoError).message).toContain("0001_bad");
+	expect(err).toBeInstanceOf(OcicatError);
+	expect((err as OcicatError).code).toBe("validation");
+	expect((err as OcicatError).message).toContain("0001_bad");
 	expect(await tables(ctx)).toEqual(before);
 	expect(copied).toBe(false);
-	return (err as PulsoError).text.es;
+	return (err as OcicatError).text.es;
 }
 
 /** Runs `statement` as the second migration and expects it applied. */
@@ -342,9 +342,9 @@ describe("drizzle-kit's migrations of an extension", {
 			() => null,
 			(e: unknown) => e,
 		);
-		expect(err).toBeInstanceOf(PulsoError);
-		expect((err as PulsoError).message).toContain("ext_demo_links");
-		expect((err as PulsoError).text.es).toMatch(/borraría/);
+		expect(err).toBeInstanceOf(OcicatError);
+		expect((err as OcicatError).message).toContain("ext_demo_links");
+		expect((err as OcicatError).text.es).toMatch(/borraría/);
 		expect(await count(ctx)).toBe(1);
 		expect(await tables(ctx)).not.toContain("__new_ext_demo_items");
 	});
@@ -397,13 +397,13 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 					() => null,
 					(e: unknown) => e,
 				);
-				expect(err).toBeInstanceOf(PulsoError);
-				expect((err as PulsoError).code).toBe("validation");
+				expect(err).toBeInstanceOf(OcicatError);
+				expect((err as OcicatError).code).toBe("validation");
 				expect(await tables(ctx)).toEqual(before);
 				expect(await rowsRaw(ctx.db, sql`SELECT id FROM victim`)).toEqual([
 					{ id: "v" },
 				]);
-				return (err as PulsoError).text.es;
+				return (err as OcicatError).text.es;
 			},
 		};
 	}
@@ -490,9 +490,9 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 				() => null,
 				(e: unknown) => e,
 			);
-			expect(err).toBeInstanceOf(PulsoError);
-			expect((err as PulsoError).code).toBe("validation");
-			expect((err as PulsoError).text.es).toContain("repetid");
+			expect(err).toBeInstanceOf(OcicatError);
+			expect((err as OcicatError).code).toBe("validation");
+			expect((err as OcicatError).text.es).toContain("repetid");
 			expect(await tables(ctx)).toEqual(before);
 			expect(copied).toBe(false);
 		});
@@ -560,9 +560,9 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 				() => null,
 				(e: unknown) => e,
 			);
-			expect(err).toBeInstanceOf(PulsoError);
-			expect((err as PulsoError).message).toContain("ext_demo_child");
-			expect((err as PulsoError).text.es).toMatch(/borraría/);
+			expect(err).toBeInstanceOf(OcicatError);
+			expect((err as OcicatError).message).toContain("ext_demo_child");
+			expect((err as OcicatError).text.es).toMatch(/borraría/);
 			expect(await tables(ctx)).toEqual(before);
 			expect(
 				await rowsRaw(ctx.db, sql`SELECT id, parent_id FROM ext_demo_child`),

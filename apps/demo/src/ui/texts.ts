@@ -1,5 +1,5 @@
 // Every word the demo adds to the app, in both languages.
-import type { Text } from "@cactusdeck/pulso-shared";
+import type { Text } from "@ocicat/shared";
 import { PRODUCT } from "../../../../scripts/product.mjs";
 
 export const TEXTS = {

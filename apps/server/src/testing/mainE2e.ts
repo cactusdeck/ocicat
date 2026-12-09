@@ -1,15 +1,15 @@
-import { runPulso } from "../boot";
+import { runOcicat } from "../boot";
 import { kidOf, type TrustedKey, type TrustedKeys } from "../license/keys";
 
-// The server's entry for the end-to-end tests, and only for them: Pulso as
+// The server's entry for the end-to-end tests, and only for them: Ocicat as
 // `main.ts` starts it, but trusting the public keys of the run's ephemeral
-// pairs, read from PULSO_E2E_TRUSTED_KEYS (JSON `{ license: [{kid,
+// pairs, read from OCICAT_E2E_TRUSTED_KEYS (JSON `{ license: [{kid,
 // publicKey}], module: [...] }`). Only `e2e/run.mjs` compiles it (into
 // e2e/.build/); `scripts/build.mjs`, the image and `config.ts` never name it
-// or its variable (`mainE2e.test.ts`), so a shipped Pulso trusts nothing but
+// or its variable (`mainE2e.test.ts`), so a shipped Ocicat trusts nothing but
 // its compiled `TRUSTED_KEYS`.
 
-const VARIABLE = "PULSO_E2E_TRUSTED_KEYS";
+const VARIABLE = "OCICAT_E2E_TRUSTED_KEYS";
 
 function fail(message: string): never {
 	console.error(message);
@@ -54,7 +54,7 @@ function trustedKeys(text: string | undefined): TrustedKeys {
 	};
 }
 
-runPulso(process.env, {
+runOcicat(process.env, {
 	trustedKeys: trustedKeys(process.env[VARIABLE]),
 }).catch((err: unknown) => {
 	console.error(err);

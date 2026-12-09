@@ -31,7 +31,7 @@ const LAZY_ONLY = [
 		// The component names are minified away and the chunk's file name is in the entry's preload
 		// list, so the marker is a string only the palette's chunk contains (CommandPalette.tsx).
 		name: "the command palette (⌘K belongs to its own chunk, loaded at first use)",
-		markers: ["pulso-command-palette"],
+		markers: ["ocicat-command-palette"],
 	},
 	{
 		// `resolveTheme` and friends (shared/src/theme: OKLCH math and contrast search) run only in
@@ -43,7 +43,7 @@ const LAZY_ONLY = [
 	{
 		// The inbox page loads by route; the sidebar's badge (in the entry) must not drag it in.
 		name: "the inbox page (/inbox belongs to its own chunk)",
-		markers: ["pulso-inbox-page"],
+		markers: ["ocicat-inbox-page"],
 	},
 	{
 		// Administration → License loads by route; its tab in the admin frame must not drag it in.
@@ -53,39 +53,39 @@ const LAZY_ONLY = [
 	{
 		// The project's calendar loads by route; its tab in the project frame must not drag it in.
 		name: "the calendar page (/p/:key/calendar belongs to its own chunk)",
-		markers: ["pulso-calendar-page"],
+		markers: ["ocicat-calendar-page"],
 	},
 	{
 		// The read-only board behind a public link loads by route (no session, no shell).
 		name: "the public board page (/public/:token belongs to its own chunk)",
-		markers: ["pulso-public-board"],
+		markers: ["ocicat-public-board"],
 	},
 	{
 		// Fetched only when /instance names an extension's chunk: without one, nothing of it loads.
 		name: "the extensions loader (loaded only when an extension brings a web chunk)",
-		markers: ["pulso-extensions-loader"],
+		markers: ["ocicat-extensions-loader"],
 	},
 	...[
 		{
 			// The frame of an extension's layout (filter, lookups, panel): fetched when one opens.
 			name: "the frame of an extension's project views (loaded when one opens)",
-			markers: ["pulso-extension-views"],
+			markers: ["ocicat-extension-views"],
 		},
 		{
 			// It travels with each page that shows it (list, board, cycle, an extension's layout).
 			name: "the filter bar (it belongs to the pages that show it)",
-			markers: ["pulso-filter-bar"],
+			markers: ["ocicat-filter-bar"],
 		},
 		{
 			// The side panel of a task, with the pages that open it.
 			name: "the task panel (it belongs to the pages that open it)",
-			markers: ["pulso-task-peek"],
+			markers: ["ocicat-task-peek"],
 		},
 	].map((lib) => ({ ...lib, notFromLoader: true })),
 ];
 
 /** The marker of the loader's chunk: what it imports statically loads with every extension. */
-const LOADER_MARKER = "pulso-extensions-loader";
+const LOADER_MARKER = "ocicat-extensions-loader";
 
 let html;
 try {

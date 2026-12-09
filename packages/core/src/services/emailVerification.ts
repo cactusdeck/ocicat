@@ -1,8 +1,4 @@
-import {
-	type Locale,
-	PulsoError,
-	VerifyEmailInput,
-} from "@cactusdeck/pulso-shared";
+import { type Locale, OcicatError, VerifyEmailInput } from "@ocicat/shared";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { emailVerifications, users } from "../db/schema";
@@ -23,7 +19,7 @@ export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Used, expired, invented or not the account's address any more: one answer that reveals nothing. */
 const invalidLink = () =>
-	new PulsoError("expired", {
+	new OcicatError("expired", {
 		es: "El enlace no es válido o venció",
 		en: "The link is not valid or has expired",
 	});

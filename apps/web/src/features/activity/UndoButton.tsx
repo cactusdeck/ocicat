@@ -1,7 +1,4 @@
-import {
-	type TaskEventDTO,
-	UNDOABLE_EVENT_KINDS,
-} from "@cactusdeck/pulso-shared";
+import { type TaskEventDTO, UNDOABLE_EVENT_KINDS } from "@ocicat/shared";
 import { useEffect, useRef, useState } from "react";
 import { type UndoReason, useUndoEvent } from "../../api/undo";
 import { type MessageKey, useT } from "../../i18n";

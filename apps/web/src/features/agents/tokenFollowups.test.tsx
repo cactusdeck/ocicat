@@ -184,7 +184,7 @@ describe("snippets carry the secret, or a placeholder", () => {
 		const vscode = vscodeLink(url, SECRET);
 		expect(decodeURIComponent(vscode)).toContain(`Bearer ${SECRET}`);
 		expect(bridgeCommand(url, SECRET)).toBe(
-			`PULSO_TOKEN=${SECRET} npx @cactusdeck/pulso-mcp --url ${url}`,
+			`OCICAT_TOKEN=${SECRET} npx ocicat-mcp --url ${url}`,
 		);
 	});
 
@@ -196,7 +196,7 @@ describe("snippets carry the secret, or a placeholder", () => {
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
-				`PULSO_TOKEN=<TU_TOKEN> npx @cactusdeck/pulso-mcp --url ${URL_MCP}`,
+				`OCICAT_TOKEN=<TU_TOKEN> npx ocicat-mcp --url ${URL_MCP}`,
 			),
 		).toBeInTheDocument();
 	});
@@ -227,7 +227,7 @@ describe("snippets carry the secret, or a placeholder", () => {
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
-				`PULSO_TOKEN=${secret} npx @cactusdeck/pulso-mcp --url ${URL_MCP}`,
+				`OCICAT_TOKEN=${secret} npx ocicat-mcp --url ${URL_MCP}`,
 			),
 		).toBeInTheDocument();
 	});

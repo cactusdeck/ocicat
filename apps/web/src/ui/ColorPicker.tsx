@@ -1,4 +1,4 @@
-import type { ColorName } from "@cactusdeck/pulso-shared";
+import type { ColorName } from "@ocicat/shared";
 import { useT } from "../i18n";
 import styles from "./ColorPicker.module.css";
 import { colorVars } from "./colors";

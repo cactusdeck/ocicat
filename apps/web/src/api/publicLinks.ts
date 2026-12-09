@@ -2,7 +2,7 @@ import type {
 	PublicBoardDTO,
 	PublicLinkDTO,
 	PublicLinkResponse,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, anonymousGet, api } from "./client";
 import { checked, get } from "./queries";

@@ -1,8 +1,4 @@
-import type {
-	PulsoJson,
-	ThemeDTO,
-	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+import type { OcicatJson, ThemeDTO, WorkspaceDTO } from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 
@@ -15,7 +11,7 @@ export interface ThemeHandlerHelpers {
 }
 
 /** What `/.well-known/ocicat.json` says: the installation only, named as the installation is. */
-export const publishedInstance = (db: FakeDb): PulsoJson => ({
+export const publishedInstance = (db: FakeDb): OcicatJson => ({
 	format: 1,
 	name: db.instance.name,
 	url: db.mcp.url.replace(/\/mcp$/, ""),

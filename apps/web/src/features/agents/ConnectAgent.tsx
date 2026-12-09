@@ -1,6 +1,6 @@
-import { DEFAULT_MCP_NAME } from "@cactusdeck/pulso-shared";
+import { DEFAULT_MCP_NAME } from "@ocicat/shared";
 import { type ReactNode, useState } from "react";
-import { useInstance, usePulsoJson } from "../../api/queries";
+import { useInstance, useOcicatJson } from "../../api/queries";
 import { useT } from "../../i18n";
 import { Spinner, Tabs } from "../../ui";
 import { CopyLink } from "../common/CopyLink";
@@ -41,7 +41,7 @@ function InstallLink({
 export function ConnectAgent({ token }: { token: string | null }) {
 	const t = useT();
 	const [client, setClient] = useState<Client>("claude");
-	const published = usePulsoJson();
+	const published = useOcicatJson();
 	const url = published.data?.mcp.url;
 	// The name the server gives itself, which an extension may change.
 	const server = useInstance().data?.branding.mcpName ?? DEFAULT_MCP_NAME;

@@ -235,24 +235,24 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			const dialog = page.getByRole("dialog", {
 				name: t("projects.dialog.newTitle"),
 			});
-			await dialog.getByLabel(t("projects.dialog.name")).fill("Pulso");
+			await dialog.getByLabel(t("projects.dialog.name")).fill("Ocicat");
 			await expect(dialog.getByLabel(t("projects.dialog.key"))).toHaveValue(
-				"PUL",
+				"OCI",
 			);
 			await dialog
 				.getByRole("button", { name: t("projects.dialog.create") })
 				.click();
 			// A project opens on its board; this journey works from the list.
-			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/PUL/board$`));
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/OCI/board$`));
 			await expect(
-				page.getByRole("heading", { level: 1, name: "Pulso" }),
+				page.getByRole("heading", { level: 1, name: "Ocicat" }),
 			).toBeVisible();
 			await expectNoSeriousViolations(page);
 			await page
 				.getByRole("navigation", { name: t("project.tabs.label") })
 				.getByRole("link", { name: t("project.tabs.tasks") })
 				.click();
-			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/PUL/list$`));
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/OCI/list$`));
 		});
 
 		await test.step("a task is created with priority and assignee", async () => {
@@ -277,7 +277,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 					name: t("tasks.group.list", { group: firstStatus }),
 				})
 				.getByRole("listitem")
-				.filter({ hasText: "PUL-1" });
+				.filter({ hasText: "OCI-1" });
 			await expect(row).toBeVisible();
 			await expect(row).toContainText("Prepare the demo");
 			await expect(
@@ -296,10 +296,10 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 		});
 
 		await test.step("the task page: status, description, sub-task, comment, reaction", async () => {
-			await expect(page).toHaveURL(new RegExp(`/w/${slug}/t/PUL-1$`));
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/t/OCI-1$`));
 			// The badge in the task's own header, not the sidebar link to the same project.
 			await expect(
-				page.getByRole("main").getByRole("link", { name: "Pulso" }),
+				page.getByRole("main").getByRole("link", { name: "Ocicat" }),
 			).toBeVisible();
 
 			await page.getByRole("combobox", { name: t("task.status") }).click();
@@ -327,7 +327,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				.getByRole("button", { name: t("task.subtasks.create"), exact: true })
 				.click();
 			const subtasks = page.getByRole("region", { name: t("task.subtasks") });
-			await expect(subtasks.getByText("PUL-2")).toBeVisible();
+			await expect(subtasks.getByText("OCI-2")).toBeVisible();
 			await expect(subtasks.getByText("0/1")).toBeVisible();
 
 			const box = page.getByRole("textbox", {
@@ -374,7 +374,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await expect(
 				page
 					.getByRole("region", { name: t("task.subtasks") })
-					.getByText("PUL-2"),
+					.getByText("OCI-2"),
 			).toBeVisible();
 			await expect(
 				page.getByRole("list", { name: t("activity.list") }).getByText("done"),
@@ -382,7 +382,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 		});
 
 		await test.step("project settings: statuses and access, then a guest is added", async () => {
-			await page.goto(`/w/${slug}/p/PUL`);
+			await page.goto(`/w/${slug}/p/OCI`);
 			await page
 				.getByRole("navigation", { name: t("project.tabs.label") })
 				.getByRole("link", { name: t("project.tabs.settings") })
@@ -426,17 +426,17 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await expect(
 				g
 					.getByRole("navigation", { name: t("shell.nav.projects") })
-					.getByRole("link", { name: "Pulso" }),
+					.getByRole("link", { name: "Ocicat" }),
 			).toBeVisible();
-			await g.goto(`/w/${slug}/p/PUL`);
+			await g.goto(`/w/${slug}/p/OCI`);
 			await expect(
-				g.getByRole("heading", { level: 1, name: "Pulso" }),
+				g.getByRole("heading", { level: 1, name: "Ocicat" }),
 			).toBeVisible();
 			await expect(g.getByRole("button", { name: t("tasks.new") })).toHaveCount(
 				0,
 			);
 
-			await g.goto(`/w/${slug}/t/PUL-1`);
+			await g.goto(`/w/${slug}/t/OCI-1`);
 			await expect(
 				g.getByRole("combobox", { name: t("task.status") }),
 			).toBeDisabled();

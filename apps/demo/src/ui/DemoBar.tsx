@@ -1,12 +1,8 @@
 // The bar that stays on screen: what this is, the simulations, the language,
 // back to the sample data, and where to get the real thing.
-import type { Locale } from "@cactusdeck/pulso-shared";
-import {
-	activateLocale,
-	useLocale,
-	useT,
-} from "@cactusdeck/pulso-web/src/i18n";
-import { Button, ButtonLink } from "@cactusdeck/pulso-web/src/ui";
+import type { Locale } from "@ocicat/shared";
+import { activateLocale, useLocale, useT } from "@ocicat/web/src/i18n";
+import { Button, ButtonLink } from "@ocicat/web/src/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PRODUCT } from "../../../../scripts/product.mjs";
 import { rememberLanguage } from "../lang";

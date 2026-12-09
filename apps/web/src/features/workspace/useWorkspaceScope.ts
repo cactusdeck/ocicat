@@ -5,7 +5,7 @@ import {
 	type PersonDTO,
 	type ViewConfig,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useLabels } from "../../api/labels";

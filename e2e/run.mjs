@@ -1,10 +1,10 @@
 // `pnpm e2e` and `pnpm check:perf`: Playwright with the PostgreSQL its servers need.
 //   node e2e/run.mjs <config> [playwright test options…]
-// e2e (playwright.config.ts): PULSO_E2E_DB=sqlite|postgres|all picks the server chains; unset,
-// `all` when PostgreSQL can be had (PULSO_TEST_PG_URL or Docker), else `sqlite` with a note.
-// Budgets (playwright.perf.config.ts): PULSO_PERF_DB=postgres measures on PostgreSQL.
-// Without PULSO_TEST_PG_URL a throwaway postgres:16 is started in Docker for the run and
-// removed at the end, also on Ctrl-C. Each Pulso server makes its own database on it
+// e2e (playwright.config.ts): OCICAT_E2E_DB=sqlite|postgres|all picks the server chains; unset,
+// `all` when PostgreSQL can be had (OCICAT_TEST_PG_URL or Docker), else `sqlite` with a note.
+// Budgets (playwright.perf.config.ts): OCICAT_PERF_DB=postgres measures on PostgreSQL.
+// Without OCICAT_TEST_PG_URL a throwaway postgres:16 is started in Docker for the run and
+// removed at the end, also on Ctrl-C. Each Ocicat server makes its own database on it
 // (e2e/serve.mjs).
 // For the e2e (not the budgets) it also compiles the e2e server entry and signs the sample
 // module and a license key with pairs made in memory for this run (e2e/license.mjs); the signed
@@ -65,18 +65,18 @@ for (const [signal, code] of [
 let needsPostgres;
 const perf = basename(config).includes(".perf.");
 if (perf) {
-	const asked = env.PULSO_PERF_DB?.trim() || "sqlite";
+	const asked = env.OCICAT_PERF_DB?.trim() || "sqlite";
 	if (asked !== "sqlite" && asked !== "postgres") {
-		console.error(`PULSO_PERF_DB=${asked}: use sqlite or postgres.`);
+		console.error(`OCICAT_PERF_DB=${asked}: use sqlite or postgres.`);
 		process.exit(2);
 	}
-	env.PULSO_PERF_DB = asked;
+	env.OCICAT_PERF_DB = asked;
 	needsPostgres = asked === "postgres";
 } else {
 	let picked;
 	try {
 		picked = e2eDatabases({
-			asked: env.PULSO_E2E_DB?.trim(),
+			asked: env.OCICAT_E2E_DB?.trim(),
 			url: urlFromEnv() !== null,
 			docker: urlFromEnv() === null && hasDocker(),
 		});
@@ -85,7 +85,7 @@ if (perf) {
 		process.exit(2);
 	}
 	if (picked.note) console.log(picked.note);
-	env.PULSO_E2E_DB = picked.db;
+	env.OCICAT_E2E_DB = picked.db;
 	needsPostgres = picked.db !== "sqlite";
 }
 
@@ -98,11 +98,11 @@ if (needsPostgres) {
 	}
 	if (!source) {
 		console.error(
-			"PostgreSQL is needed: set PULSO_TEST_PG_URL to a superuser URL, or start Docker.",
+			"PostgreSQL is needed: set OCICAT_TEST_PG_URL to a superuser URL, or start Docker.",
 		);
 		process.exit(2);
 	}
-	env.PULSO_TEST_PG_URL = source.url;
+	env.OCICAT_TEST_PG_URL = source.url;
 	console.log(`PostgreSQL for this run: ${source.from}.`);
 }
 

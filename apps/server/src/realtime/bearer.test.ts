@@ -1,5 +1,5 @@
 import { connect } from "node:net";
-import { apiTokens } from "@cactusdeck/pulso-core";
+import { apiTokens } from "@ocicat/core";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../testing/bearer";

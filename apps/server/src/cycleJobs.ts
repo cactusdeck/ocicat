@@ -1,5 +1,5 @@
-import { type Ctx, rollOverCycles, zonedClock } from "@cactusdeck/pulso-core";
-import { thrownMessage } from "@cactusdeck/pulso-shared";
+import { type Ctx, rollOverCycles, zonedClock } from "@ocicat/core";
+import { thrownMessage } from "@ocicat/shared";
 
 const MINUTE = 60_000;
 
@@ -18,7 +18,7 @@ export function todayIn(timeZone: string, now: number): string {
 
 export type CycleJobsOptions = {
 	ctx: Ctx;
-	/** `PULSO_TIMEZONE`, already validated by the configuration. */
+	/** `OCICAT_TIMEZONE`, already validated by the configuration. */
 	timeZone: string;
 	everyMs?: number;
 	firstDelayMs?: number;

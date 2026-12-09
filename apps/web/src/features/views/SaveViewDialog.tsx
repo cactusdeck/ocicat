@@ -1,8 +1,4 @@
-import {
-	CreateViewInput,
-	type ViewConfig,
-	type ViewDTO,
-} from "@cactusdeck/pulso-shared";
+import { CreateViewInput, type ViewConfig, type ViewDTO } from "@ocicat/shared";
 import {
 	type FormEvent,
 	type RefObject,

@@ -1,4 +1,4 @@
-import { TaskLinkDTO } from "@cactusdeck/pulso-shared";
+import { TaskLinkDTO } from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -148,7 +148,7 @@ describe("GitHub integrations: management", () => {
 			kind: "github",
 			workspaceId: w.ws.id,
 			label: "acme/web",
-			eventsUrl: `https://pulso.test/api/v1/integrations/github/${w.id}/events`,
+			eventsUrl: `https://ocicat.test/api/v1/integrations/github/${w.id}/events`,
 			moveOnOpen: true,
 			moveOnMerge: true,
 			lastEventAt: null,
@@ -540,7 +540,7 @@ describe("GitHub pull requests", () => {
 			moveOnMerge: false,
 		});
 		await createWebhook(w.ctx, w.admin, w.ws.id, {
-			url: "https://hooks.example.com/pulso",
+			url: "https://hooks.example.com/ocicat",
 			events: ["task.updated", "task.status_changed"],
 		});
 		const t = await w.task();
@@ -570,7 +570,7 @@ describe("GitHub pull requests", () => {
 	it("the move goes out to the workspace webhooks like any status change", async () => {
 		const w = await world();
 		await createWebhook(w.ctx, w.admin, w.ws.id, {
-			url: "https://hooks.example.com/pulso",
+			url: "https://hooks.example.com/ocicat",
 			events: ["task.status_changed", "task.updated"],
 		});
 		const t = await w.task();

@@ -7,7 +7,7 @@ import {
 	type Policy,
 	runTx,
 	schema,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { sampleExtension } from "./extensions/testing/sampleExtension";
@@ -32,7 +32,7 @@ const COMMENT = {
 	method: "tools/call",
 	params: { name: "add_comment", arguments: { issue: "OPN-1", body: "no" } },
 };
-// The sample renames the app, and its brand holds while Pulso closes.
+// The sample renames the app, and its brand holds while Ocicat closes.
 const CLOSING = {
 	error: { code: "unavailable", message: "Sample is shutting down" },
 };

@@ -4,8 +4,8 @@ import {
 	listMembers,
 	removeMember,
 	updateMember,
-} from "@cactusdeck/pulso-core";
-import type { UpdateMemberInput } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { UpdateMemberInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, WorkspaceDTO } from "@ocicat/shared";
 import { useEffect, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";

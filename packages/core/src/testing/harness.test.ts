@@ -66,12 +66,12 @@ describe("createTestCtx", () => {
 	});
 });
 
-// CI's postgres job: every suite through postgres-js against the server of PULSO_TEST_PG_URL.
-describe.skipIf(process.env.PULSO_TEST_DB !== "postgres")(
-	"createTestCtx under PULSO_TEST_DB=postgres",
+// CI's postgres job: every suite through postgres-js against the server of OCICAT_TEST_PG_URL.
+describe.skipIf(process.env.OCICAT_TEST_DB !== "postgres")(
+	"createTestCtx under OCICAT_TEST_DB=postgres",
 	{ timeout: 30_000 },
 	() => {
-		it("opens a database of PULSO_TEST_PG_URL's server through postgres-js, read and written like the server's pool", async () => {
+		it("opens a database of OCICAT_TEST_PG_URL's server through postgres-js, read and written like the server's pool", async () => {
 			const ctx = await createTestCtx();
 			expect(ctx.dialect).toBe("postgres");
 			const client = (ctx.db as unknown as { $client: { reserve?: unknown } })
@@ -120,7 +120,7 @@ describe.skipIf(process.env.PULSO_TEST_DB !== "postgres")(
 
 // Starting a PGlite takes seconds on a loaded machine.
 describe("createTestCtx on either database", { timeout: 30_000 }, () => {
-	it("opens the dialect asked for, PULSO_TEST_DB's by default, or the given handle's", async () => {
+	it("opens the dialect asked for, OCICAT_TEST_DB's by default, or the given handle's", async () => {
 		const sqlite = await createTestCtx({ dialect: "sqlite" });
 		const postgres = await createTestCtx({ dialect: "postgres" });
 		expect([sqlite.dialect, dialectOf(sqlite.db)]).toEqual([
@@ -233,7 +233,7 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 		}
 	});
 
-	// PGlite's guard; a real server answers that read (see the PULSO_TEST_DB=postgres block).
+	// PGlite's guard; a real server answers that read (see the OCICAT_TEST_DB=postgres block).
 	it.skipIf(testEngine() === "postgres")(
 		"fails at once on a read through ctx.db inside runTx on PGlite; outside, a read waits",
 		async () => {

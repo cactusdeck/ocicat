@@ -47,7 +47,7 @@ describe("the lock's key", () => {
 	});
 });
 
-describe("watchLock (the lock of one Pulso per database, while it runs)", () => {
+describe("watchLock (the lock of one Ocicat per database, while it runs)", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 	});
@@ -66,7 +66,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: (l) => log.push(l),
 			onTaken,
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		watch.closed(first.hold.client);
 		await vi.advanceTimersByTimeAsync(0);
@@ -76,7 +76,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 		expect(onTaken).not.toHaveBeenCalled();
 		expect(log.join("\n")).toMatch(/was cut/i);
 		expect(log.at(-1)).toMatch(/lock back/);
-		expect(log.join("\n")).toContain("db:5432/pulso");
+		expect(log.join("\n")).toContain("db:5432/ocicat");
 		// The old client closing late is not the new one: nothing happens.
 		watch.closed(first.hold.client);
 		await vi.advanceTimersByTimeAsync(0);
@@ -93,7 +93,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: () => {},
 			onTaken: vi.fn(),
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		await vi.advanceTimersByTimeAsync(PG_LOCK_CHECK_MS - 1);
 		expect(first.fake.statements).toEqual([]);
@@ -122,7 +122,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: () => {},
 			onTaken: vi.fn(),
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		await vi.advanceTimersByTimeAsync(PG_LOCK_CHECK_MS);
 		// The check is out; the connection closes; then the (stale) answer arrives.
@@ -141,7 +141,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: () => {},
 			onTaken: vi.fn(),
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		await vi.advanceTimersByTimeAsync(PG_LOCK_CHECK_MS);
 		expect(relock).toHaveBeenCalledTimes(1);
@@ -162,7 +162,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock: again,
 			log: () => {},
 			onTaken: vi.fn(),
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		await vi.advanceTimersByTimeAsync(PG_LOCK_CHECK_MS);
 		expect(again).not.toHaveBeenCalled();
@@ -185,7 +185,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: (l) => log.push(l),
 			onTaken,
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		watch.closed(first.hold.client);
 		const at: number[] = [];
@@ -220,7 +220,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: () => {},
 			onTaken: vi.fn(),
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		watch.closed(first.hold.client);
 		await vi.advanceTimersByTimeAsync(5 * 60_000);
@@ -229,7 +229,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 		await watch.stop();
 	});
 
-	it("when another Pulso took the lock meanwhile, says so once and stops watching", async () => {
+	it("when another Ocicat took the lock meanwhile, says so once and stops watching", async () => {
 		const first = hold(100);
 		const relock = vi.fn(async () => null);
 		const log: string[] = [];
@@ -239,13 +239,13 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: (l) => log.push(l),
 			onTaken,
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		watch.closed(first.hold.client);
 		await vi.advanceTimersByTimeAsync(0);
 		expect(onTaken).toHaveBeenCalledTimes(1);
-		expect(onTaken.mock.calls[0]?.[0]).toMatch(/Another Pulso/);
-		expect(onTaken.mock.calls[0]?.[0]).toContain("db:5432/pulso");
+		expect(onTaken.mock.calls[0]?.[0]).toMatch(/Another Ocicat/);
+		expect(onTaken.mock.calls[0]?.[0]).toContain("db:5432/ocicat");
 		await vi.advanceTimersByTimeAsync(10 * PG_LOCK_CHECK_MS);
 		expect(relock).toHaveBeenCalledTimes(1);
 		expect(onTaken).toHaveBeenCalledTimes(1);
@@ -260,7 +260,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 			relock,
 			log: () => {},
 			onTaken: vi.fn(),
-			where: "db:5432/pulso",
+			where: "db:5432/ocicat",
 		});
 		expect(await watch.stop()).toBe(first.hold);
 		watch.closed(first.hold.client);
@@ -271,7 +271,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 });
 
 describe.skipIf(!PG_TEST_URL)(
-	"the lock on a real PostgreSQL (needs PULSO_TEST_PG_URL)",
+	"the lock on a real PostgreSQL (needs OCICAT_TEST_PG_URL)",
 	() => {
 		const admin = () =>
 			postgres(PG_TEST_URL as string, { max: 1, onnotice: () => {} });
@@ -289,7 +289,7 @@ describe.skipIf(!PG_TEST_URL)(
 			}
 		};
 
-		it("a lock connection cut from outside is taken again at once, and a second Pulso is still refused", async () => {
+		it("a lock connection cut from outside is taken again at once, and a second Ocicat is still refused", async () => {
 			const url = await tempPgDatabase();
 			const name = new URL(url).pathname.slice(1);
 			const config = testConfig({
@@ -311,7 +311,7 @@ describe.skipIf(!PG_TEST_URL)(
 				expect(after).toHaveLength(1);
 				expect(after[0]).not.toBe(before);
 				expect(onLockTaken).not.toHaveBeenCalled();
-				await expect(openDatabase(config)).rejects.toThrow(/Another Pulso/);
+				await expect(openDatabase(config)).rejects.toThrow(/Another Ocicat/);
 			} finally {
 				await opened.close();
 				await sql.end();
@@ -337,7 +337,7 @@ describe.skipIf(!PG_TEST_URL)(
 				await other`SELECT 1`;
 				const taking = other.unsafe(`SELECT pg_advisory_lock(${PG_LOCK_KEY})`);
 				await new Promise((r) => setTimeout(r, 100));
-				// No new connection meanwhile, so Pulso cannot win the race to the lock
+				// No new connection meanwhile, so Ocicat cannot win the race to the lock
 				// (its attempts fail and it retries, as when PostgreSQL does not answer).
 				await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
 				try {
@@ -347,7 +347,7 @@ describe.skipIf(!PG_TEST_URL)(
 					await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
 				}
 				await until(() => onLockTaken.mock.calls.length > 0);
-				expect(onLockTaken.mock.calls[0]?.[0]).toMatch(/Another Pulso/);
+				expect(onLockTaken.mock.calls[0]?.[0]).toMatch(/Another Ocicat/);
 			} finally {
 				await opened.close();
 				await other.end();

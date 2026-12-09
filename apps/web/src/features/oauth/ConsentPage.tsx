@@ -11,7 +11,7 @@ import { FormError } from "../common/FormError";
 import { describeError } from "../common/validation";
 
 /**
- * "Allow this app to use your Pulso?": the page the server's `/oauth/authorize` step leaves the
+ * "Allow this app to use your Ocicat?": the page the server's `/oauth/authorize` step leaves the
  * browser on. It shows who asks (the name anyone could have chosen AND where the browser goes
  * back to), lets the person pick workspace, permission and projects, and never decides by itself.
  */

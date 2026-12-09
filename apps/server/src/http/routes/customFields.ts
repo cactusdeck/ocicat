@@ -5,12 +5,12 @@ import {
 	listCustomFields,
 	moveCustomField,
 	updateCustomField,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import type {
 	CreateCustomFieldInput,
 	MoveCustomFieldInput,
 	UpdateCustomFieldInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

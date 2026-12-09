@@ -1,3 +1,6 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import {
 	type Actor,
 	appNameOf,
@@ -6,7 +9,7 @@ import {
 	getWorkspace,
 	isLive,
 	loadTokenByPrefix,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	cleanClientName,
 	DEFAULT_LOCALE,
@@ -15,10 +18,7 @@ import {
 	TOOL_CALLS_PER_MIN,
 	tokensEqual,
 	unauthenticated,
-} from "@cactusdeck/pulso-shared";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+} from "@ocicat/shared";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { MCP_NAME } from "../extensions/brand";
@@ -80,7 +80,7 @@ export type Mcp = {
 
 export type McpOptions = {
 	ctx: Ctx;
-	/** `PULSO_TIMEZONE`: the zone whose calendar day is "today" for tools (default `UTC`). */
+	/** `OCICAT_TIMEZONE`: the zone whose calendar day is "today" for tools (default `UTC`). */
 	timeZone?: string;
 	/** The extension host: its tools, followed live, its `beforeTool` and the server's name. */
 	extensions?: ToolHost;

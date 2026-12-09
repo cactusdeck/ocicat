@@ -1,5 +1,5 @@
 /** What the app calls itself unless an extension's brand renames it: never the installation's name. */
-export const DEFAULT_APP_NAME = "Pulso";
+export const DEFAULT_APP_NAME = "Ocicat";
 /** What the MCP server calls itself unless an extension's brand renames it. */
 export const DEFAULT_MCP_NAME = "ocicat";
 

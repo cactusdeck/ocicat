@@ -28,7 +28,7 @@ async function setupDone(t: TestApp, client: TestClient = t.client()) {
 }
 
 describe("GET /instance", () => {
-	it("says the installation's time zone (PULSO_TIMEZONE)", async () => {
+	it("says the installation's time zone (OCICAT_TIMEZONE)", async () => {
 		const t = await makeTestApp({ timeZone: "America/Lima" });
 		const res = await t.client().get<{ timeZone: string }>("/instance");
 		expect(res.body.timeZone).toBe("America/Lima");
@@ -478,7 +478,7 @@ describe("POST /auth/login and /auth/logout", () => {
 		).toBe(429);
 	});
 
-	it("with PULSO_TRUST_PROXY=0 even a private peer's header is ignored", async () => {
+	it("with OCICAT_TRUST_PROXY=0 even a private peer's header is ignored", async () => {
 		const t = await makeTestApp({ trustProxy: false });
 		await setupDone(t);
 		const bad = { email: SETUP_BODY.email, password: "bad" };

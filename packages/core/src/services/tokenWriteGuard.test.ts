@@ -1,4 +1,4 @@
-import type { AdminEvent } from "@cactusdeck/pulso-shared";
+import type { AdminEvent } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor, ActorToken } from "../ctx";

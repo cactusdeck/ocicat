@@ -5,12 +5,12 @@ import {
 	MAX_STATUSES_PER_PROJECT,
 	type MoveStatusInput,
 	MoveStatusInput as MoveStatusInputSchema,
-	PulsoError,
+	OcicatError,
 	type StatusCategory,
 	type StatusDTO,
 	type UpdateStatusInput,
 	UpdateStatusInput as UpdateStatusInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import { statuses, tasks } from "../db/schema";
@@ -25,7 +25,7 @@ import { parseInput } from "./validate";
 type StatusRow = typeof statuses.$inferSelect;
 
 const statusNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese estado",
 		en: "We could not find that status",
 	});
@@ -85,7 +85,7 @@ async function loadStatusFor(
 		);
 		return { status, project };
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw statusNotFound();
 		throw e;
 	}
@@ -109,7 +109,7 @@ async function assertNameFree(
 			(r) => r.id !== exceptStatusId && normalizeName(r.name) === wanted,
 		)
 	)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: "Ya existe un estado con ese nombre",
@@ -138,7 +138,7 @@ async function assertCategoryKeepsAnother(
 		)
 		.limit(1);
 	if (others.length === 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: "Cada categoría necesita al menos un estado",
@@ -186,7 +186,7 @@ export async function createStatus(
 			.where(eq(statuses.projectId, project.id))
 			.orderBy(asc(statuses.position));
 		if (existing.length >= MAX_STATUSES_PER_PROJECT)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `Un proyecto admite como máximo ${MAX_STATUSES_PER_PROJECT} estados`,
@@ -292,7 +292,7 @@ export async function moveStatus(
 				return dtoOf(tx, project.id, status.id);
 			index = others.findIndex((o) => o.id === data.afterStatusId);
 			if (index < 0)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "El estado de referencia no pertenece a este proyecto",
@@ -341,7 +341,7 @@ export async function deleteStatus(
 						.limit(1)
 				: [];
 		if (!replacement)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Elige otro estado del mismo proyecto para recibir las tareas",

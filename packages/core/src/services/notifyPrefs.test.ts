@@ -1,7 +1,4 @@
-import {
-	DEFAULT_NOTIFY_PREFS,
-	type NotifyPrefs,
-} from "@cactusdeck/pulso-shared";
+import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

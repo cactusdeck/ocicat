@@ -1,6 +1,6 @@
 import { request } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
-import { MAX_CONNECTIONS_PER_USER } from "@cactusdeck/pulso-shared";
+import { MAX_CONNECTIONS_PER_USER } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import {
 	bootRealtime,

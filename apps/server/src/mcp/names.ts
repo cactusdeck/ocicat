@@ -7,7 +7,7 @@ import {
 	listMilestones,
 	listProjectPeople,
 	listStatuses,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { type McpLocale, type Names, NO_NAMES } from "./format";
 
 /**

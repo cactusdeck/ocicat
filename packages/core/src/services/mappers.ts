@@ -13,7 +13,7 @@ import {
 	type TeamDTO,
 	type UserDTO,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type {
 	attachments,
 	cycles,

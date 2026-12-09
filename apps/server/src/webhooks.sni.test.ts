@@ -12,12 +12,12 @@ import {
 	setAgentWebhook,
 	updateTask,
 	webhookDeliveries,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { bootWork } from "./testing/work";
 import { createWebhookRunner } from "./webhooks";
 
-const NAME = "hook.pulso-test.example";
+const NAME = "hook.ocicat-test.example";
 
 let dir = "";
 let server: Server | undefined;
@@ -33,7 +33,7 @@ afterEach(async () => {
 
 /** A certificate for `NAME` that signs itself: the test hands it to the runner as the only CA. */
 function certificate() {
-	dir = mkdtempSync(join(tmpdir(), "pulso-sni-"));
+	dir = mkdtempSync(join(tmpdir(), "ocicat-sni-"));
 	const key = join(dir, "key.pem");
 	const cert = join(dir, "cert.pem");
 	execFileSync(

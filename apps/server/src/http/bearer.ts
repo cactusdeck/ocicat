@@ -1,11 +1,11 @@
-import { authenticateToken } from "@cactusdeck/pulso-core";
+import { authenticateToken } from "@ocicat/core";
 import {
 	AGENT_SESSION_VALUE,
-	PulsoError,
+	OcicatError,
 	parseToken,
 	type Text,
 	unauthenticated,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppDeps, RouteDeps } from "./app";
@@ -162,7 +162,7 @@ function agentSessionOf(c: Context, raw: string): string | undefined {
 	const value = c.req.header(SESSION_HEADER);
 	if (value === undefined) return undefined;
 	if (!AGENT_SESSION_VALUE.test(value))
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Ocicat-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",
@@ -177,7 +177,7 @@ function agentSessionOf(c: Context, raw: string): string | undefined {
 
 /**
  * Turns the Bearer token into `c.var.actor`: invalid or revoked is 401; routes
- * outside the allow-list (Pulso's and the active extension's) are 403; 600
+ * outside the allow-list (Ocicat's and the active extension's) are 403; 600
  * requests per minute per token (429).
  * Never logs or echoes the token.
  */
@@ -202,7 +202,7 @@ export async function authenticateBearer(
 		? c.req.path.slice(API_PREFIX.length)
 		: c.req.path;
 	if (!bearerAllowed(c.req.method, path, extensions?.bearerRules()))
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "Esta acción solo se hace desde el navegador, con tu sesión",
 			en: "This action is only done from the browser, with your session",
 		});

@@ -19,12 +19,12 @@ const beat = (dir: string) =>
 		migrating: boolean;
 	};
 
-describe("a module's migrations while Pulso runs (C9)", {
+describe("a module's migrations while Ocicat runs (C9)", {
 	timeout: 30_000,
 }, () => {
 	it("the heartbeat says migrating from before the copy until they end, also when they fail", async () => {
 		const t = await makeTestApp();
-		const dir = mkdtempSync(join(tmpdir(), "pulso-beat-"));
+		const dir = mkdtempSync(join(tmpdir(), "ocicat-beat-"));
 		dirs.push(dir);
 		const heartbeat = startHeartbeat(dir, { everyMs: 60_000 });
 		const seen: Array<{ label: string; migrating: boolean }> = [];

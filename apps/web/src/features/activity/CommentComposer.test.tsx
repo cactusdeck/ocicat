@@ -1,4 +1,4 @@
-import type { PersonDTO } from "@cactusdeck/pulso-shared";
+import type { PersonDTO } from "@ocicat/shared";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";

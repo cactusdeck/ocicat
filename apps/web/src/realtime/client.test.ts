@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
-import { parseServerMessage } from "@cactusdeck/pulso-shared";
+import { parseServerMessage } from "@ocicat/shared";
 import { build } from "vite";
 import { describe, expect, it, vi } from "vitest";
 import {

@@ -1,4 +1,4 @@
-import { normalizeSearch } from "@cactusdeck/pulso-shared";
+import { normalizeSearch } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { taskAssignees, taskLabels, tasks } from "../db/schema";
 import {
@@ -187,7 +187,7 @@ describe("task search performance (5.000 tasks, 5 projects)", () => {
 		}
 		const env = (globalThis as { process?: { env?: Record<string, string> } })
 			.process?.env;
-		if (env?.PULSO_PERF_LOG)
+		if (env?.OCICAT_PERF_LOG)
 			console.info(`PERF (target ${TARGET_MS} ms)\n${medians.join("\n")}`);
 	}, 120_000);
 });

@@ -1,4 +1,4 @@
-import { PALETTE, resolveAccent } from "@cactusdeck/pulso-shared";
+import { PALETTE, resolveAccent } from "@ocicat/shared";
 import {
 	act,
 	fireEvent,

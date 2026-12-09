@@ -4,7 +4,7 @@ import type {
 	ImportSource,
 	ImportState,
 	StartImportInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, uploadWithProgress } from "./client";
 import { checked, get } from "./queries";

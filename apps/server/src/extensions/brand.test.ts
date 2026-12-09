@@ -5,13 +5,13 @@ import {
 	renderBrandedMail,
 	runTx,
 	updateInstanceAppearance,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	InstanceDTO,
-	PulsoJson,
+	OcicatJson,
 	type ThemeDTO,
 	themeToCss,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { createTransport } from "nodemailer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mintToken } from "../testing/bearer";
@@ -30,8 +30,8 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" };
-const SECRET = "https://pulso.test/invite/the-secret-token";
+const COMMUNITY = { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" };
+const SECRET = "https://ocicat.test/invite/the-secret-token";
 const MARKER = "the template failed on purpose";
 const CUSTOM = { subject: "Asunto", html: "<p>Custom</p>", text: "Custom" };
 
@@ -93,7 +93,7 @@ async function world(instanceName = "Acme") {
 }
 
 describe("/instance says the brand", () => {
-	it("without an extension it is Pulso, whatever the installation is called", async () => {
+	it("without an extension it is Ocicat, whatever the installation is called", async () => {
 		const w = await world("Acme");
 		const instance = await w.instance();
 		expect(instance.name).toBe("Acme");
@@ -179,7 +179,7 @@ describe("/instance says the brand", () => {
 		const w = await world();
 		await w.activate({ showPoweredBy: false, appName: "Board" });
 		const doc = await w.anon.get("/.well-known/ocicat.json");
-		expect(PulsoJson.safeParse(doc.body).success).toBe(true);
+		expect(OcicatJson.safeParse(doc.body).success).toBe(true);
 		expect(doc.text).not.toContain("Board");
 		expect(doc.text).not.toContain("branding");
 		await w.t.extensions.deactivate();
@@ -466,15 +466,15 @@ describe("the mail seams through the host", () => {
 		expect(w.t.ctx.hooks.brand).toBeNull();
 		const plain = await w.invite("another@example.com");
 		expect(plain.subject).not.toBe(CUSTOM.subject);
-		expect(plain.text.includes("Enviado con Pulso")).toBe(true);
+		expect(plain.text.includes("Enviado con Ocicat")).toBe(true);
 	});
 
-	it("showPoweredBy false takes the credit off Pulso's mails too", async () => {
+	it("showPoweredBy false takes the credit off Ocicat's mails too", async () => {
 		const w = await world();
 		await w.activate({ showPoweredBy: false });
 		const mail = await w.invite();
-		expect(mail.text.includes("Enviado con Pulso")).toBe(false);
-		expect(mail.html.includes("Enviado con Pulso")).toBe(false);
+		expect(mail.text.includes("Enviado con Ocicat")).toBe(false);
+		expect(mail.html.includes("Enviado con Ocicat")).toBe(false);
 		expect(mail.text.includes("/invite/")).toBe(true);
 		await w.activate({ showPoweredBy: false, mailFooter: () => "Pie" });
 		const own = await w.invite("another@example.com");
@@ -484,15 +484,15 @@ describe("the mail seams through the host", () => {
 		]).toEqual([true, false]);
 		await w.activate({ appName: "Board" });
 		const named = await w.invite("third@example.com");
-		expect(named.text.includes("Enviado con Pulso")).toBe(true);
+		expect(named.text.includes("Enviado con Ocicat")).toBe(true);
 	});
 
 	it("only the footer: Community's mail with it", async () => {
 		const w = await world();
 		await w.activate({ mailFooter: () => null });
 		const mail = await w.invite();
-		expect(mail.text.includes("Enviado con Pulso")).toBe(false);
-		expect(mail.html.includes("Enviado con Pulso")).toBe(false);
+		expect(mail.text.includes("Enviado con Ocicat")).toBe(false);
+		expect(mail.html.includes("Enviado con Ocicat")).toBe(false);
 		expect(mail.text.includes("/invite/")).toBe(true);
 		expect(w.t.ctx.warnings.length).toBe(0);
 	});
@@ -531,7 +531,7 @@ describe("the mail seams through the host", () => {
 				},
 			});
 			const mail = await w.invite();
-			expect(mail.text.includes("Enviado con Pulso")).toBe(true);
+			expect(mail.text.includes("Enviado con Ocicat")).toBe(true);
 			const said = [
 				...w.t.ctx.warnings,
 				...printed.flatMap((spy) => spy.mock.calls.map((args) => args.join())),
@@ -555,7 +555,7 @@ describe("the mail seams through the host", () => {
 		const { message } = await createTransport({
 			streamTransport: true,
 			buffer: true,
-		}).sendMail({ from: "pulso@example.com", ...mail });
+		}).sendMail({ from: "ocicat@example.com", ...mail });
 		const head = String(message).split("\r\n\r\n")[0] ?? "";
 		expect(/^bcc:/im.test(head)).toBe(false);
 	});
@@ -620,7 +620,7 @@ describe("the mail seams through the host", () => {
 				1_000,
 			),
 		).not.toBe("late");
-		expect((await mail).text.includes("Enviado con Pulso")).toBe(true);
+		expect((await mail).text.includes("Enviado con Ocicat")).toBe(true);
 		expect(await within(w.t.extensions.deactivate(), 1_000)).not.toBe("late");
 	});
 
@@ -800,7 +800,7 @@ describe("the neutral sample's brand", () => {
 			[],
 			{},
 			{
-				inviteUrl: "https://pulso.test/invite/x",
+				inviteUrl: "https://ocicat.test/invite/x",
 				inviterName: "<b>Ana</b>",
 				workspaceName: "Team",
 			},

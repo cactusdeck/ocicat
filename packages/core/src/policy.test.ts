@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Action, Actor, Policy, Resource } from "./ctx";
 import { assertCan, can } from "./policy";
@@ -260,8 +260,8 @@ describe("permissions", () => {
 			try {
 				await p;
 			} catch (e) {
-				expect(e).toBeInstanceOf(PulsoError);
-				return (e as PulsoError).code;
+				expect(e).toBeInstanceOf(OcicatError);
+				return (e as OcicatError).code;
 			}
 			return "ok";
 		};

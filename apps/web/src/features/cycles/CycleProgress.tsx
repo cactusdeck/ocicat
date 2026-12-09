@@ -1,7 +1,4 @@
-import {
-	PROGRESS_CATEGORIES,
-	type ProgressDTO,
-} from "@cactusdeck/pulso-shared";
+import { PROGRESS_CATEGORIES, type ProgressDTO } from "@ocicat/shared";
 import { useT } from "../../i18n";
 import styles from "./Cycles.module.css";
 

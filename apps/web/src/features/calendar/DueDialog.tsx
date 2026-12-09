@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Button, Dialog, Field, Input } from "../../ui";

@@ -1,4 +1,4 @@
-import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTask } from "../../testing/fixtures";
@@ -421,7 +421,7 @@ describe("task side panel details", () => {
 		});
 		await panel();
 		expect(
-			screen.getByRole("heading", { level: 1, hidden: true, name: "Pulso" }),
+			screen.getByRole("heading", { level: 1, hidden: true, name: "Ocicat" }),
 		).toBeInTheDocument();
 	});
 

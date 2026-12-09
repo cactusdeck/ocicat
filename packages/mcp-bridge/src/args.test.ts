@@ -3,20 +3,20 @@ import { mcpUrl, parseArgs, UsageError } from "./args";
 
 describe("mcpUrl", () => {
 	it("accepts the full /mcp URL and a bare origin without doubling /mcp", () => {
-		expect(mcpUrl("https://pulso.example.com/mcp").href).toBe(
-			"https://pulso.example.com/mcp",
+		expect(mcpUrl("https://ocicat.example.com/mcp").href).toBe(
+			"https://ocicat.example.com/mcp",
 		);
-		expect(mcpUrl("https://pulso.example.com").href).toBe(
-			"https://pulso.example.com/mcp",
+		expect(mcpUrl("https://ocicat.example.com").href).toBe(
+			"https://ocicat.example.com/mcp",
 		);
-		expect(mcpUrl("https://pulso.example.com/").href).toBe(
-			"https://pulso.example.com/mcp",
+		expect(mcpUrl("https://ocicat.example.com/").href).toBe(
+			"https://ocicat.example.com/mcp",
 		);
-		expect(mcpUrl("https://pulso.example.com/mcp/").href).toBe(
-			"https://pulso.example.com/mcp",
+		expect(mcpUrl("https://ocicat.example.com/mcp/").href).toBe(
+			"https://ocicat.example.com/mcp",
 		);
-		expect(mcpUrl("https://x.test/pulso").href).toBe(
-			"https://x.test/pulso/mcp",
+		expect(mcpUrl("https://x.test/ocicat").href).toBe(
+			"https://x.test/ocicat/mcp",
 		);
 	});
 
@@ -25,7 +25,7 @@ describe("mcpUrl", () => {
 			"http://localhost:8787/mcp",
 		);
 		expect(mcpUrl("http://127.0.0.1:1").href).toBe("http://127.0.0.1:1/mcp");
-		expect(() => mcpUrl("http://pulso.example.com/mcp")).toThrow(UsageError);
+		expect(() => mcpUrl("http://ocicat.example.com/mcp")).toThrow(UsageError);
 	});
 
 	it("rejects junk, other schemes and credentials in the URL", () => {
@@ -45,8 +45,8 @@ describe("mcpUrl", () => {
 	});
 
 	it("allows plain http to other hosts only with allowHttp", () => {
-		expect(mcpUrl("http://pulso.lan/mcp", true).href).toBe(
-			"http://pulso.lan/mcp",
+		expect(mcpUrl("http://ocicat.lan/mcp", true).href).toBe(
+			"http://ocicat.lan/mcp",
 		);
 	});
 
@@ -68,19 +68,19 @@ describe("parseArgs", () => {
 		expect(b.token).toBe("T2");
 	});
 
-	it("falls back to PULSO_TOKEN, the argument wins, empty means none", () => {
-		const env = { PULSO_TOKEN: "ENV" };
+	it("falls back to OCICAT_TOKEN, the argument wins, empty means none", () => {
+		const env = { OCICAT_TOKEN: "ENV" };
 		expect(parseArgs(["--url", "https://x.test"], env).token).toBe("ENV");
 		expect(
 			parseArgs(["--url", "https://x.test", "--token", "A"], env).token,
 		).toBe("A");
 		expect(
-			parseArgs(["--url", "https://x.test"], { PULSO_TOKEN: "  " }).token,
+			parseArgs(["--url", "https://x.test"], { OCICAT_TOKEN: "  " }).token,
 		).toBeNull();
 	});
 
 	it("--allow-http is a flag, and a stray value is never repeated back", () => {
-		const a = parseArgs(["--url", "http://pulso.lan", "--allow-http"], {});
+		const a = parseArgs(["--url", "http://ocicat.lan", "--allow-http"], {});
 		expect(a.insecureHttp).toBe(true);
 		expect(parseArgs(["--url", "https://x.test"], {}).insecureHttp).toBe(false);
 		try {

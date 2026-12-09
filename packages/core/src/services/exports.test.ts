@@ -2,8 +2,8 @@ import {
 	CSV_COLUMNS,
 	CSV_COLUMNS_EN,
 	type ExportTask,
-	PulsoExport,
-} from "@cactusdeck/pulso-shared";
+	OcicatExport,
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -246,7 +246,7 @@ async function world() {
 	};
 }
 
-const taskOf = (doc: PulsoExport, ref: string): ExportTask =>
+const taskOf = (doc: OcicatExport, ref: string): ExportTask =>
 	expectDefined(
 		doc.tasks.find((t) => t.ref === ref),
 		ref,
@@ -256,7 +256,7 @@ describe("exportWorkspaceJson", () => {
 	it("an admin gets the whole workspace as ocicat-export v1", async () => {
 		const w = await world();
 		const text = await collect(exportWorkspaceJson(w.ctx, w.ana, w.ws.slug));
-		const doc = PulsoExport.parse(JSON.parse(text));
+		const doc = OcicatExport.parse(JSON.parse(text));
 		expect(doc).toMatchObject({
 			format: "ocicat-export",
 			version: 1,
@@ -305,7 +305,7 @@ describe("exportWorkspaceJson", () => {
 			id: w.full.id,
 			title: HYPERLINK,
 			description: "A **long** description",
-			url: `https://pulso.test/w/${w.ws.slug}/t/WEB-2`,
+			url: `https://ocicat.test/w/${w.ws.slug}/t/WEB-2`,
 			priority: "high",
 			estimate: 3,
 			startDate: "2026-11-20",
@@ -344,7 +344,7 @@ describe("exportWorkspaceJson", () => {
 				size: 4,
 				uploadedBy: w.anaId,
 				createdAt: w.file.createdAt,
-				url: `https://pulso.test/api/v1/attachments/${w.file.id}/content`,
+				url: `https://ocicat.test/api/v1/attachments/${w.file.id}/content`,
 			},
 		]);
 		const sub = taskOf(doc, "WEB-3");
@@ -402,7 +402,7 @@ describe("exportProjectJson", () => {
 	it("a member gets the project: no e-mails, only the milestones its tasks use, only relations they read", async () => {
 		const w = await world();
 		const text = await collect(exportProjectJson(w.ctx, w.bob, w.web.id));
-		const doc = PulsoExport.parse(JSON.parse(text));
+		const doc = OcicatExport.parse(JSON.parse(text));
 		expect(doc.scope).toBe("project");
 		expect(doc.members).toBeUndefined();
 		expect(doc.teams).toBeUndefined();
@@ -421,7 +421,7 @@ describe("exportProjectJson", () => {
 	it("a guest gets no milestones at all and no e-mails", async () => {
 		const w = await world();
 		const text = await collect(exportProjectJson(w.ctx, w.gus, w.web.id));
-		const doc = PulsoExport.parse(JSON.parse(text));
+		const doc = OcicatExport.parse(JSON.parse(text));
 		expect("milestones" in doc).toBe(false);
 		expect(doc.tasks.every((t) => !("milestoneId" in t))).toBe(true);
 		expect(text).not.toContain("Launch");
@@ -431,7 +431,7 @@ describe("exportProjectJson", () => {
 
 	it("an archived project still exports", async () => {
 		const w = await world();
-		const doc = PulsoExport.parse(
+		const doc = OcicatExport.parse(
 			JSON.parse(await collect(exportProjectJson(w.ctx, w.bob, w.old.id))),
 		);
 		expect(doc.tasks.map((t) => t.ref)).toEqual(["OLD-1"]);
@@ -496,7 +496,7 @@ describe("exportTasksCsv", () => {
 		expect(full[col("Creada")]).toBe(new Date(TEST_EPOCH).toISOString());
 		expect(full[col("Completada")]).toBe("");
 		expect(full[col("Creada por")]).toBe("Ana");
-		expect(full[col("URL")]).toBe(`https://pulso.test/w/${w.ws.slug}/t/WEB-2`);
+		expect(full[col("URL")]).toBe(`https://ocicat.test/w/${w.ws.slug}/t/WEB-2`);
 		const sub = expectDefined(data.find((r) => r[1] === "WEB-3"));
 		expect(sub[col("Título")]).toBe('With "quotes"\nand a break');
 		expect(sub[col("Padre")]).toBe("WEB-2");
@@ -526,7 +526,7 @@ describe("exportTasksCsv", () => {
 		expect(full[expected.indexOf("Cycle")]).toBe("Cycle 1");
 	});
 
-	it("Pulso itself gets the header in English", async () => {
+	it("Ocicat itself gets the header in English", async () => {
 		const w = await world();
 		const text = await collect(
 			exportTasksCsv(w.ctx, { kind: "system" }, { workspaceId: w.ws.id }),

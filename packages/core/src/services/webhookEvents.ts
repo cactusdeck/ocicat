@@ -2,7 +2,7 @@ import type {
 	TaskEventKind,
 	WebhookChange,
 	WebhookEvent,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -118,7 +118,7 @@ const HOOK_COLUMNS = {
 	projectIds: webhooks.projectIds,
 };
 
-/** Only webhooks that send: on, and not stopped by Pulso. */
+/** Only webhooks that send: on, and not stopped by Ocicat. */
 const sending = and(eq(webhooks.active, true), isNull(webhooks.pausedReason));
 
 function parseList(json: string | null): string[] | null {

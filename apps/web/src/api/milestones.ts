@@ -2,7 +2,7 @@ import type {
 	CreateMilestoneInput,
 	MilestoneDTO,
 	UpdateMilestoneInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

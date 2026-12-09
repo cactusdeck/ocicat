@@ -1,11 +1,11 @@
-import { createTask, updateTasks } from "@cactusdeck/pulso-core";
+import { createTask, updateTasks } from "@ocicat/core";
 import {
 	AgentDTO,
 	CreatedTokenDTO,
 	type ProjectDetailDTO,
 	type TaskDetailDTO,
 	type TokenDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it, vi } from "vitest";
 import { bearer } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
@@ -190,7 +190,7 @@ describe("agent routes", () => {
 				{ url: "https://169.254.169.254/latest", allowPrivate: true },
 				"blocked",
 			],
-			[{ url: "https://pulso.test/api" }, "self"],
+			[{ url: "https://ocicat.test/api" }, "self"],
 		];
 		for (const [body, why] of cases) {
 			const res = await put(body);
@@ -250,7 +250,7 @@ describe("agent routes", () => {
 			// What the person already knows is still said plainly.
 			const http = await put({ url: "http://hooks.example.com/x" });
 			expect(http.body.error.details.reason).toBe("http");
-			const self = await put({ url: "https://pulso.test/api" });
+			const self = await put({ url: "https://ocicat.test/api" });
 			expect(self.body.error.details.reason).toBe("self");
 		} finally {
 			warn.mockRestore();

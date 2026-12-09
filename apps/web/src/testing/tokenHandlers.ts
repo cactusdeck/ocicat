@@ -4,7 +4,7 @@ import {
 	MAX_TOKENS_PER_USER,
 	type TokenDTO,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { McpSessionDTO } from "../api/tokens";
 import type { FakeDb } from "./handlers";

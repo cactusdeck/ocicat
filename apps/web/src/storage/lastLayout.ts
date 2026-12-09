@@ -1,4 +1,4 @@
-import type { Layout, ViewLayout } from "@cactusdeck/pulso-shared";
+import type { Layout, ViewLayout } from "@ocicat/shared";
 
 const key = (projectId: string) => `ocicat.layout.${projectId}`;
 

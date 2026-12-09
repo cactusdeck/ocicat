@@ -1,4 +1,4 @@
-import { MENTION_SOURCE } from "@cactusdeck/pulso-shared";
+import { MENTION_SOURCE } from "@ocicat/shared";
 import DOMPurify from "dompurify";
 import { Marked, type Tokens } from "marked";
 

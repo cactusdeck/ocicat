@@ -2,7 +2,7 @@ import type {
 	MarkNotificationsInput,
 	NotificationDTO,
 	NotificationPageDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type InfiniteData,
 	type QueryClient,

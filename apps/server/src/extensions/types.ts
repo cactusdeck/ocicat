@@ -8,8 +8,8 @@ import type {
 	Migration,
 	Policy,
 	Tx,
-} from "@cactusdeck/pulso-core";
-import type { Text, z } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { Text, z } from "@ocicat/shared";
 import type { Context, Hono } from "hono";
 import type { JobStep } from "../jobs";
 import type { ToolReply } from "../mcp/format";
@@ -24,8 +24,8 @@ export const HOST_API_VERSION = 1;
 /**
  * The environment of an extension's routes. `actor` is who is calling, the
  * module's own copy (`null` is nobody; what they may do is the module's to
- * decide): changing it changes nothing in Pulso. `clientIp` is the caller's
- * address as Pulso trusts it (`PULSO_TRUST_PROXY`; IPv6 by /64), for the
+ * decide): changing it changes nothing in Ocicat. `clientIp` is the caller's
+ * address as Ocicat trusts it (`OCICAT_TRUST_PROXY`; IPv6 by /64), for the
  * module's own limits: `X-Forwarded-For` is whatever the caller wrote.
  */
 export type ExtEnv = { Bindings: { actor: Actor | null; clientIp: string } };
@@ -44,21 +44,21 @@ export interface HostApi {
 	ocicatVersion: string;
 	dialect: Dialect;
 	/**
-	 * The installation's public address: `PULSO_PUBLIC_URL` as Pulso reads it,
-	 * an origin with no trailing slash (`https://pulso.example.com`). The
+	 * The installation's public address: `OCICAT_PUBLIC_URL` as Ocicat reads it,
+	 * an origin with no trailing slash (`https://ocicat.example.com`). The
 	 * addresses the extension gives out for its routes start here, never with
 	 * the `Host` a request carries.
 	 */
 	publicUrl: string;
 	ctx: Ctx;
-	core: typeof import("@cactusdeck/pulso-core");
+	core: typeof import("@ocicat/core");
 	/**
-	 * Pulso's shared code. An error a person reads is given in both languages,
-	 * `new host.shared.PulsoError(code, { es, en })`: Pulso answers each request
+	 * Ocicat's shared code. An error a person reads is given in both languages,
+	 * `new host.shared.OcicatError(code, { es, en })`: Ocicat answers each request
 	 * in its language (`Accept-Language`, English without one; an MCP call in
 	 * the token owner's). A plain string is served unchanged in both.
 	 */
-	shared: typeof import("@cactusdeck/pulso-shared");
+	shared: typeof import("@ocicat/shared");
 	lib: {
 		z: typeof z;
 		Hono: typeof import("hono").Hono;
@@ -92,12 +92,12 @@ export interface HostApi {
 		 * Signs `userId` in on the response of `c`, a context of the extension's
 		 * routes: a new session and its cookie, the caller's own session closed,
 		 * and a redirect to `next` (an in-app path, else `/`). Return what it
-		 * returns. Who is calling is what Pulso recorded for `c.req.raw`, not
+		 * returns. Who is calling is what Ocicat recorded for `c.req.raw`, not
 		 * `c.env`: a nested app must get that same `Request`, and answer before
 		 * the route does. Call it from that request's own handler, `await`s
 		 * included: another request's context, or work taken out of the handler's
 		 * async context, is refused. `forbidden` also: not a person, disabled, a
-		 * request that arrived with a token, or one Pulso did not hand to the
+		 * request that arrived with a token, or one Ocicat did not hand to the
 		 * extension (a rebuilt or cloned one included).
 		 */
 		signIn(
@@ -142,7 +142,7 @@ export interface HostApi {
 		 * `ExtensionParts.brand`, except that a value that is not valid (a
 		 * callback that is not a function included) is ignored, warned and
 		 * listed in `ignored`, and that part stays as it was. Absent parts are
-		 * Pulso's. One swap, inside a transaction: the brand core sees, what
+		 * Ocicat's. One swap, inside a transaction: the brand core sees, what
 		 * `/instance` says, the MCP name of new sessions (open ones keep theirs)
 		 * and the CSS, asked again at once. After the commit, a `theme` event
 		 * with the current theme version goes to every workspace, so open tabs
@@ -191,8 +191,8 @@ export type LoginMethod = {
 
 /**
  * An MCP tool of the extension; its final name is `<id with _>_<name>`. Checked
- * and copied when the extension is activated. What `run` throws, a
- * `PulsoError` included, reaches the client as a generic error: answer an
+ * and copied when the extension is activated. What `run` throws, an
+ * `OcicatError` included, reaches the client as a generic error: answer an
  * expected refusal with `isError`, in `call.locale` (the token owner's
  * language). `call.actor` always carries a token: its `can(ext.*)` needs
  * `tokenActions`.
@@ -232,38 +232,38 @@ export type BeforeTool = (q: {
  */
 export interface BrandParts {
 	/**
-	 * `false` hides "Powered by Pulso" on the sign-in screens and "Sent with
-	 * Pulso" under Pulso's mails (unless `mailFooter` gives its own line);
+	 * `false` hides "Powered by Ocicat" on the sign-in screens and "Sent with
+	 * Ocicat" under Ocicat's mails (unless `mailFooter` gives its own line);
 	 * `true` by default. `appName` alone hides neither.
 	 */
 	showPoweredBy?: boolean;
 	/**
-	 * What the app is called ("Pulso" by default): a name of one line, 60
+	 * What the app is called ("Ocicat" by default): a name of one line, 60
 	 * characters at most, with no control or format characters (zero-width
 	 * and bidi ones), or "instance" for the installation's name (kept
 	 * current as it is renamed). It reaches
-	 * the interface (`{app}`, tab titles, history), the texts of Pulso's own
+	 * the interface (`{app}`, tab titles, history), the texts of Ocicat's own
 	 * mails, the errors a person reads, the OAuth error page, the MCP's
 	 * instructions and texts, export file names and, until the installation is
-	 * named, its default name. "Powered by Pulso" (`showPoweredBy`), "Sent with
-	 * Pulso" (`mailFooter`), the CLI, logs, `PULSO_*` variables, headers, token
-	 * prefixes and the package names keep "Pulso".
+	 * named, its default name. "Powered by Ocicat" (`showPoweredBy`), "Sent with
+	 * Ocicat" (`mailFooter`), the CLI, logs, `OCICAT_*` variables, headers, token
+	 * prefixes and the package names keep "Ocicat".
 	 */
 	appName?: "instance" | (string & {});
 	/**
-	 * The line under every mail in place of "Sent with Pulso", as text of
+	 * The line under every mail in place of "Sent with Ocicat", as text of
 	 * 4,000 characters at most (`core.MAIL_FOOTER_MAX`); `null` = none.
 	 * Synchronous and quick: nothing can cut it short. Throwing, or answering
-	 * anything else, leaves Pulso's line (none with `showPoweredBy: false`).
+	 * anything else, leaves Ocicat's line (none with `showPoweredBy: false`).
 	 */
 	mailFooter?: BrandHooks["mailFooter"];
 	/**
-	 * A whole mail instead of Pulso's (`core.MAIL_TEMPLATES`, with the `vars`
-	 * of `core.MailTemplateVars`); `null` = Pulso's. `vars` are plain text:
+	 * A whole mail instead of Ocicat's (`core.MAIL_TEMPLATES`, with the `vars`
+	 * of `core.MailTemplateVars`); `null` = Ocicat's. `vars` are plain text:
 	 * `core.escapeHtml` them into HTML, which escapes `& < > "` but not `'`,
 	 * so put them in text or in double-quoted attributes only. Never log them:
 	 * they carry one-time links. Throwing, an answer that is not a mail or taking over
-	 * 2 s (`core.BRAND_WAIT_MS`) leaves Pulso's mail, with a warning that says
+	 * 2 s (`core.BRAND_WAIT_MS`) leaves Ocicat's mail, with a warning that says
 	 * nothing of what was thrown. The subject is kept to one line. Never
 	 * called inside a transaction.
 	 */
@@ -309,7 +309,7 @@ export interface ExtensionParts {
 	 */
 	tokenActions?: { read?: readonly string[]; write?: readonly string[] };
 	/**
-	 * Housekeeping steps, run with Pulso's; a failure is logged, never fatal.
+	 * Housekeeping steps, run with Ocicat's; a failure is logged, never fatal.
 	 * None starts once unplugged; `dispose` waits 5 s at most for one in
 	 * flight, then runs anyway.
 	 */
@@ -317,23 +317,23 @@ export interface ExtensionParts {
 	/**
 	 * The extension's own loops: started once plugged in (it is already active
 	 * for requests and watchers), stopped before unplugging. In a shutdown that
-	 * is last: Pulso has taken nothing new for a while and nothing is in
+	 * is last: Ocicat has taken nothing new for a while and nothing is in
 	 * flight, so `stop` must not wait for a request to arrive. `stop` (like
 	 * `dispose`) is let go after 5 s, with a warning.
 	 */
 	start?(): Promise<void>;
 	stop?(): Promise<void>;
 	/**
-	 * Served under `/api/v1/ext/<id>/`, with paths relative to it, after Pulso's
+	 * Served under `/api/v1/ext/<id>/`, with paths relative to it, after Ocicat's
 	 * Origin check and session (or token): a write from another origin only
 	 * gets to `publicPosts`. The session cookie, the OAuth state cookie and a
 	 * Bearer are never handed on; the module's own cookies are. A body over
-	 * 10 MB is cut (413). What they throw gets Pulso's error body (unless the
-	 * app has its own `onError`) in the request's language: a `PulsoError`
+	 * 10 MB is cut (413). What they throw gets Ocicat's error body (unless the
+	 * app has its own `onError`) in the request's language: an `OcicatError`
 	 * with `{ es, en }` says the side the request asks for, and a route that
 	 * words its own answer reads the language with
 	 * `host.shared.preferredLocale(c.req.header("accept-language"))`. A body
-	 * that fails is cut without its message, and an unknown path is Pulso's
+	 * that fails is cut without its message, and an unknown path is Ocicat's
 	 * 404. A response still streaming 5 s into a deactivation or a shutdown is
 	 * cancelled (stop feeding it there), and a request not answered by then
 	 * gets a 503.

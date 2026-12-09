@@ -1,5 +1,5 @@
 {
-	"name": "@cactusdeck/pulso-server",
+	"name": "@ocicat/server",
 	"version": "1.0.0-rc.1",
 	"private": true,
 	"license": "AGPL-3.0-only",
@@ -11,8 +11,8 @@
 		"start": "node dist/main.js",
 		"typecheck": "tsc -p tsconfig.json",
 		"test": "vitest run",
-		"test:pg": "PULSO_TEST_DB=pglite vitest run",
-		"test:postgres": "PULSO_TEST_DB=postgres vitest run"
+		"test:pg": "OCICAT_TEST_DB=pglite vitest run",
+		"test:postgres": "OCICAT_TEST_DB=postgres vitest run"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",
@@ -22,8 +22,8 @@
 		"tsx": "^4.23.15"
 	},
 	"dependencies": {
-		"@cactusdeck/pulso-core": "workspace:*",
-		"@cactusdeck/pulso-shared": "workspace:*",
+		"@ocicat/core": "workspace:*",
+		"@ocicat/shared": "workspace:*",
 		"@hono/node-server": "^2.1.8",
 		"@libsql/client": "^0.18.0",
 		"@modelcontextprotocol/sdk": "^1.32.2",

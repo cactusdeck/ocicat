@@ -2,8 +2,8 @@ import {
 	listNotifications,
 	markNotifications,
 	unreadCount,
-} from "@cactusdeck/pulso-core";
-import type { MarkNotificationsInput } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { MarkNotificationsInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

@@ -1,7 +1,4 @@
-import type {
-	CreatedTokenDTO,
-	CreateTokenInput,
-} from "@cactusdeck/pulso-shared";
+import type { CreatedTokenDTO, CreateTokenInput } from "@ocicat/shared";
 import type { TestClient } from "./client";
 
 /** Creates a token through the real route (cookie session) and returns it with its secret. */

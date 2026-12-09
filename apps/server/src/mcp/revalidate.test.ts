@@ -1,5 +1,5 @@
-import { createTask, revokeToken, schema } from "@cactusdeck/pulso-core";
-import { z } from "@cactusdeck/pulso-shared";
+import { createTask, revokeToken, schema } from "@ocicat/core";
+import { z } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {

@@ -4,11 +4,11 @@ import {
 	liftTokenWriteGuard,
 	listWorkspaces,
 	updateWorkspace,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import type {
 	CreateWorkspaceInput,
 	UpdateWorkspaceInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

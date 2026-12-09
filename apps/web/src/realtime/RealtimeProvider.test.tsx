@@ -1,4 +1,4 @@
-import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, PresenceScope } from "@ocicat/shared";
 import { useQuery } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

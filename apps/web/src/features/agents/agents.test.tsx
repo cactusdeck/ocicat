@@ -120,7 +120,7 @@ describe("one tab per client", () => {
 		await openTab(user, "Otro cliente");
 		expect(
 			await screen.findByText(
-				`PULSO_TOKEN=<TU_TOKEN> npx @cactusdeck/pulso-mcp --url ${URL_MCP}`,
+				`OCICAT_TOKEN=<TU_TOKEN> npx ocicat-mcp --url ${URL_MCP}`,
 			),
 		).toBeInTheDocument();
 		expect(

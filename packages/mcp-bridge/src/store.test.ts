@@ -15,7 +15,7 @@ import { readStore, storePath, writeStore } from "./store";
 
 const dirs: string[] = [];
 const tmp = () => {
-	const d = mkdtempSync(join(tmpdir(), "pulso-mcp-"));
+	const d = mkdtempSync(join(tmpdir(), "ocicat-mcp-"));
 	dirs.push(d);
 	return d;
 };
@@ -27,16 +27,16 @@ describe("store", () => {
 	it("names the file after the host (port included), under XDG_CONFIG_HOME or ~/.config", () => {
 		const url = new URL("http://127.0.0.1:8787/mcp");
 		expect(storePath(url, { XDG_CONFIG_HOME: "/cfg" }, "/home/u")).toBe(
-			"/cfg/pulso-mcp/127.0.0.1_8787.json",
+			"/cfg/ocicat-mcp/127.0.0.1_8787.json",
 		);
 		expect(storePath(new URL("https://p.example.com/mcp"), {}, "/home/u")).toBe(
-			"/home/u/.config/pulso-mcp/p.example.com.json",
+			"/home/u/.config/ocicat-mcp/p.example.com.json",
 		);
 	});
 
 	it("tightens an existing config directory to 700 and does not follow a planted temp link", async () => {
 		const root = tmp();
-		const dir = join(root, "pulso-mcp");
+		const dir = join(root, "ocicat-mcp");
 		mkdirSync(dir, { mode: 0o755 });
 		chmodSync(dir, 0o755);
 		const victim = join(root, "victim");

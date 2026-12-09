@@ -49,10 +49,10 @@ describe("task detail", () => {
 				name: "Prepare the launch",
 			}),
 		).toBeInTheDocument();
-		expect(screen.getAllByText("Pulso").length).toBeGreaterThan(0);
+		expect(screen.getAllByText("Ocicat").length).toBeGreaterThan(0);
 		expect(screen.getAllByText("PUL-1").length).toBeGreaterThan(0);
 		expect(await screen.findByText("initial")).toContainHTML("initial");
-		expect(document.title).toBe("PUL-1 Prepare the launch · Acme · Pulso");
+		expect(document.title).toBe("PUL-1 Prepare the launch · Acme · Ocicat");
 		await expectNoA11yViolations();
 	});
 
@@ -385,7 +385,7 @@ describe("task detail", () => {
 		expect(await screen.findByText("PUL-1 eliminada")).toBeInTheDocument();
 		await waitFor(() =>
 			expect(
-				screen.getByRole("heading", { level: 1, name: "Pulso" }),
+				screen.getByRole("heading", { level: 1, name: "Ocicat" }),
 			).toHaveFocus(),
 		);
 		await user.click(await screen.findByRole("button", { name: "Deshacer" }));

@@ -2,13 +2,13 @@ import {
 	DEFAULT_LOCALE,
 	HTTP_STATUS,
 	type Locale,
-	PulsoError,
+	OcicatError,
 	preferredLocale,
 	type Text,
 	textIn,
 	thrownMessage,
 	thrownStack,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -140,7 +140,7 @@ function httpExceptionResponse(
 						: "internal";
 	const status = err.status as ContentfulStatusCode;
 	if (code === "internal") {
-		console.error(`[pulso] http exception ${err.status}: ${err.message}`);
+		console.error(`[ocicat] http exception ${err.status}: ${err.message}`);
 		return answer(c, lang, status, "internal", SOMETHING_WENT_WRONG);
 	}
 	// Its own message (Hono's or a library's) goes as it was thrown.
@@ -173,7 +173,7 @@ function internalError(c: Context, lang: Locale): Response {
 }
 
 /**
- * `app.onError` handler: PulsoError and ZodError are expected, anything else
+ * `app.onError` handler: OcicatError and ZodError are expected, anything else
  * is a 500. Never throws: what a module threw may fail whoever reads it, and
  * the Node listener sends the text of an error that escapes.
  */
@@ -185,7 +185,7 @@ export function handleError(err: unknown, c: Context): Response {
 	} catch (failed) {
 		// Both, read only through what cannot throw: the error, and why answering it failed.
 		console.error(
-			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)} (could not answer: ${thrownMessage(failed)})`,
+			`[ocicat] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)} (could not answer: ${thrownMessage(failed)})`,
 			thrownStack(err),
 		);
 		return internalError(c, lang);
@@ -207,11 +207,11 @@ export const containThrown: MiddlewareHandler = async (c, next) => {
 
 /**
  * The standard error body (`{ error: { code, message, details } }`), its
- * message in the request's language: `PulsoError` and `BadRequestBody` carry
+ * message in the request's language: `OcicatError` and `BadRequestBody` carry
  * both.
  */
 function answerError(err: unknown, c: Context, lang: Locale): Response {
-	if (err instanceof PulsoError) {
+	if (err instanceof OcicatError) {
 		const wait = err.details?.retryAfterSeconds;
 		if (err.code === "rate_limited" && typeof wait === "number")
 			c.header("Retry-After", String(Math.max(1, Math.ceil(wait))));
@@ -238,7 +238,7 @@ function answerError(err: unknown, c: Context, lang: Locale): Response {
 			{ issues },
 		);
 	console.error(
-		`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)}`,
+		`[ocicat] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)}`,
 		thrownStack(err),
 	);
 	return internalError(c, lang);

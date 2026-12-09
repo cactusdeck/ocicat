@@ -1,4 +1,4 @@
-import type { ViewLayout } from "@cactusdeck/pulso-shared";
+import type { ViewLayout } from "@ocicat/shared";
 
 /** One of the two pages of tasks across projects. */
 export type WorkspacePageKind = "mine" | "all";

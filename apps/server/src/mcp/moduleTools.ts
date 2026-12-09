@@ -1,13 +1,9 @@
-import { tokenStillValid } from "@cactusdeck/pulso-core";
-import {
-	PulsoError,
-	thrownMessage,
-	unauthenticated,
-} from "@cactusdeck/pulso-shared";
 import type {
 	McpServer,
 	RegisteredTool,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { tokenStillValid } from "@ocicat/core";
+import { OcicatError, thrownMessage, unauthenticated } from "@ocicat/shared";
 import { Abandoned, untilAbandoned } from "../extensions/abandon";
 import type { ExtensionCall, ExtensionHost } from "../extensions/host";
 import type { ModuleTool } from "../extensions/tools";
@@ -16,7 +12,7 @@ import { pick, type ToolReply } from "./format";
 import { invalidArguments, readOnlyToken, unknownTool } from "./refusals";
 import type { Call } from "./tools";
 
-// The boundary between Pulso's MCP and a module: what it is handed is a copy,
+// The boundary between Ocicat's MCP and a module: what it is handed is a copy,
 // what it throws stays in the log, and none of it outlasts its deactivation.
 
 /** What MCP needs of the extension host. */
@@ -29,8 +25,8 @@ export type ToolHost = Pick<
 export class ModuleFailed extends Error {}
 
 /**
- * Runs `work`, the module's, against the host giving up on it. Its failure, a
- * `PulsoError` included, becomes `ModuleFailed`.
+ * Runs `work`, the module's, against the host giving up on it. Its failure, an
+ * `OcicatError` included, becomes `ModuleFailed`.
  */
 async function guarded<T>(
 	ext: ExtensionCall,
@@ -50,7 +46,7 @@ async function guarded<T>(
 		});
 	} catch (err) {
 		if (!(err instanceof Abandoned)) throw err;
-		throw new PulsoError(
+		throw new OcicatError(
 			"timeout",
 			pick(
 				call.locale,

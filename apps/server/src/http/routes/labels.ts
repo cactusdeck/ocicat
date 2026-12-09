@@ -3,11 +3,8 @@ import {
 	deleteLabel,
 	listLabels,
 	updateLabel,
-} from "@cactusdeck/pulso-core";
-import type {
-	CreateLabelInput,
-	UpdateLabelInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import type { CreateLabelInput, UpdateLabelInput } from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";

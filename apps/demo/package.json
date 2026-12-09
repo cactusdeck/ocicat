@@ -1,5 +1,5 @@
 {
-	"name": "@cactusdeck/pulso-demo",
+	"name": "@ocicat/demo",
 	"version": "1.0.0-rc.1",
 	"private": true,
 	"license": "AGPL-3.0-only",
@@ -10,10 +10,10 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@cactusdeck/pulso-core": "workspace:*",
-		"@cactusdeck/pulso-server": "workspace:*",
-		"@cactusdeck/pulso-shared": "workspace:*",
-		"@cactusdeck/pulso-web": "workspace:*",
+		"@ocicat/core": "workspace:*",
+		"@ocicat/server": "workspace:*",
+		"@ocicat/shared": "workspace:*",
+		"@ocicat/web": "workspace:*",
 		"@modelcontextprotocol/sdk": "1.32.2",
 		"@noble/hashes": "2.4.0",
 		"@sqlite.org/sqlite-wasm": "3.54.1-build1",

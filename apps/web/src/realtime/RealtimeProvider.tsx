@@ -1,4 +1,4 @@
-import type { LiveEvent, MeDTO, PresenceScope } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, MeDTO, PresenceScope } from "@ocicat/shared";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,

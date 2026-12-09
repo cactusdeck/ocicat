@@ -8,17 +8,17 @@ import {
 	requestPasswordReset,
 	setup,
 	updateProfile,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type ChangePasswordInput,
 	type LoginInput,
 	normalizeEmail,
-	PulsoError,
+	OcicatError,
 	type ResetConfirmInput,
 	type ResetRequestInput,
 	type SetupInput,
 	type UpdateProfileInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
@@ -61,7 +61,7 @@ export function authRoutes({
 		// Before anything else: whoever reaches a fresh public instance first
 		// must not be able to claim it without the link printed in the console.
 		if (setupGate.required() && !setupGate.verify(fields?.setupToken))
-			throw new PulsoError("setup_token_required", {
+			throw new OcicatError("setup_token_required", {
 				es: `Para configurar ${appNameOf(ctx)} usa el enlace que aparece en la consola del servidor`,
 				en: `To set up ${appNameOf(ctx)} use the link shown in the server console`,
 			});

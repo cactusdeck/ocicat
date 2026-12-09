@@ -1,6 +1,6 @@
-import type { CycleDTO, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { CycleDTO, TaskSummaryDTO } from "@ocicat/shared";
 import { type DragEvent, memo, type SyntheticEvent, useMemo } from "react";
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem } from "../../ui";

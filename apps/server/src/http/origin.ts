@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import type { MiddlewareHandler } from "hono";
 import type { Config } from "../config";
 import type { AppEnv } from "./session";
@@ -33,7 +33,7 @@ export function originCheck(config: Config): MiddlewareHandler<AppEnv> {
 					? c.req.header("cookie") === undefined
 					: origin === config.publicUrl;
 			if (!allowed)
-				throw new PulsoError("forbidden", {
+				throw new OcicatError("forbidden", {
 					es: "Origen no permitido",
 					en: "Origin not allowed",
 				});

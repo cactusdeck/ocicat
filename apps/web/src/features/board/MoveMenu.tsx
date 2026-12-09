@@ -1,8 +1,4 @@
-import type {
-	StatusDTO,
-	TaskSort,
-	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+import type { StatusDTO, TaskSort, TaskSummaryDTO } from "@ocicat/shared";
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem, type MenuSelectContext } from "../../ui";
 import { MoveIcon } from "../../ui/icons";

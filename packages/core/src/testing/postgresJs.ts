@@ -1,6 +1,6 @@
 import { addProbe, type StatementProbe } from "./probe";
 
-// A postgres-js pool for the test harness (PULSO_TEST_DB=postgres): the
+// A postgres-js pool for the test harness (OCICAT_TEST_DB=postgres): the
 // client the server uses, watched so that countQueries sees every statement.
 // drizzle sends them with `unsafe`, opens transactions with `begin` and
 // savepoints with `savepoint`; the client those two hand to their callback is

@@ -5,7 +5,7 @@ import {
 	cleanClientName,
 	formatToken,
 	MAX_TOKENS_PER_USER,
-	PulsoError,
+	OcicatError,
 	parseToken,
 	stripToTokenAlphabet,
 	TOKEN_PREFIX_LENGTH,
@@ -13,7 +13,7 @@ import {
 	type TokenDTO,
 	tokensEqual,
 	unauthenticated,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, count, desc, eq, gt, isNull, lte, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -42,7 +42,7 @@ export const TOUCH_INTERVAL_MS = 60_000;
 const PREFIX_TRIES = 5;
 
 const tokenNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese token",
 		en: "We could not find that token",
 	});
@@ -58,7 +58,7 @@ export function requireSession(
 		actor.via !== "web" ||
 		!actor.sessionId
 	)
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "Los tokens solo se gestionan desde una sesión del navegador",
 			en: "Tokens can only be managed from a browser session",
 		});
@@ -138,7 +138,7 @@ export async function issueToken(
 	by: Actor = owner,
 ): Promise<CreatedTokenDTO> {
 	if (data.workspaceId !== ws.id)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "El token debe pertenecer al espacio de trabajo indicado",
@@ -157,12 +157,12 @@ export async function issueToken(
 		)
 		.limit(1);
 	if (!member)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos ese espacio de trabajo",
 			en: "We could not find that workspace",
 		});
 	if (member.role === "guest" && data.scope === "write")
-		throw new PulsoError("forbidden", {
+		throw new OcicatError("forbidden", {
 			es: "Un invitado solo puede crear tokens de lectura",
 			en: "A guest can only create read tokens",
 		});
@@ -173,7 +173,7 @@ export async function issueToken(
 		const bad =
 			projectIds.length === 0 || projectIds.some((id) => !readable.has(id));
 		if (bad)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				projectIds.length === 0
 					? {
@@ -208,7 +208,7 @@ export async function issueToken(
 						),
 					);
 				if ((active?.n ?? 0) >= MAX_TOKENS_PER_USER)
-					throw new PulsoError("conflict", {
+					throw new OcicatError("conflict", {
 						es: `Ya tienes ${MAX_TOKENS_PER_USER} tokens activos; revoca alguno`,
 						en: `You already have ${MAX_TOKENS_PER_USER} active tokens; revoke one`,
 					});
@@ -224,7 +224,7 @@ export async function issueToken(
 					)
 					.limit(1);
 				if (!still)
-					throw new PulsoError("not_found", {
+					throw new OcicatError("not_found", {
 						es: "No encontramos ese espacio de trabajo",
 						en: "We could not find that workspace",
 					});
@@ -267,7 +267,7 @@ export async function issueToken(
 			if (!isUniqueViolation(e)) throw e;
 		}
 	}
-	throw new PulsoError("conflict", {
+	throw new OcicatError("conflict", {
 		es: "No se pudo crear el token; inténtalo de nuevo",
 		en: "The token could not be created; try again",
 	});

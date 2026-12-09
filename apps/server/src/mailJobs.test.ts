@@ -12,9 +12,9 @@ import {
 	runTx,
 	updateProfile,
 	users,
-} from "@cactusdeck/pulso-core";
-import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
-import { UNREADABLE } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { createTestCtx, type TestCtx } from "@ocicat/core/testing";
+import { UNREADABLE } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -64,7 +64,7 @@ const message = (row: OutboxRow): MailMessage => ({
 	subject: `Notice ${row.id}`,
 	text: "t",
 	html: "<p>t</p>",
-	headers: { "List-Unsubscribe": "<https://pulso.test/u>" },
+	headers: { "List-Unsubscribe": "<https://ocicat.test/u>" },
 });
 
 describe("startMailJobs", () => {
@@ -80,7 +80,7 @@ describe("startMailJobs", () => {
 		);
 		expect(ctx.sent).toHaveLength(1);
 		expect(ctx.sent[0]?.headers).toEqual({
-			"List-Unsubscribe": "<https://pulso.test/u>",
+			"List-Unsubscribe": "<https://ocicat.test/u>",
 		});
 		expect(await statusOf(ctx)).toEqual(["sent"]);
 		await jobs.stop();
@@ -157,7 +157,7 @@ describe("startMailJobs", () => {
 			mailDelayMs: 0,
 			mailer: {
 				send: async () => {
-					throw new Error("Invalid login for smtp://pulso:s3cr3t@mail.x:587");
+					throw new Error("Invalid login for smtp://ocicat:s3cr3t@mail.x:587");
 				},
 				ready: async () => true,
 			},

@@ -4,7 +4,7 @@ import type {
 	ProjectBriefDTO,
 	StatusDTO,
 	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type HTMLAttributes, memo, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
 import { useT } from "../../i18n";

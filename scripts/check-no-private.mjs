@@ -8,8 +8,10 @@ import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// The old names (pulso-pro, pulso-mobile) stay: the published history carries them,
+// and its scan must keep refusing them.
 export const FORBIDDEN =
-	/pulso-pro|pulso-mobile|@cactusdeck\/grid|sumak|nexora|lightgrid/i;
+	/ocicat-pro|ocicat-mobile|@ocicat\/pro\b|pulso-pro|pulso-mobile|@cactusdeck\/grid|sumak|nexora|lightgrid/i;
 export const EXCLUDED = new Set([
 	"scripts/check-no-private.mjs",
 	"scripts/check-no-private.test.mjs",

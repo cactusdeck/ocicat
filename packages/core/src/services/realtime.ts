@@ -3,7 +3,7 @@ import {
 	type LiveEvent,
 	type PresenceScope,
 	REVALIDATE_MS,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, ActorToken, Ctx } from "../ctx";
 import {

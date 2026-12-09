@@ -1,4 +1,4 @@
-import type { AttachmentDTO, PersonDTO } from "@cactusdeck/pulso-shared";
+import type { AttachmentDTO, PersonDTO } from "@ocicat/shared";
 import {
 	type ClipboardEvent,
 	type KeyboardEvent,

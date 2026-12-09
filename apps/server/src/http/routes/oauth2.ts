@@ -10,8 +10,8 @@ import {
 	refreshAccessToken,
 	registerClient,
 	revokeOAuthToken,
-} from "@cactusdeck/pulso-core";
-import { PulsoError, type Text, TokenRequest } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { OcicatError, type Text, TokenRequest } from "@ocicat/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -152,7 +152,7 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 			try {
 				body = await readJson(c);
 			} catch (e) {
-				if (e instanceof PulsoError)
+				if (e instanceof OcicatError)
 					throw new OAuthError(
 						"invalid_client_metadata",
 						"The body must be JSON",

@@ -1,7 +1,7 @@
 // First: the page's CSP forbids `new Function`, which zod would probe for.
-import "@cactusdeck/pulso-shared/src/zodConfig";
+import "@ocicat/shared/src/zodConfig";
 import "./shims/globals";
-import { preferredLocale, type Text, textIn } from "@cactusdeck/pulso-shared";
+import { preferredLocale, type Text, textIn } from "@ocicat/shared";
 import wasmUrl from "@sqlite.org/sqlite-wasm/sqlite3.wasm?url";
 import { setWasmUrl } from "./db";
 import type { LiveConnection } from "./demoApp";

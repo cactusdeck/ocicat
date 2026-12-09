@@ -1,7 +1,4 @@
-import {
-	generateNKeysBetween,
-	normalizeSearch,
-} from "@cactusdeck/pulso-shared";
+import { generateNKeysBetween, normalizeSearch } from "@ocicat/shared";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx } from "../ctx";
@@ -18,7 +15,7 @@ import { moveTask, updateTasks } from "./tasks";
  * writes one row per history event into a table of its own (created here,
  * as an extension's migration would), in one statement per call, inside the
  * transaction. Measured: moving a task in a project of 1,000 (p95 < 100 ms
- * under `PULSO_PERF=1`) and R1's bulk change of 200 tasks (two calls of 100)
+ * under `OCICAT_PERF=1`) and R1's bulk change of 200 tasks (two calls of 100)
  * within R1's own ceiling (`noticeMail.perf.test.ts`).
  */
 const TASKS = 1000;

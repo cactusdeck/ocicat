@@ -1,5 +1,5 @@
-import { createWorkspace } from "@cactusdeck/pulso-core";
-import type { AgentDTO, CreatedTokenDTO } from "@cactusdeck/pulso-shared";
+import { createWorkspace } from "@ocicat/core";
+import type { AgentDTO, CreatedTokenDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootMcp, call } from "../../testing/mcp";

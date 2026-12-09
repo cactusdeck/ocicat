@@ -1,8 +1,8 @@
 import type postgres from "postgres";
 
-// "One Pulso per database" with PostgreSQL: a session advisory lock on a
+// "One Ocicat per database" with PostgreSQL: a session advisory lock on a
 // dedicated connection. A session lock lives exactly as long as its
-// connection, and postgres-js would reconnect without it, so while Pulso
+// connection, and postgres-js would reconnect without it, so while Ocicat
 // runs `watchLock` keeps checking that the session holding it is still there.
 
 /** Fixed key of the session lock: "Ocicat" in ASCII. */
@@ -15,7 +15,7 @@ export const PG_LOCK_CHECK_MS = 30_000;
 const PG_LOCK_ANSWER_MS = 5_000;
 /** First wait after a failed attempt to take the lock again; it doubles up to `PG_LOCK_CHECK_MS`. */
 const PG_LOCK_FIRST_RETRY_MS = 1_000;
-/** Exit code of a Pulso that stopped because another one took its lock. */
+/** Exit code of an Ocicat that stopped because another one took its lock. */
 export const EXIT_LOCK_TAKEN = 3;
 
 /** A connection holding the lock, and its PostgreSQL session (`pg_backend_pid()`). */
@@ -62,7 +62,7 @@ export function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 /**
  * Takes the lock on a fresh client: the hold, or `null` when another session
- * has it. When that session is `previousPid` (this Pulso's own, from before
+ * has it. When that session is `previousPid` (this Ocicat's own, from before
  * the cut: PostgreSQL may not have noticed the dead connection yet), it is
  * ended first. Throws when PostgreSQL does not answer.
  */
@@ -175,7 +175,7 @@ export function watchLock(opts: {
 		if (lost) return;
 		lost = true;
 		opts.log(
-			`The connection holding the PostgreSQL lock was cut (${opts.where}): Pulso asks for it again on a new connection.`,
+			`The connection holding the PostgreSQL lock was cut (${opts.where}): Ocicat asks for it again on a new connection.`,
 		);
 		hold.client.end({ timeout: 0 }).catch(() => {});
 	};
@@ -209,14 +209,14 @@ export function watchLock(opts: {
 		if (next === null) {
 			stopped = true;
 			opts.onTaken(
-				`Another Pulso took the lock of this database (${opts.where}) while the connection was down. This Pulso stops (exit code ${EXIT_LOCK_TAKEN}) so that two never write at the same time.`,
+				`Another Ocicat took the lock of this database (${opts.where}) while the connection was down. This Ocicat stops (exit code ${EXIT_LOCK_TAKEN}) so that two never write at the same time.`,
 			);
 			return;
 		}
 		hold = next;
 		lost = false;
 		failures = 0;
-		opts.log(`Pulso got the PostgreSQL lock back (${opts.where}).`);
+		opts.log(`Ocicat got the PostgreSQL lock back (${opts.where}).`);
 		schedule(PG_LOCK_CHECK_MS);
 	};
 

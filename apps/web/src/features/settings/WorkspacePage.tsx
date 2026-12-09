@@ -1,7 +1,4 @@
-import {
-	UpdateWorkspaceInput,
-	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+import { UpdateWorkspaceInput, type WorkspaceDTO } from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
 import { useUpdateWorkspace } from "../../api/queries";

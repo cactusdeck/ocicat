@@ -1,21 +1,21 @@
-# Caddy in front of Pulso: https with automatic certificates, http → https,
-# HSTS and compression. The domain comes from PULSO_DOMAIN (see .env).
+# Caddy in front of Ocicat: https with automatic certificates, http → https,
+# HSTS and compression. The domain comes from OCICAT_DOMAIN (see .env).
 {
 	# May be empty: the certificate account is then created without an email.
 	email "{$ACME_EMAIL}"
 }
 
-{$PULSO_DOMAIN} {
+{$OCICAT_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 
 	# Never on the API (/api, the live socket too) nor on /oauth: they carry
-	# cookies and secrets next to text someone else chooses (BREACH), and Pulso
+	# cookies and secrets next to text someone else chooses (BREACH), and Ocicat
 	# does not compress them either. Never on the MCP stream (/mcp): it would
-	# hold back its events. Pulso already compresses its web files and
+	# hold back its events. Ocicat already compresses its web files and
 	# ocicat.json, and Caddy leaves alone a response that has Content-Encoding.
 	@compress not path /mcp* /api/* /oauth/*
 	encode @compress zstd gzip
 
-	# Pulso trusts the X-Forwarded-For that Caddy sets (PULSO_TRUST_PROXY=1).
-	reverse_proxy pulso:3000
+	# Ocicat trusts the X-Forwarded-For that Caddy sets (OCICAT_TRUST_PROXY=1).
+	reverse_proxy ocicat:3000
 }

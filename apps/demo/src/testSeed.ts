@@ -9,8 +9,8 @@ import {
 	createTask,
 	setup,
 	updateProject,
-} from "@cactusdeck/pulso-core";
-import { createTestCtx, TEST_EPOCH } from "@cactusdeck/pulso-core/testing";
+} from "@ocicat/core";
+import { createTestCtx, TEST_EPOCH } from "@ocicat/core/testing";
 import { openDemoDb } from "./db";
 
 export const ANA = { name: "Ana", email: "ana@example.com" };

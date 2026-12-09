@@ -1,4 +1,4 @@
-import { AGENT_INSTRUCTIONS_MAX } from "@cactusdeck/pulso-shared";
+import { AGENT_INSTRUCTIONS_MAX } from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { useSetAgentInstructions } from "../../../api/agents";
 import { useT } from "../../../i18n";

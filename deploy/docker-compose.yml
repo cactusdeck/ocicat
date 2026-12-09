@@ -1,24 +1,24 @@
-# Pulso with Caddy in front (https with automatic certificates, http → https).
-#   cp .env.example .env   # put your domain in PULSO_DOMAIN (and whatever else you use)
+# Ocicat with Caddy in front (https with automatic certificates, http → https).
+#   cp .env.example .env   # put your domain in OCICAT_DOMAIN (and whatever else you use)
 #   docker compose up -d
-# Pulso publishes no port: only Caddy reaches it, over the compose network.
-# Backup:  docker compose exec pulso pulso backup
-# Restore: docker compose stop pulso
-#          docker compose run --rm --no-deps pulso pulso restore /data/backups/<folder>
-#          docker compose start pulso
+# Ocicat publishes no port: only Caddy reaches it, over the compose network.
+# Backup:  docker compose exec ocicat ocicat backup
+# Restore: docker compose stop ocicat
+#          docker compose run --rm --no-deps ocicat ocicat restore /data/backups/<folder>
+#          docker compose start ocicat
 
 services:
-  pulso:
-    image: ${PULSO_IMAGE:-ghcr.io/cactusdeck/pulso:latest}
+  ocicat:
+    image: ${OCICAT_IMAGE:-ghcr.io/cactusdeck/ocicat:latest}
     restart: unless-stopped
     init: true
     env_file: .env
     environment:
-      PULSO_PUBLIC_URL: https://${PULSO_DOMAIN:?Set PULSO_DOMAIN in .env}
-      PULSO_TRUST_PROXY: "1"
+      OCICAT_PUBLIC_URL: https://${OCICAT_DOMAIN:?Set OCICAT_DOMAIN in .env}
+      OCICAT_TRUST_PROXY: "1"
     volumes:
       # ONE volume for all of /data: a restore swaps files/ inside it.
-      - pulso-data:/data
+      - ocicat-data:/data
 
   caddy:
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
@@ -28,17 +28,17 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      PULSO_DOMAIN: ${PULSO_DOMAIN:?Set PULSO_DOMAIN in .env}
+      OCICAT_DOMAIN: ${OCICAT_DOMAIN:?Set OCICAT_DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      pulso:
+      ocicat:
         condition: service_healthy
 
 volumes:
-  pulso-data:
+  ocicat-data:
   caddy-data:
   caddy-config:

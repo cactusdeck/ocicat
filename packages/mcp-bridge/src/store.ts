@@ -12,14 +12,14 @@ export type Store = {
 	tokens?: OAuthTokens;
 };
 
-/** `<config>/pulso-mcp/<host>.json`; the port is part of the name (`host_8787`). */
+/** `<config>/ocicat-mcp/<host>.json`; the port is part of the name (`host_8787`). */
 export function storePath(
 	url: URL,
 	env: Record<string, string | undefined>,
 	home: string,
 ): string {
 	const base = env.XDG_CONFIG_HOME || `${home}/.config`;
-	return `${base}/pulso-mcp/${url.host.replace(/[^A-Za-z0-9.-]/g, "_")}.json`;
+	return `${base}/ocicat-mcp/${url.host.replace(/[^A-Za-z0-9.-]/g, "_")}.json`;
 }
 
 /** A missing or unreadable file is an empty store: the person signs in again. */

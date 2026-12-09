@@ -12,14 +12,14 @@ import {
 	useT,
 } from "./index";
 
-// `{app}` is the app's name: "Pulso" unless an extension's brand says otherwise.
+// `{app}` is the app's name: "Ocicat" unless an extension's brand says otherwise.
 
 const dictionaries = { es, en };
 const LOCALES: Locale[] = ["es", "en"];
 const keysOf = (locale: Locale) =>
 	Object.keys(APP_NAME_TEXTS[locale]) as MessageKey[];
 /** What stays by name: the line of the server's console, quoted as it prints it. */
-const CONSOLE_LINE = "To set up Pulso, open:";
+const CONSOLE_LINE = "To set up Ocicat, open:";
 /** Left out of the list on purpose: it goes by `showPoweredBy` (see `BrandParts`). */
 const PRODUCT = ["auth.poweredBy"];
 
@@ -33,7 +33,7 @@ function Counted({ onRender }: { onRender(): void }) {
 }
 
 afterEach(() => {
-	setAppName("Pulso");
+	setAppName("Ocicat");
 });
 
 describe.each(LOCALES)("{app} in %s", (locale) => {
@@ -43,12 +43,12 @@ describe.each(LOCALES)("{app} in %s", (locale) => {
 			expect(t(key), key).toBe(APP_NAME_TEXTS[locale][key]);
 	});
 
-	it('named "Acme", none of them says Pulso', async () => {
+	it('named "Acme", none of them says Ocicat', async () => {
 		await activateLocale(locale);
 		setAppName("Acme");
 		for (const key of keysOf(locale)) {
 			const text = t(key).replace(CONSOLE_LINE, "");
-			expect(text, key).not.toMatch(/Pulso/);
+			expect(text, key).not.toMatch(/Ocicat/);
 			expect(text, key).toContain("Acme");
 			expect(text, key).not.toContain("{app}");
 		}
@@ -56,7 +56,7 @@ describe.each(LOCALES)("{app} in %s", (locale) => {
 
 	it("only the lines that name the product still spell it", () => {
 		const spelled = Object.entries(dictionaries[locale])
-			.filter(([, text]) => text.replace(CONSOLE_LINE, "").includes("Pulso"))
+			.filter(([, text]) => text.replace(CONSOLE_LINE, "").includes("Ocicat"))
 			.map(([key]) => key);
 		expect(spelled.sort()).toEqual([...PRODUCT].sort());
 	});
@@ -92,7 +92,7 @@ describe("t", () => {
 		const once = renders;
 		await act(async () => {
 			await activateLocale("es");
-			setAppName("Pulso");
+			setAppName("Ocicat");
 		});
 		expect(renders).toBe(once);
 	});
@@ -101,7 +101,7 @@ describe("t", () => {
 		await activateLocale("es");
 		render(<Title />);
 		expect(screen.getByRole("heading")).toHaveTextContent(
-			"Te damos la bienvenida a Pulso",
+			"Te damos la bienvenida a Ocicat",
 		);
 		act(() => setAppName("Acme"));
 		expect(screen.getByRole("heading")).toHaveTextContent(

@@ -1,4 +1,4 @@
-import { setup } from "@cactusdeck/pulso-core";
+import { setup } from "@ocicat/core";
 import { describe, expect, it } from "vitest";
 import { makeTestApp, SETUP_BODY } from "../testing/client";
 import {
@@ -120,10 +120,10 @@ describe("session cookie attributes", () => {
 
 describe("the session cookie's name follows the public URL", () => {
 	it("is __Host-ocicat_session on https and ocicat_session on http, decided by the configured URL only", () => {
-		expect(sessionCookieName("https://pulso.example.com")).toBe(
+		expect(sessionCookieName("https://ocicat.example.com")).toBe(
 			"__Host-ocicat_session",
 		);
-		expect(sessionCookieName("https://pulso.example.com:8443")).toBe(
+		expect(sessionCookieName("https://ocicat.example.com:8443")).toBe(
 			HOST_SESSION_COOKIE,
 		);
 		expect(sessionCookieName(LOCAL)).toBe("ocicat_session");

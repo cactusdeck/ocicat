@@ -400,7 +400,7 @@ test("d. the timeline: a bar dragged, an end moved with the keyboard, a dependen
 		const next = bar("Deadline next");
 		await next.focus();
 		await page.keyboard.press("Shift+ArrowRight");
-		await expect(page.locator("#pulso-live")).toContainText(
+		await expect(page.locator("#ocicat-live")).toContainText(
 			refs["Deadline next"] ?? "",
 		);
 		await expect

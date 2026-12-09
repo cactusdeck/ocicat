@@ -30,7 +30,7 @@ describe("listProjectPeople", () => {
 			userId: bea.id,
 			role: "guest",
 		});
-		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
+		const p = await createProject(ctx, as(ana.id), ws, { name: "Ocicat" });
 		const people = await listProjectPeople(ctx, as(zoe.id), p.id);
 		expect(people.map((x) => x.name)).toEqual(["Ana", "Zoe"]);
 		expect(people.every((x) => x.hasAccess)).toBe(true);
@@ -63,7 +63,7 @@ describe("listProjectPeople", () => {
 			memberIds: [leaver.id],
 		});
 		const p = await createProject(ctx, as(ana.id), ws, {
-			name: "Pulso",
+			name: "Ocicat",
 			visibility: "restricted",
 			teamIds: [team.id],
 		});
@@ -87,7 +87,7 @@ describe("listProjectPeople", () => {
 		const { user: ana, workspace } = await seedSetup(ctx);
 		const ghost = await seedUser(ctx, { name: "Gus" });
 		const p = await createProject(ctx, as(ana.id), workspace.id, {
-			name: "Pulso",
+			name: "Ocicat",
 		});
 		const task = await seedTask(ctx, {
 			projectId: p.id,
@@ -115,7 +115,7 @@ describe("listProjectPeople", () => {
 		const m = await seedUser(ctx);
 		await seedMembership(ctx, { workspaceId: workspace.id, userId: m.id });
 		const p = await createProject(ctx, as(ana.id), workspace.id, {
-			name: "Pulso",
+			name: "Ocicat",
 		});
 		await setProjectAccess(ctx, as(ana.id), p.id, {
 			visibility: "restricted",
@@ -143,7 +143,7 @@ describe("listProjectPeople", () => {
 				role: "guest",
 			});
 		const p = await createProject(ctx, as(ana.id), workspace.id, {
-			name: "Pulso",
+			name: "Ocicat",
 		});
 		await expect(
 			listProjectPeople(ctx, as(plain.id), p.id),

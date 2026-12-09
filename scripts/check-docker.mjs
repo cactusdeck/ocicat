@@ -1,15 +1,15 @@
-// `pnpm check:docker [--postgres] [--all-platforms]`: builds the image as `pulso:check` and checks it the way
+// `pnpm check:docker [--postgres] [--all-platforms]`: builds the image as `ocicat:check` and checks it the way
 // people will run it. (1) size; (2) one container with a temporary volume: healthy in time, CSP,
-// ocicat.json, MCP asks for a token, setup and a task through the API, a restart keeps it, `pulso
+// ocicat.json, MCP asks for a token, setup and a task through the API, a restart keeps it, `ocicat
 // backup` and a restore with the container stopped, uid 10001, memory, a clean and quick stop, and a
 // half-done restore that stops the start loudly; (3) a data folder owned by root;
 // (4) deploy/docker-compose.yml behind Caddy (https, HSTS, wss, MCP and its event stream, webhooks
-// to the compose network and to itself, backup and restore with compose); (S3) Pulso against a
+// to the compose network and to itself, backup and restore with compose); (S3) Ocicat against a
 // local MinIO; (5) with --all-platforms, an amd64 build without loading it; (6) with --postgres,
-// deploy/docker-compose.postgres.yml (Pulso on PostgreSQL 16: health, data through a restart,
-// `pulso backup` pointing at pg_dump, `--files-only`, and pg_dump in the db container).
+// deploy/docker-compose.postgres.yml (Ocicat on PostgreSQL 16: health, data through a restart,
+// `ocicat backup` pointing at pg_dump, `--files-only`, and pg_dump in the db container).
 // Everything it starts is removed.
-// Ports 80/443 are never bound here (18080/18443). The image tag `pulso:check` stays.
+// Ports 80/443 are never bound here (18080/18443). The image tag `ocicat:check` stays.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const IMAGE = "pulso:check";
+export const IMAGE = "ocicat:check";
 export const IMAGE_LIMIT_BYTES = 350 * 1000 * 1000;
 /**
  * Development packages that reach the server's production graph through an optional peer
@@ -40,12 +40,12 @@ export const STOP_WITHIN_MS = 10_000;
 export const EVENT_WITHIN_MS = 2_000;
 /**
  * MinIO built by Chainguard, pinned by digest (minio/minio is no longer published). Its
- * entrypoint is `minio` and it runs as a non-root user. `PULSO_CHECK_MINIO_IMAGE` overrides it.
+ * entrypoint is `minio` and it runs as a non-root user. `OCICAT_CHECK_MINIO_IMAGE` overrides it.
  */
 export const MINIO_IMAGE =
-	process.env.PULSO_CHECK_MINIO_IMAGE ??
+	process.env.OCICAT_CHECK_MINIO_IMAGE ??
 	"cgr.dev/chainguard/minio@sha256:9158c67aa441627c366442e84656f689e16bec4809851ec64318561a365b69e4";
-const PREFIX = "pulso-check";
+const PREFIX = "ocicat-check";
 const DOMAIN = "localhost:18443";
 const PASSWORD = "correct horse battery";
 
@@ -90,12 +90,12 @@ export function imageBytes(history) {
 	return total;
 }
 
-/** A container, volume or network this check made: `pulso-check-…` or compose's `pulso-check_…`. */
+/** A container, volume or network this check made: `ocicat-check-…` or compose's `ocicat-check_…`. */
 export function isCheckName(name) {
-	return /^pulso-check[-_]/.test(name);
+	return /^ocicat-check[-_]/.test(name);
 }
 
-/** The folder `pulso backup` says it created. */
+/** The folder `ocicat backup` says it created. */
 export function backupDirOf(output) {
 	const m = /Backup created in (\S+) \(/.exec(output);
 	if (!m) throw new Error(`No backup folder in: ${output}`);
@@ -197,7 +197,7 @@ function check(ok, message) {
 const cookieOf = (res) =>
 	(res.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
 
-/** A tiny client for Pulso's API at `origin`, carrying a cookie and the Origin header. */
+/** A tiny client for Ocicat's API at `origin`, carrying a cookie and the Origin header. */
 function apiAt(origin) {
 	const call = async (method, path, body, { cookie, expect = 200 } = {}) => {
 		const res = await fetch(`${origin}/api/v1${path}`, {
@@ -271,10 +271,10 @@ function apiAt(origin) {
 }
 
 /** Validates ocicat.json with the shared schema (TypeScript, so through the server's tsx). */
-function assertPulsoJson(json) {
-	const code = `import { PulsoJson } from "@cactusdeck/pulso-shared";
+function assertOcicatJson(json) {
+	const code = `import { OcicatJson } from "@ocicat/shared";
 let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
-	const r = PulsoJson.safeParse(JSON.parse(s));
+	const r = OcicatJson.safeParse(JSON.parse(s));
 	if (!r.success) { console.error(r.error.message); process.exit(1); }
 });`;
 	const r = spawnSync(
@@ -286,7 +286,7 @@ let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
 			encoding: "utf8",
 		},
 	);
-	check(r.status === 0, `ocicat.json does not pass PulsoJson: ${r.stderr}`);
+	check(r.status === 0, `ocicat.json does not pass OcicatJson: ${r.stderr}`);
 }
 
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -307,7 +307,7 @@ function stepImage() {
 		"-t",
 		IMAGE,
 		"--build-arg",
-		`PULSO_VERSION=${version}`,
+		`OCICAT_VERSION=${version}`,
 		".",
 	]).then(() => {
 		const bytes = imageBytes(
@@ -359,7 +359,7 @@ async function stepContainer() {
 			"-p",
 			`127.0.0.1:${port}:3000`,
 			"-e",
-			`PULSO_PUBLIC_URL=${origin}`,
+			`OCICAT_PUBLIC_URL=${origin}`,
 			IMAGE,
 		]);
 	start();
@@ -375,7 +375,7 @@ async function stepContainer() {
 	);
 	const pj = await fetch(`${origin}/.well-known/ocicat.json`);
 	check(pj.status === 200, `ocicat.json: ${pj.status}`);
-	assertPulsoJson(await pj.json());
+	assertOcicatJson(await pj.json());
 	const mcp = await fetch(`${origin}/mcp`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
@@ -402,7 +402,7 @@ async function stepContainer() {
 		"The task is gone after restart.",
 	);
 
-	const backup = docker(["exec", name, "pulso", "backup"]).out;
+	const backup = docker(["exec", name, "ocicat", "backup"]).out;
 	const dir = backupDirOf(backup);
 	const listing = docker(["exec", name, "ls", dir]).out.split("\n");
 	check(
@@ -440,14 +440,14 @@ async function stepContainer() {
 	check(exit === "0", `docker stop: exit code ${exit}.`);
 	check(stopMs < STOP_WITHIN_MS, `docker stop took ${seconds(stopMs)}.`);
 
-	// Restore with Pulso stopped, through the image's own `pulso` (no ENTRYPOINT in the way).
+	// Restore with Ocicat stopped, through the image's own `ocicat` (no ENTRYPOINT in the way).
 	const restored = docker([
 		"run",
 		"--rm",
 		"-v",
 		`${volume}:/data`,
 		IMAGE,
-		"pulso",
+		"ocicat",
 		"restore",
 		dir,
 	]).out;
@@ -525,7 +525,7 @@ async function stepRootOwned() {
 		"-v",
 		`${volume}:/data`,
 		"-e",
-		"PULSO_PUBLIC_URL=http://localhost:3000",
+		"OCICAT_PUBLIC_URL=http://localhost:3000",
 		IMAGE,
 	]);
 	const end = await waitForHealthy({ status: () => healthOf(name) });
@@ -542,7 +542,7 @@ async function stepRootOwned() {
 		`Root-owned /data: ${end.last}, exit ${code}, not a stop with 1.`,
 	);
 	check(
-		/Cannot write to PULSO_DATA_DIR/.test(text) &&
+		/Cannot write to OCICAT_DATA_DIR/.test(text) &&
 			/sudo chown -R 10001:10001/.test(text),
 		`Root-owned /data: no chown hint in: ${text}`,
 	);
@@ -552,15 +552,15 @@ async function stepRootOwned() {
 async function stepS3() {
 	const network = `${PREFIX}-s3`;
 	const minio = `${PREFIX}-minio`;
-	const name = `${PREFIX}-s3-pulso`;
+	const name = `${PREFIX}-s3-ocicat`;
 	const pull = docker(["pull", "-q", MINIO_IMAGE], { allowFail: true });
 	check(
 		pull.code === 0,
-		`Cannot pull ${MINIO_IMAGE} (${pull.err.trim()}). Set PULSO_CHECK_MINIO_IMAGE to another MinIO image.`,
+		`Cannot pull ${MINIO_IMAGE} (${pull.err.trim()}). Set OCICAT_CHECK_MINIO_IMAGE to another MinIO image.`,
 	);
-	const user = "pulsocheck";
+	const user = "ocicatcheck";
 	const secret = `s${Math.random().toString(36).slice(2)}${Date.now()}`;
-	const bucket = "pulso-check";
+	const bucket = "ocicat-check";
 	const minioPort = await freePort();
 	const port = await freePort();
 	docker(["network", "create", network]);
@@ -613,20 +613,20 @@ async function stepS3() {
 		"-p",
 		`127.0.0.1:${port}:3000`,
 		"-e",
-		`PULSO_PUBLIC_URL=${origin}`,
+		`OCICAT_PUBLIC_URL=${origin}`,
 		"-e",
-		`PULSO_S3_ENDPOINT=http://${minio}:9000`,
+		`OCICAT_S3_ENDPOINT=http://${minio}:9000`,
 		"-e",
-		`PULSO_S3_BUCKET=${bucket}`,
+		`OCICAT_S3_BUCKET=${bucket}`,
 		"-e",
-		"PULSO_S3_REGION=us-east-1",
+		"OCICAT_S3_REGION=us-east-1",
 		"-e",
-		`PULSO_S3_ACCESS_KEY_ID=${user}`,
+		`OCICAT_S3_ACCESS_KEY_ID=${user}`,
 		"-e",
-		`PULSO_S3_SECRET_ACCESS_KEY=${secret}`,
+		`OCICAT_S3_SECRET_ACCESS_KEY=${secret}`,
 		IMAGE,
 	]);
-	await healthy(name, "(S3) Pulso with MinIO");
+	await healthy(name, "(S3) Ocicat with MinIO");
 	const api = apiAt(origin);
 	const { cookie, task } = await api.seed("Con S3");
 	// Several MB, so the streamed PUT (UNSIGNED-PAYLOAD with a known length) really streams.
@@ -643,7 +643,7 @@ async function stepS3() {
 		`The attachment did not come back intact from S3 (${back.status}, ${got.length} bytes).`,
 	);
 	const list = await s3.fetch(
-		`${endpoint}/${bucket}?list-type=2&prefix=pulso/`,
+		`${endpoint}/${bucket}?list-type=2&prefix=ocicat/`,
 	);
 	const keys = (await list.text()).match(/<Key>[^<]+<\/Key>/g) ?? [];
 	check(
@@ -690,9 +690,9 @@ async function stepCompose(tmp) {
 	const envFile = join(tmp, "check.env");
 	writeFileSync(
 		envFile,
-		`PULSO_DOMAIN=${DOMAIN}\nACME_EMAIL=\nPULSO_IMAGE=${IMAGE}\n`,
+		`OCICAT_DOMAIN=${DOMAIN}\nACME_EMAIL=\nOCICAT_IMAGE=${IMAGE}\n`,
 	);
-	const env = { PULSO_CHECK_ENV_FILE: envFile };
+	const env = { OCICAT_CHECK_ENV_FILE: envFile };
 	const compose = (args, opts = {}) =>
 		docker([...composeArgs(envFile), ...args], { env, ...opts });
 	compose(["up", "-d", "--wait", "--wait-timeout", "90"]);
@@ -712,28 +712,28 @@ async function stepCompose(tmp) {
 
 	// Backup and restore exactly as the guide says.
 	const dir = backupDirOf(
-		compose(["exec", "-T", "pulso", "pulso", "backup"]).out,
+		compose(["exec", "-T", "ocicat", "ocicat", "backup"]).out,
 	);
-	compose(["stop", "pulso"]);
+	compose(["stop", "ocicat"]);
 	const restored = compose([
 		"run",
 		"--rm",
 		"--no-deps",
 		"-T",
-		"pulso",
-		"pulso",
+		"ocicat",
+		"ocicat",
 		"restore",
 		dir,
 	]).out;
 	check(/restored in/.test(restored), `compose restore said: ${restored}`);
-	compose(["start", "pulso"]);
-	const id = compose(["ps", "-q", "pulso"]).out.trim();
-	await healthy(id, "(4) pulso after the compose restore");
-	say(`(4) docker compose run --rm --no-deps pulso pulso restore ${dir}: OK`);
+	compose(["start", "ocicat"]);
+	const id = compose(["ps", "-q", "ocicat"]).out.trim();
+	await healthy(id, "(4) ocicat after the compose restore");
+	say(`(4) docker compose run --rm --no-deps ocicat ocicat restore ${dir}: OK`);
 }
 
-/** Node inside the pulso service: `script` (ESM, from stdin) talks to http://127.0.0.1:3000. */
-const IN_PULSO_API = `const origin = "https://${DOMAIN}";
+/** Node inside the ocicat service: `script` (ESM, from stdin) talks to http://127.0.0.1:3000. */
+const IN_OCICAT_API = `const origin = "https://${DOMAIN}";
 const base = "http://127.0.0.1:3000/api/v1";
 async function call(method, path, body, cookie, expect = 200) {
 	const res = await fetch(base + path, { method, headers: { origin, ...(body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -749,27 +749,27 @@ async function stepComposePostgres(tmp) {
 	// Random, only in this file (600) and in the containers: never on a command line or printed.
 	writeFileSync(
 		envFile,
-		`PULSO_DOMAIN=${DOMAIN}\nACME_EMAIL=\nPULSO_IMAGE=${IMAGE}\nPOSTGRES_PASSWORD=${randomBytes(18).toString("hex")}\n`,
+		`OCICAT_DOMAIN=${DOMAIN}\nACME_EMAIL=\nOCICAT_IMAGE=${IMAGE}\nPOSTGRES_PASSWORD=${randomBytes(18).toString("hex")}\n`,
 		{ mode: 0o600 },
 	);
-	const env = { PULSO_CHECK_ENV_FILE: envFile };
+	const env = { OCICAT_CHECK_ENV_FILE: envFile };
 	const compose = (args, opts = {}) =>
 		docker([...composeArgs(envFile, "postgres"), ...args], { env, ...opts });
 	// Caddy stays down: (4) already checked it, and 18080/18443 are its.
-	compose(["up", "-d", "--wait", "--wait-timeout", "120", "db", "pulso"]);
-	const inPulso = (script) =>
-		compose(["exec", "-T", "pulso", "node", "--input-type=module", "-"], {
-			input: IN_PULSO_API + script,
+	compose(["up", "-d", "--wait", "--wait-timeout", "120", "db", "ocicat"]);
+	const inOcicat = (script) =>
+		compose(["exec", "-T", "ocicat", "node", "--input-type=module", "-"], {
+			input: IN_OCICAT_API + script,
 		}).out.trim();
 
-	const health = inPulso(
+	const health = inOcicat(
 		`console.log(JSON.stringify((await call("GET", "/health")).body));`,
 	);
 	check(
 		health === JSON.stringify({ ok: true, database: "postgres" }),
 		`(6) /api/v1/health on PostgreSQL said ${health}.`,
 	);
-	const ref = inPulso(`
+	const ref = inOcicat(`
 const setup = await call("POST", "/setup", { instanceName: "Docker check", workspaceName: "Docker", name: "Check", email: "check@example.com", password: ${JSON.stringify(PASSWORD)} }, undefined, 201);
 const cookie = cookieOf(setup.res);
 const ws = (await call("GET", "/workspaces", undefined, cookie)).body[0];
@@ -781,13 +781,13 @@ console.log(ws.slug + "/" + task.ref);`);
 		"(6) compose with PostgreSQL: healthy, /health says postgres, setup and a task: OK",
 	);
 
-	compose(["restart", "pulso"]);
+	compose(["restart", "ocicat"]);
 	await healthy(
-		compose(["ps", "-q", "pulso"]).out.trim(),
-		"(6) pulso after a restart",
+		compose(["ps", "-q", "ocicat"]).out.trim(),
+		"(6) ocicat after a restart",
 	);
 	const [slug, taskRef] = ref.split("/");
-	const title = inPulso(`
+	const title = inOcicat(`
 const login = await call("POST", "/auth/login", { email: "check@example.com", password: ${JSON.stringify(PASSWORD)} });
 console.log((await call("GET", "/workspaces/${slug}/tasks/${taskRef}", undefined, cookieOf(login.res))).body.title);`);
 	check(
@@ -796,32 +796,32 @@ console.log((await call("GET", "/workspaces/${slug}/tasks/${taskRef}", undefined
 	);
 	say("(6) restart keeps the data in PostgreSQL: OK");
 
-	const plain = compose(["exec", "-T", "pulso", "pulso", "backup"], {
+	const plain = compose(["exec", "-T", "ocicat", "ocicat", "backup"], {
 		allowFail: true,
 	});
 	const said = plain.out + plain.err;
 	check(
 		plain.code === 2 && /pg_dump/.test(said),
-		`(6) pulso backup on PostgreSQL: exit ${plain.code}, «${said.trim().slice(0, 300)}».`,
+		`(6) ocicat backup on PostgreSQL: exit ${plain.code}, «${said.trim().slice(0, 300)}».`,
 	);
 	check(
 		!said.includes(
 			readFileSync(envFile, "utf8").match(/POSTGRES_PASSWORD=(\w+)/)?.[1] ??
 				"\0",
 		),
-		"(6) pulso backup printed the database password.",
+		"(6) ocicat backup printed the database password.",
 	);
 	const filesOnly = compose([
 		"exec",
 		"-T",
-		"pulso",
-		"pulso",
+		"ocicat",
+		"ocicat",
 		"backup",
 		"--files-only",
 	]).out;
 	check(
 		/Files-only backup created in \S+ \(/.test(filesOnly),
-		`(6) pulso backup --files-only said: ${filesOnly.trim()}`,
+		`(6) ocicat backup --files-only said: ${filesOnly.trim()}`,
 	);
 	const dump = compose([
 		"exec",
@@ -833,7 +833,7 @@ console.log((await call("GET", "/workspaces/${slug}/tasks/${taskRef}", undefined
 	]).out;
 	check(dump === "PGDMP", `(6) pg_dump in the db container wrote «${dump}».`);
 	say(
-		"(6) pulso backup → pg_dump, --files-only and pg_dump in the db container: OK",
+		"(6) ocicat backup → pg_dump, --files-only and pg_dump in the db container: OK",
 	);
 	compose(["down", "-v", "--remove-orphans"]);
 }
@@ -893,7 +893,7 @@ async function httpsProbe() {
 	);
 	const encoding = home.headers.get("content-encoding") ?? "";
 	check(!encoding.includes(","), `Compressed twice: ${encoding}`);
-	// A script Pulso gzips itself: Caddy must pass it through, not compress it again.
+	// A script Ocicat gzips itself: Caddy must pass it through, not compress it again.
 	const html = await (await fetch(`${origin}/`)).text();
 	const script = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
 	check(script !== undefined, "No script in index.html.");
@@ -912,7 +912,7 @@ async function httpsProbe() {
 	const api = apiAt(origin);
 	const { cookie, ws, task } = await api.seed("Behind Caddy");
 
-	// The API is never compressed, by Pulso or by Caddy (BREACH). The task is long enough for
+	// The API is never compressed, by Ocicat or by Caddy (BREACH). The task is long enough for
 	// Caddy's 512-byte minimum, so a missing exclusion would show.
 	const apiRes = await fetch(`${origin}/api/v1/tasks/${task.id}`, {
 		headers: { origin, cookie, "accept-encoding": "gzip, zstd" },
@@ -1009,7 +1009,7 @@ async function httpsProbe() {
 		await client.close().catch(() => {});
 	}
 
-	// Webhooks from behind Caddy: the compose network and Pulso itself are refused.
+	// Webhooks from behind Caddy: the compose network and Ocicat itself are refused.
 	const agent = (
 		await api.call(
 			"POST",
@@ -1072,7 +1072,7 @@ function stepAmd64() {
 		"--platform",
 		"linux/amd64",
 		"--build-arg",
-		`PULSO_VERSION=${imageVersion()}`,
+		`OCICAT_VERSION=${imageVersion()}`,
 		"--output",
 		"type=cacheonly",
 		".",
@@ -1093,7 +1093,7 @@ function cleanUp() {
 			if (!existsSync(envFile)) continue;
 			docker(
 				[...composeArgs(envFile, database), "down", "-v", "--remove-orphans"],
-				{ allowFail: true, env: { PULSO_CHECK_ENV_FILE: envFile } },
+				{ allowFail: true, env: { OCICAT_CHECK_ENV_FILE: envFile } },
 			);
 		}
 	}
@@ -1132,7 +1132,7 @@ async function main() {
 		await stepImage();
 		await stepContainer();
 		await stepRootOwned();
-		tmp = mkdtempSync(join(tmpdir(), "pulso-check-docker-"));
+		tmp = mkdtempSync(join(tmpdir(), "ocicat-check-docker-"));
 		await stepCompose(tmp);
 		await stepS3();
 		if (postgres) await stepComposePostgres(tmp);

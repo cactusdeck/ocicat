@@ -1,4 +1,4 @@
-import type { NotificationDTO } from "@cactusdeck/pulso-shared";
+import type { NotificationDTO } from "@ocicat/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	type InboxFilter,
@@ -23,7 +23,7 @@ import { InboxItem } from "./InboxItem";
 import { byNewest, lineOf } from "./notice";
 
 /** Read by `scripts/check-bundle.mjs`: this string must be in the inbox's chunk and never in the initial JavaScript. */
-const CHUNK_MARKER = "pulso-inbox-page";
+const CHUNK_MARKER = "ocicat-inbox-page";
 
 /** The notices of the signed-in person: mentions, assignments, comments and closed tasks. */
 export default function InboxPage() {

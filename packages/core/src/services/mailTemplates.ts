@@ -1,12 +1,12 @@
-import { BASE_TOKENS, type Locale } from "@cactusdeck/pulso-shared";
+import { BASE_TOKENS, type Locale } from "@ocicat/shared";
 import type { Ctx } from "../ctx";
 import { getInstanceTheme } from "./appearance";
 import { escapeHtml } from "./mail";
 
 /**
- * Every mail Pulso sends, in one layout: the installation's logo (or name) on
+ * Every mail Ocicat sends, in one layout: the installation's logo (or name) on
  * top, the body, and a footer with the unsubscribe link when there is one and
- * the "Sent with Pulso" line, which only an extension's brand changes
+ * the "Sent with Ocicat" line, which only an extension's brand changes
  * (removing it is not part of Community); that brand may also replace a whole
  * mail (`renderBrandedMail`).
  * Plain HTML with inline styles (mail clients drop stylesheets) next to a
@@ -27,7 +27,7 @@ export type MailBrand = {
 	accent: string;
 	accentText: string;
 	publicUrl: string;
-	/** In place of "Sent with Pulso"; `null` = none, `undefined` = that line. */
+	/** In place of "Sent with Ocicat"; `null` = none, `undefined` = that line. */
 	footer: string | null | undefined;
 };
 
@@ -38,7 +38,7 @@ export type MailBlock =
 	| { kind: "button"; text: string; url: string }
 	| { kind: "list"; items: MailListItem[] };
 
-/** The mails Pulso writes, by the name an extension's `brand.mail` gets. */
+/** The mails Ocicat writes, by the name an extension's `brand.mail` gets. */
 export const MAIL_TEMPLATES = [
 	"invitation",
 	"notice",
@@ -80,7 +80,7 @@ export type MailTemplateVars = {
 };
 
 /**
- * How long Pulso waits for what an extension's brand answers (a mail, CSS)
+ * How long Ocicat waits for what an extension's brand answers (a mail, CSS)
  * before it goes on with Community's.
  */
 export const BRAND_WAIT_MS = 2_000;
@@ -95,11 +95,11 @@ export const MAIL_FOOTER_MAX = 4_000;
 const WORDS = {
 	es: {
 		unsubscribe: "Dejar de recibir estos correos",
-		sentWith: "Enviado con Pulso",
+		sentWith: "Enviado con Ocicat",
 	},
 	en: {
 		unsubscribe: "Stop receiving these emails",
-		sentWith: "Sent with Pulso",
+		sentWith: "Sent with Ocicat",
 	},
 } satisfies Record<Locale, Record<string, string>>;
 
@@ -220,7 +220,7 @@ export function renderMail(
 /**
  * The footer of the extension's brand. Without one of the module's, or when
  * it fails (anything but text up to `MAIL_FOOTER_MAX` or `null`), it is
- * Community's: "Sent with Pulso" (`undefined`), or none when the brand hides
+ * Community's: "Sent with Ocicat" (`undefined`), or none when the brand hides
  * powered by.
  */
 function brandFooter(
@@ -321,7 +321,7 @@ async function moduleMail(
 	try {
 		const answer: unknown = await Promise.race([hooks.mail(q), late]);
 		if (answer === LATE) why = `did not answer in ${BRAND_WAIT_MS / 1000} s`;
-		// The module's own way of saying "Pulso's": nothing to warn about.
+		// The module's own way of saying "Ocicat's": nothing to warn about.
 		else if (answer === null) return null;
 		else {
 			const mail = asMail(answer);

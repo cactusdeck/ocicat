@@ -3,7 +3,7 @@ import {
 	DEFAULT_APP_NAME,
 	type Locale,
 	thrownMessage,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Actor, Ctx } from "./ctx";
 import { queueAfterCommit } from "./db/tx";
 import type { Tx } from "./db/types";
@@ -51,8 +51,8 @@ export type AfterCommitEvent =
  */
 export interface BrandHooks {
 	/**
-	 * What the app is called in what Pulso writes: mails, errors a person
-	 * reads, the installation's default name. Absent = "Pulso".
+	 * What the app is called in what Ocicat writes: mails, errors a person
+	 * reads, the installation's default name. Absent = "Ocicat".
 	 */
 	appName?: string;
 	/**
@@ -61,11 +61,11 @@ export interface BrandHooks {
 	 */
 	appNameIsInstallation?: boolean;
 	/**
-	 * The brand hides "Powered by Pulso": Pulso's mails go without "Sent with
-	 * Pulso" too, unless `mailFooter` gives a line of its own.
+	 * The brand hides "Powered by Ocicat": Ocicat's mails go without "Sent with
+	 * Ocicat" too, unless `mailFooter` gives a line of its own.
 	 */
 	hidePoweredBy?: boolean;
-	/** In place of "Sent with Pulso", as text; `null` = no footer. */
+	/** In place of "Sent with Ocicat", as text; `null` = no footer. */
 	mailFooter?: (locale: Locale) => string | null;
 	/**
 	 * A whole mail in place of Community's; `null` = Community's. `vars`
@@ -152,14 +152,14 @@ export function queueAfterCommitListeners(
 	});
 }
 
-/** What the app is called: the extension's brand, else "Pulso". */
+/** What the app is called: the extension's brand, else "Ocicat". */
 export function appNameOf(ctx: { hooks?: ExtensionHooks }): string {
 	return ctx.hooks?.brand?.appName ?? DEFAULT_APP_NAME;
 }
 
 /**
  * What an installation is called until it is named: the app's name when the
- * extension gives one of its own, else "Pulso" (also when the app is named
+ * extension gives one of its own, else "Ocicat" (also when the app is named
  * after the installation, which has no name yet).
  */
 export function defaultInstallationName(ctx: {

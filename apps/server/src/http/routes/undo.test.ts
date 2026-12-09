@@ -1,4 +1,4 @@
-import type { AgentSessionDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { AgentSessionDTO, TaskDetailDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";

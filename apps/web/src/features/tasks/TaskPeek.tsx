@@ -21,7 +21,7 @@ const TaskDetail = lazy(() =>
 );
 
 /** Tells this code apart in the build: it loads with the pages that have the panel, never at startup. */
-const CHUNK_MARKER = "pulso-task-peek";
+const CHUNK_MARKER = "ocicat-task-peek";
 
 /**
  * The side sheet over a list or board: one task, edited in place. A modal dialog (focus stays

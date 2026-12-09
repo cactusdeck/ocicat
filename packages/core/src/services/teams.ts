@@ -1,11 +1,11 @@
 import {
 	type CreateTeamInput,
 	CreateTeamInput as CreateTeamInputSchema,
-	PulsoError,
+	OcicatError,
 	type TeamDTO,
 	type UpdateTeamInput,
 	UpdateTeamInput as UpdateTeamInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import { memberships, teamMembers, teams, users } from "../db/schema";
@@ -19,7 +19,7 @@ import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
 const teamNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese equipo",
 		en: "We could not find that team",
 	});
@@ -50,7 +50,7 @@ async function assertNameFree(
 	if (
 		rows.some((r) => r.id !== exceptTeamId && normalizeName(r.name) === wanted)
 	)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: "Ya existe un equipo con ese nombre",
@@ -88,7 +88,8 @@ async function loadTeam(
 			db,
 		);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found") throw teamNotFound();
+		if (e instanceof OcicatError && e.code === "not_found")
+			throw teamNotFound();
 		throw e;
 	}
 	return team;
@@ -230,7 +231,7 @@ export async function addTeamMember(
 			)
 			.limit(1);
 		if (!membership)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Esa persona no pertenece a este espacio",
@@ -239,7 +240,7 @@ export async function addTeamMember(
 				{ field: "userId" },
 			);
 		if (membership.disabledAt !== null)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{ es: "Esa cuenta está desactivada", en: "That account is disabled" },
 				{
@@ -247,7 +248,7 @@ export async function addTeamMember(
 				},
 			);
 		if (membership.role === "guest")
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Las personas invitadas no pueden estar en equipos",

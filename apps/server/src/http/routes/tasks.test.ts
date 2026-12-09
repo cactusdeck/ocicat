@@ -5,7 +5,7 @@ import type {
 	TaskDetailDTO,
 	TaskPageDTO,
 	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

@@ -1,7 +1,4 @@
-import {
-	type AgentSessionDTO,
-	UNDO_SESSION_MAX,
-} from "@cactusdeck/pulso-shared";
+import { type AgentSessionDTO, UNDO_SESSION_MAX } from "@ocicat/shared";
 import { useState } from "react";
 import { useMembers } from "../../api/queries";
 import {

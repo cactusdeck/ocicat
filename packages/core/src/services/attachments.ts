@@ -4,9 +4,9 @@ import {
 	ATTACHMENTS_MAX_PER_TASK,
 	type AttachmentDTO,
 	INLINE_IMAGE_TYPES,
-	PulsoError,
+	OcicatError,
 	sniffImageType,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { count, eq } from "drizzle-orm";
 import type { Actor, ByteStream, Ctx } from "../ctx";
 import { attachments } from "../db/schema";
@@ -22,7 +22,7 @@ import { requireUser } from "./users";
 type AttachmentRow = typeof attachments.$inferSelect;
 
 const attachmentNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese adjunto",
 		en: "We could not find that attachment",
 	});
@@ -102,7 +102,7 @@ async function loadAttachmentFor(
 	try {
 		await loadTaskFor(ctx, actor, row.taskId, action, db);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw attachmentNotFound();
 		throw e;
 	}
@@ -112,12 +112,12 @@ async function loadAttachmentFor(
 /** A failed cleanup only orphans a file: say so, never replace the real error. */
 function warnOrphan(ctx: Ctx, key: string, e: unknown) {
 	ctx.log.warn(
-		`[pulso] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
+		`[ocicat] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
 	);
 }
 
 const tooManyAttachments = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: `Una tarea admite como máximo ${ATTACHMENTS_MAX_PER_TASK} adjuntos`,

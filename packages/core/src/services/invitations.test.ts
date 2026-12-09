@@ -1,4 +1,4 @@
-import type { PulsoError } from "@cactusdeck/pulso-shared";
+import type { OcicatError } from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../ctx";
@@ -69,14 +69,14 @@ describe("createInvitation", () => {
 			teamIds: [],
 		});
 		expect(res.emailed).toBe(true);
-		expect(res.url).toMatch(/^https:\/\/pulso\.test\/invite\/.+/);
+		expect(res.url).toMatch(/^https:\/\/ocicat\.test\/invite\/.+/);
 		expect(res.invitation.email).toBe("ana2@team.com");
 		expect(res.invitation.expiresAt).toBe(ctx.now() + 7 * DAY);
 		await Promise.resolve();
 		expect(ctx.sent).toHaveLength(1);
 		const mail = expectDefined(ctx.sent[0]);
 		expect(mail.to).toBe("ana2@team.com");
-		expect(mail.subject).toBe("Ana te invitó a Team Acme en Pulso");
+		expect(mail.subject).toBe("Ana te invitó a Team Acme en Ocicat");
 		expect(mail.text).toContain(res.url);
 		expect(mail.html).toContain(res.url);
 	});
@@ -96,8 +96,8 @@ describe("createInvitation", () => {
 		const mail = expectDefined(ctx.sent[0]);
 		expect(mail.html).toContain("Acme &lt;HQ&gt;");
 		expect(mail.html).toContain(`href="${res.url}"`);
-		expect(mail.html).toContain("Enviado con Pulso");
-		expect(mail.text).toContain("Enviado con Pulso");
+		expect(mail.html).toContain("Enviado con Ocicat");
+		expect(mail.text).toContain("Enviado con Ocicat");
 		expect(mail.text.match(/https:\/\/\S+/)?.[0]).toBe(res.url);
 	});
 
@@ -128,7 +128,7 @@ describe("createInvitation", () => {
 			teamIds: [],
 		});
 		expect(expectDefined(ctx.sent[0]).subject).toBe(
-			"Luz invited you to Casa on Pulso",
+			"Luz invited you to Casa on Ocicat",
 		);
 	});
 
@@ -427,13 +427,13 @@ describe("previewInvitation", () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);
 		const msg =
-			"Esta invitación ya no sirve. Pide una nueva a quien administra tu Pulso.";
+			"Esta invitación ya no sirve. Pide una nueva a quien administra tu Ocicat.";
 		const acceptInput = { name: "Z", password: PW };
 		const bad = await expectError(
 			previewInvitation(ctx, "invented"),
 			"expired",
 		);
-		expect((bad as unknown as PulsoError).text.es).toBe(msg);
+		expect((bad as unknown as OcicatError).text.es).toBe(msg);
 		await expectError(
 			acceptInvitation(ctx, null, "invented", acceptInput),
 			"expired",
@@ -858,7 +858,7 @@ describe("acceptInvitation", () => {
 			acceptInvitation(ctx, userActor(eve.id), tokenFrom(inv.url), {}),
 			"forbidden",
 		);
-		expect((e as unknown as PulsoError).text.es).toBe(
+		expect((e as unknown as OcicatError).text.es).toBe(
 			"Esta invitación es para otro correo",
 		);
 		expect(

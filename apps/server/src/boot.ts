@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { getInstance } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
+import { getInstance } from "@ocicat/core";
+import { OcicatError } from "@ocicat/shared";
 import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
 import { startHeartbeat } from "./backup";
 import { ConfigError, heapCapWarning, loadConfig } from "./config";
@@ -36,21 +36,21 @@ function fail(message: string): never {
 	process.exit(1);
 }
 
-/** What `runPulso` needs besides the environment. */
-export type PulsoBoot = {
+/** What `runOcicat` needs besides the environment. */
+export type OcicatBoot = {
 	/** The public keys this build trusts for licenses and modules. */
 	trustedKeys: TrustedKeys;
 };
 
 /**
- * Starts Pulso from `env`: configuration, database, extension host, license
+ * Starts Ocicat from `env`: configuration, database, extension host, license
  * and module (activated before listening), the server and its background
  * work, and the orderly shutdown on SIGTERM/SIGINT. `main.ts` calls it with
  * this build's keys; nothing else reads `process.env`.
  */
-export async function runPulso(
+export async function runOcicat(
 	env: NodeJS.ProcessEnv,
-	options: PulsoBoot,
+	options: OcicatBoot,
 ): Promise<void> {
 	const config = (() => {
 		try {
@@ -61,7 +61,7 @@ export async function runPulso(
 		}
 	})();
 	const heapNote = heapCapWarning(env);
-	if (heapNote) console.warn(`[pulso] ${heapNote}`);
+	if (heapNote) console.warn(`[ocicat] ${heapNote}`);
 
 	// Cheap and without side effects: check the bucket before touching the database.
 	if (config.s3) {
@@ -73,15 +73,15 @@ export async function runPulso(
 		});
 	}
 
-	// `pulso restore` refuses while this file is fresh, from before the
+	// `ocicat restore` refuses while this file is fresh, from before the
 	// migration until the process exits (after the database closes); a crash
 	// leaves it to go stale in 30 s (6 h if it died migrating).
 	const heartbeat = startHeartbeat(config.dataDir);
 	process.on("exit", () => heartbeat.stop());
-	// PostgreSQL: another Pulso took the lock while its connection was cut.
+	// PostgreSQL: another Ocicat took the lock while its connection was cut.
 	// Until the server runs there is nothing to wind down; then, a clean stop.
 	let lockTaken = (message: string): void => {
-		console.error(`[pulso] ${message}`);
+		console.error(`[ocicat] ${message}`);
 		process.exit(EXIT_LOCK_TAKEN);
 	};
 	// The database driver is synchronous: no beat while migrating, so the
@@ -90,7 +90,7 @@ export async function runPulso(
 		beforeMigrating: () => heartbeat.setMigrating(true),
 		onLockTaken: (message) => lockTaken(message),
 	}).catch((err: unknown) => {
-		if (err instanceof PulsoError || err instanceof BootError)
+		if (err instanceof OcicatError || err instanceof BootError)
 			return fail(err.message);
 		throw err;
 	});
@@ -103,13 +103,13 @@ export async function runPulso(
 	});
 	if (config.webDir && !existsSync(config.webDir)) {
 		console.error(
-			`Warning: PULSO_WEB_DIR points to a folder that does not exist (${config.webDir}); only the API is served.`,
+			`Warning: OCICAT_WEB_DIR points to a folder that does not exist (${config.webDir}); only the API is served.`,
 		);
 	}
 	const keyExisted = existsSync(secretKeyPath(config));
 	const ctx = buildCtx(config, database);
 	// The extension host. Before a module's migrations, SQLite is copied like
-	// before Pulso's own (PostgreSQL's copies are pg_dump's), and the heartbeat
+	// before Ocicat's own (PostgreSQL's copies are pg_dump's), and the heartbeat
 	// says "migrating" until they end (the driver blocks the beats meanwhile).
 	const extensions = createExtensionHost({
 		ctx,
@@ -127,7 +127,7 @@ export async function runPulso(
 	// orphan sweep would delete them all. Refuse before any job starts.
 	const refusal = await settleDatabaseMark(ctx, config, {
 		where: databaseWhere(config.database),
-		log: (line) => console.warn(`[pulso] ${line}`),
+		log: (line) => console.warn(`[ocicat] ${line}`),
 	});
 	if (refusal !== null) {
 		await database.close().catch(() => {});
@@ -135,7 +135,7 @@ export async function runPulso(
 	}
 	// A key created now cannot read secrets stored with an older one: say so and pause them.
 	await guardSecretKey(ctx, keyExisted, (line) =>
-		console.warn(`[pulso] ${line}`),
+		console.warn(`[ocicat] ${line}`),
 	);
 	// A fresh public instance can be claimed by whoever reaches /setup first:
 	// the person with console access gets a link that carries the secret.
@@ -219,8 +219,8 @@ export async function runPulso(
 	process.on("SIGTERM", () => shutdown("SIGTERM received"));
 	process.on("SIGINT", () => shutdown("SIGINT received"));
 	lockTaken = (message) => {
-		console.error(`[pulso] ${message}`);
-		shutdown("Another Pulso holds the database lock", EXIT_LOCK_TAKEN);
+		console.error(`[ocicat] ${message}`);
+		shutdown("Another Ocicat holds the database lock", EXIT_LOCK_TAKEN);
 	};
 
 	// Before listening: no request sees the permissions without the module's
@@ -232,11 +232,11 @@ export async function runPulso(
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
-			`Pulso ${ctx.version} listening on port ${info.port} (${config.publicUrl})`,
+			`Ocicat ${ctx.version} listening on port ${info.port} (${config.publicUrl})`,
 		);
 		if (setupToken)
 			console.log(
-				`To set up Pulso, open: ${config.publicUrl}/setup?token=${setupToken}`,
+				`To set up Ocicat, open: ${config.publicUrl}/setup?token=${setupToken}`,
 			);
 	});
 	// A port in use (or any server error): the same orderly way out, with 1.
@@ -251,7 +251,7 @@ export async function runPulso(
 	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
 	const realtime = attachRealtime({ server, ctx, config, limits, intake });
 	// Housekeeping: first sweep after a minute, then every 6 hours, with the
-	// active extension's steps after Pulso's.
+	// active extension's steps after Ocicat's.
 	const ownSteps = maintenanceSteps(ctx);
 	const jobs = startJobs({
 		ctx,
@@ -261,7 +261,7 @@ export async function runPulso(
 	const cycleJobs = startCycleJobs({ ctx, timeZone: config.timeZone });
 	mcp.start();
 	// Outgoing mail: a pass every 30 s queues the daily digests due in
-	// PULSO_TIMEZONE and sends what core queued (notices and digests).
+	// OCICAT_TIMEZONE and sends what core queued (notices and digests).
 	const mailJobs = startMailJobs({
 		ctx,
 		render: renderOutbox(ctx),
@@ -291,20 +291,21 @@ export async function runPulso(
 /**
  * The host's hooks around a module's migrations: the heartbeat says
  * "migrating" from before the copy until they end (applied or failed), so
- * that `pulso restore` waits; SQLite is copied first.
+ * that `ocicat restore` waits; SQLite is copied first.
  */
 export function moduleMigrationHooks(deps: {
 	heartbeat: { setMigrating(on: boolean): void };
 	database: Pick<OpenedDatabase, "backup">;
 	warn?: (line: string) => void;
 }): Pick<ExtensionHostDeps, "beforeMigrating" | "afterMigrating"> {
-	const warn = deps.warn ?? ((line: string) => console.warn(`[pulso] ${line}`));
+	const warn =
+		deps.warn ?? ((line: string) => console.warn(`[ocicat] ${line}`));
 	return {
 		beforeMigrating: async ({ id }) => {
 			deps.heartbeat.setMigrating(true);
 			if (deps.database.backup) return deps.database.backup(`ext-${id}`);
 			warn(
-				`Applying the migrations of extension ${id} without a prior backup: with PostgreSQL, Pulso does not copy the database. Make your backups with pg_dump or with your provider's.`,
+				`Applying the migrations of extension ${id} without a prior backup: with PostgreSQL, Ocicat does not copy the database. Make your backups with pg_dump or with your provider's.`,
 			);
 		},
 		afterMigrating: () => deps.heartbeat.setMigrating(false),

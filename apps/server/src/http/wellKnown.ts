@@ -1,10 +1,10 @@
-import { getInstance, getInstanceTheme } from "@cactusdeck/pulso-core";
+import { getInstance, getInstanceTheme } from "@ocicat/core";
 import {
 	type AuthorizationServerMetadata,
+	OCICAT_JSON_FORMAT,
+	type OcicatJson,
 	type ProtectedResourceMetadata,
-	PULSO_JSON_FORMAT,
-	type PulsoJson,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { isLocalOrigin } from "../config";
@@ -89,8 +89,8 @@ export function wellKnownRoutes({
 		]);
 		const { extension, methods } =
 			extensions?.published() ?? publishedExtension(null);
-		const doc: PulsoJson = {
-			format: PULSO_JSON_FORMAT,
+		const doc: OcicatJson = {
+			format: OCICAT_JSON_FORMAT,
 			name: instance.name,
 			url: base,
 			version: instance.version,

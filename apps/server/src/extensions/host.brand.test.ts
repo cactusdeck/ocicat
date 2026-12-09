@@ -5,8 +5,8 @@ import {
 	loadMailBrand,
 	renderBrandedMail,
 	runTx,
-} from "@cactusdeck/pulso-core";
-import { InstanceDTO, type LiveEvent } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { InstanceDTO, type LiveEvent } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { mintToken } from "../testing/bearer";
 import { bootMcp } from "../testing/mcp";
@@ -20,7 +20,7 @@ import type { BrandParts, HostApi } from "./types";
 // `/instance`, the MCP name for new sessions, the CSS asked again) and, after
 // the commit, a `theme` per workspace so that open tabs ask for `/instance`.
 
-const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" };
+const COMMUNITY = { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" };
 
 async function world() {
 	const w = await bootWork();
@@ -72,7 +72,7 @@ describe("host.brand.set changes the brand of the active extension", () => {
 
 		expect(await host.brand.set({})).toEqual({ applied: true, ignored: [] });
 		expect((await w.instance()).branding).toEqual(COMMUNITY);
-		expect((await w.testMail()).text).toContain("Enviado con Pulso");
+		expect((await w.testMail()).text).toContain("Enviado con Ocicat");
 
 		expect(
 			await host.brand.set({ appName: "Acme", showPoweredBy: false }),
@@ -84,8 +84,8 @@ describe("host.brand.set changes the brand of the active extension", () => {
 		});
 		const mail = await w.testMail();
 		expect([
-			mail.text.includes("Enviado con Pulso"),
-			mail.html.includes("Enviado con Pulso"),
+			mail.text.includes("Enviado con Ocicat"),
+			mail.html.includes("Enviado con Ocicat"),
 			mail.subject?.startsWith("Sample") ?? false,
 		]).toEqual([false, false, false]);
 		// What core says the app is called.
@@ -238,7 +238,7 @@ describe("host.brand.set with hostile parts keeps a working brand", () => {
 });
 
 describe("host.brand.set and the activation it belongs to", () => {
-	it("once deactivated it changes nothing: Pulso's brand stays", async () => {
+	it("once deactivated it changes nothing: Ocicat's brand stays", async () => {
 		const w = await world();
 		const host = w.hostOf(await w.activate());
 		await w.t.extensions.deactivate();

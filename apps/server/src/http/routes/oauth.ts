@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { loginWithProvider, logout } from "@cactusdeck/pulso-core";
-import { Locale, PulsoError } from "@cactusdeck/pulso-shared";
+import { loginWithProvider, logout } from "@ocicat/core";
+import { Locale, OcicatError } from "@ocicat/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -17,7 +17,7 @@ import { clientIp } from "../clientIp";
 import { type AppEnv, setSessionCookie } from "../session";
 
 /**
- * The state cookie over plain http (`PULSO_PUBLIC_URL` on localhost, for
+ * The state cookie over plain http (`OCICAT_PUBLIC_URL` on localhost, for
  * development), only sent to the OAuth routes.
  */
 export const PLAIN_OAUTH_COOKIE = "ocicat_oauth";
@@ -129,7 +129,7 @@ async function safeEqual(a: string, b: string): Promise<boolean> {
 }
 
 function errorCode(err: unknown): LoginError {
-	if (err instanceof PulsoError) {
+	if (err instanceof OcicatError) {
 		if (err.code === "forbidden") return "forbidden";
 		if (err.code === "expired") return "expired";
 		if (err.code === "conflict") return "conflict";
@@ -159,7 +159,7 @@ export function oauthRoutes({
 		const name = c.req.param("provider") ?? "";
 		const client = isProviderName(name) ? providers[name] : undefined;
 		if (!isProviderName(name) || !client)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "Ese proveedor no está configurado",
 				en: "That provider is not configured",
 			});
@@ -221,7 +221,7 @@ export function oauthRoutes({
 		} catch (err) {
 			// Class and status only: provider bodies can carry codes and secrets.
 			console.error(
-				`[pulso] ${name} sign-in: code exchange failed (${err instanceof Error ? err.name : "error"}${err instanceof ProviderError && err.status ? ` ${err.status}` : ""})`,
+				`[ocicat] ${name} sign-in: code exchange failed (${err instanceof Error ? err.name : "error"}${err instanceof ProviderError && err.status ? ` ${err.status}` : ""})`,
 			);
 			return fail(c, "unavailable");
 		}
@@ -255,7 +255,7 @@ export function oauthRoutes({
 			const code = errorCode(err);
 			if (code === "unavailable")
 				console.error(
-					`[pulso] ${name} sign-in failed unexpectedly (${err instanceof Error ? err.name : "error"})`,
+					`[ocicat] ${name} sign-in failed unexpectedly (${err instanceof Error ? err.name : "error"})`,
 				);
 			return fail(c, code);
 		}

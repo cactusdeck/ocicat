@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -68,7 +68,7 @@ const KEYS: Record<string, readonly unknown[]> = {
 	mcpConnections: ["workspaces", WS, "mcp-connections"],
 	agentSessions: ["workspaces", WS, "agent-sessions"],
 	instance: ["instance"],
-	pulsoJson: ["pulso-json"],
+	ocicatJson: ["ocicat-json"],
 	themeWs: ["workspaces", WS, "theme"],
 	importList: ["workspaces", WS, "imports"],
 	importI1: ["imports", "i1"],
@@ -322,7 +322,7 @@ describe("invalidateFor: what each event marks stale", () => {
 	it("theme: ocicat.json, the space's theme and the instance (its name shows on consent and sign-in)", () => {
 		expect(
 			stale({ type: "theme", workspaceId: WS, version: 2, at: 1 }),
-		).toEqual(["instance", "pulsoJson", "themeWs"]);
+		).toEqual(["instance", "ocicatJson", "themeWs"]);
 	});
 	it("import: the workspace's imports and that import, nothing else", () => {
 		expect(

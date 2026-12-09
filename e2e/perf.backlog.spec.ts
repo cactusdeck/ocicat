@@ -216,7 +216,7 @@ test("a backlog of a thousand tasks: list in under a second, pages of 50, no lon
 						subtree: true,
 						characterData: true,
 					});
-					document.dispatchEvent(new Event("pulso:perf-start"));
+					document.dispatchEvent(new Event("ocicat:perf-start"));
 					(document.activeElement as HTMLElement).dispatchEvent(
 						new KeyboardEvent("keydown", {
 							code: "Space",

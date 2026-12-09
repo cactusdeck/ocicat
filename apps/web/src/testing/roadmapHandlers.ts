@@ -1,7 +1,4 @@
-import {
-	ROADMAP_EPICS_PER_PROJECT,
-	type RoadmapDTO,
-} from "@cactusdeck/pulso-shared";
+import { ROADMAP_EPICS_PER_PROJECT, type RoadmapDTO } from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { progressOfTasks } from "./cycleHandlers";
 import type { FakeDb } from "./handlers";

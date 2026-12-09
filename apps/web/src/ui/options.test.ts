@@ -1,4 +1,4 @@
-import { COLOR_NAMES, PROJECT_ICONS } from "@cactusdeck/pulso-shared";
+import { COLOR_NAMES, PROJECT_ICONS } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { COLOR_OPTIONS, ICON_OPTIONS } from "./options";
 

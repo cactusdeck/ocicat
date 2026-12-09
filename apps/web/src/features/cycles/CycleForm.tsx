@@ -2,7 +2,7 @@ import {
 	CYCLE_NAME_MAX,
 	type CycleDTO,
 	type ProjectDetailDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { useCreateCycle, useUpdateCycle } from "../../api/cycles";
 import { todayISO } from "../../api/today";

@@ -1,10 +1,10 @@
-import { createTestCtx } from "@cactusdeck/pulso-core/testing";
-import { UNREADABLE } from "@cactusdeck/pulso-shared";
+import { createTestCtx } from "@ocicat/core/testing";
+import { UNREADABLE } from "@ocicat/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const roll = vi.hoisted(() => vi.fn());
-vi.mock("@cactusdeck/pulso-core", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@cactusdeck/pulso-core")>()),
+vi.mock("@ocicat/core", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@ocicat/core")>()),
 	rollOverCycles: roll,
 }));
 

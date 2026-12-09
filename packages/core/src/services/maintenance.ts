@@ -1,4 +1,4 @@
-import { GITHUB_DELIVERY_TTL_MS, PulsoError } from "@cactusdeck/pulso-shared";
+import { GITHUB_DELIVERY_TTL_MS, OcicatError } from "@ocicat/shared";
 import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
@@ -35,7 +35,7 @@ const ATTACHMENT_KEY =
 
 function warnFile(ctx: Ctx, key: string, e: unknown) {
 	ctx.log.warn(
-		`[pulso] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
+		`[ocicat] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
 	);
 }
 
@@ -67,7 +67,7 @@ export async function purgeDeletedTasks(
 	olderThanMs: number,
 ): Promise<{ tasks: number; files: number }> {
 	if (!Number.isFinite(olderThanMs) || olderThanMs < 0)
-		throw new PulsoError("validation", {
+		throw new OcicatError("validation", {
 			es: "La antigüedad no es válida",
 			en: "The age is not valid",
 		});
@@ -202,7 +202,7 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 			if (!refusedSweep.has(ctx.db)) {
 				refusedSweep.add(ctx.db);
 				ctx.log.warn(
-					"[pulso] orphan files are not deleted: the database is empty and there are stored files, which would belong to another installation. Check that Pulso uses the database of this data folder.",
+					"[ocicat] orphan files are not deleted: the database is empty and there are stored files, which would belong to another installation. Check that Ocicat uses the database of this data folder.",
 				);
 			}
 			return 0;

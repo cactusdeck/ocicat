@@ -1,4 +1,4 @@
-import type { ProjectDTO, ViewDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDTO, ViewDTO } from "@ocicat/shared";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useViews } from "../../api/views";

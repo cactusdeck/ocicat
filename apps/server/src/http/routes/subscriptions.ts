@@ -1,5 +1,5 @@
-import { setSubscription } from "@cactusdeck/pulso-core";
-import type { SubscriptionTarget } from "@cactusdeck/pulso-shared";
+import { setSubscription } from "@ocicat/core";
+import type { SubscriptionTarget } from "@ocicat/shared";
 import { type Context, Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { type AppEnv, requireActor } from "../session";

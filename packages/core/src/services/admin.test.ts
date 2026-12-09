@@ -179,7 +179,7 @@ describe("lock-out protection elsewhere in the admin screens", () => {
 	it("the reset link is for instance admins only, even a workspace admin is refused", async () => {
 		const { ctx, ana, ws, member } = await setup();
 		const { url } = await createUserResetLink(ctx, as(ana.id), member.id);
-		expect(url.startsWith("https://pulso.test/reset/")).toBe(true);
+		expect(url.startsWith("https://ocicat.test/reset/")).toBe(true);
 		const wsAdmin = await seedUser(ctx);
 		await seedMembership(ctx, {
 			workspaceId: ws.id,
@@ -211,7 +211,7 @@ describe("createUserResetLink", () => {
 			.set({ passwordHash: null })
 			.where(eq(users.id, member.id));
 		const { url } = await createUserResetLink(ctx, as(ana.id), member.id);
-		expect(url.startsWith("https://pulso.test/reset/")).toBe(true);
+		expect(url.startsWith("https://ocicat.test/reset/")).toBe(true);
 	});
 
 	it("is still instance-admin only when the actor loses the role while the link is being prepared", async () => {

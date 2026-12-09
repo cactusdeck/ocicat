@@ -1,4 +1,4 @@
-import { createProject, createTask } from "@cactusdeck/pulso-core";
+import { createProject, createTask } from "@ocicat/core";
 import type { Config } from "../config";
 import { makeTestApp, SETUP_BODY } from "./client";
 

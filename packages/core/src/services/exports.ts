@@ -13,10 +13,10 @@ import {
 	type FieldValue,
 	formatTaskRef,
 	type Locale,
-	PULSO_EXPORT_FORMAT,
-	type PulsoExport,
+	OCICAT_EXPORT_FORMAT,
+	type OcicatExport,
 	type TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -429,7 +429,7 @@ async function membersOf(r: Reader): Promise<ExportMember[]> {
 	}));
 }
 
-async function teamsOf(r: Reader): Promise<NonNullable<PulsoExport["teams"]>> {
+async function teamsOf(r: Reader): Promise<NonNullable<OcicatExport["teams"]>> {
 	const rows = await r.ctx.db
 		.select()
 		.from(teams)
@@ -582,7 +582,7 @@ async function* jsonDocument(r: Reader): AsyncGenerator<string> {
 	for (const p of r.projects) projectList.push(await projectOf(r, p, people));
 	const head = {
 		format: "ocicat-export",
-		version: PULSO_EXPORT_FORMAT,
+		version: OCICAT_EXPORT_FORMAT,
 		scope: r.scope,
 		generatedAt: r.ctx.now(),
 		workspace: {
@@ -597,7 +597,7 @@ async function* jsonDocument(r: Reader): AsyncGenerator<string> {
 		labels: labelRows.map((l) => ({
 			id: l.id,
 			name: l.name,
-			color: l.color as PulsoExport["labels"][number]["color"],
+			color: l.color as OcicatExport["labels"][number]["color"],
 		})),
 		...(milestoneList === null ? {} : { milestones: milestoneList }),
 		projects: projectList,

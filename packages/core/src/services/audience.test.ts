@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
@@ -395,7 +395,7 @@ describe("Audience cache: forget, invalidation by event, TTL", () => {
 	});
 
 	it("entries expire after the TTL (REVALIDATE_MS) without anyone calling forget", async () => {
-		const { REVALIDATE_MS } = await import("@cactusdeck/pulso-shared");
+		const { REVALIDATE_MS } = await import("@ocicat/shared");
 		const w = await audienceWorld();
 		const aud = createAudience(w.ctx);
 		const nina = w.people.memberNone.id;
@@ -409,7 +409,7 @@ describe("Audience cache: forget, invalidation by event, TTL", () => {
 	});
 
 	it("sweep drops expired entries nobody asked about again (no unbounded growth)", async () => {
-		const { REVALIDATE_MS } = await import("@cactusdeck/pulso-shared");
+		const { REVALIDATE_MS } = await import("@ocicat/shared");
 		const w = await audienceWorld();
 		const aud = createAudience(w.ctx);
 		for (const p of Object.values(w.people))

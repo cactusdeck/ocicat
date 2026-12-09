@@ -1,4 +1,4 @@
-import { DEFAULT_NOTIFY_PREFS } from "@cactusdeck/pulso-shared";
+import { DEFAULT_NOTIFY_PREFS } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx, MailMessage } from "../ctx";
@@ -400,7 +400,7 @@ describe("buildDigest", () => {
 		expect(line).toMatchObject({
 			title: "More overdue",
 			dueDate: "2026-01-02",
-			url: `https://pulso.test/w/${s.ws.slug}/t/PUL-${older.number}`,
+			url: `https://ocicat.test/w/${s.ws.slug}/t/PUL-${older.number}`,
 		});
 		expect(expectDefined(content.unread[0])).toMatchObject({
 			kind: "assigned",
@@ -548,7 +548,7 @@ describe("buildDigest", () => {
 				number: ending.number,
 				name: null,
 				endDate: DAY1,
-				url: `https://pulso.test/w/${s.ws.slug}/p/PUL/cycles/${ending.number}`,
+				url: `https://ocicat.test/w/${s.ws.slug}/p/PUL/cycles/${ending.number}`,
 			},
 		]);
 		for (const who of [carl, dora])
@@ -628,7 +628,7 @@ describe("renderDigest", () => {
 		expect(m.text).toContain("Overdue");
 		expect(m.text).toContain("PUL-2 · Pay the invoice");
 		expect(m.text).not.toContain("Cycles ending today");
-		expect(m.html).toContain(`https://pulso.test/w/${s.ws.slug}/t/PUL-1`);
+		expect(m.html).toContain(`https://ocicat.test/w/${s.ws.slug}/t/PUL-1`);
 
 		await s.ctx.db
 			.update(users)
@@ -655,10 +655,10 @@ describe("renderDigest", () => {
 		);
 		const token = expectDefined(
 			m.headers?.["List-Unsubscribe"]?.match(
-				/^<https:\/\/pulso\.test\/api\/v1\/unsubscribe\/([\w-]+)>$/,
+				/^<https:\/\/ocicat\.test\/api\/v1\/unsubscribe\/([\w-]+)>$/,
 			)?.[1],
 		);
-		expect(m.text).toContain(`https://pulso.test/unsubscribe/${token}`);
+		expect(m.text).toContain(`https://ocicat.test/unsubscribe/${token}`);
 		const [row] = await s.ctx.db.select().from(unsubscribeTokens);
 		expect(row?.what).toBe(JSON.stringify("digest"));
 

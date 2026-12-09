@@ -5,8 +5,8 @@ import {
 	type NotificationDTO,
 	NotificationKind,
 	type NotificationPageDTO,
-	PulsoError,
-} from "@cactusdeck/pulso-shared";
+	OcicatError,
+} from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -609,7 +609,7 @@ export async function notifyComment(
 }
 
 const CURSOR_ERROR = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{ es: "El cursor no es válido", en: "The cursor is not valid" },
 		{ field: "cursor" },
@@ -748,8 +748,8 @@ function parseMarkInput(input: unknown): MarkNotificationsInput {
 	try {
 		return parseInput(MarkNotificationsInput, input);
 	} catch (e) {
-		if (e instanceof PulsoError && e.details?.field === "")
-			throw new PulsoError(
+		if (e instanceof OcicatError && e.details?.field === "")
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Indica «ids» (hasta 100) o «all»: true",
@@ -825,7 +825,7 @@ export async function purgeNotifications(
 ): Promise<number> {
 	for (const age of [readOlderThanMs, unreadOlderThanMs])
 		if (age !== null && (!Number.isFinite(age) || age < 0))
-			throw new PulsoError("validation", {
+			throw new OcicatError("validation", {
 				es: "La antigüedad no es válida",
 				en: "The age is not valid",
 			});

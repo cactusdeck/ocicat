@@ -1,17 +1,17 @@
 import {
 	AuthorizationServerMetadata,
 	ProtectedResourceMetadata,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { makeTestApp } from "../testing/client";
 
 const CASES = [
-	["without a trailing slash", "https://pulso.test"],
-	["with a trailing slash", "https://pulso.test/"],
+	["without a trailing slash", "https://ocicat.test"],
+	["with a trailing slash", "https://ocicat.test/"],
 ] as const;
 
 describe.each(CASES)(
-	"OAuth metadata (PULSO_PUBLIC_URL %s)",
+	"OAuth metadata (OCICAT_PUBLIC_URL %s)",
 	(_name, publicUrl) => {
 		it("serves RFC 9728 protected-resource metadata on the root and the /mcp path", async () => {
 			const t = await makeTestApp({ publicUrl });
@@ -26,8 +26,8 @@ describe.each(CASES)(
 					"application/json",
 				);
 				const meta = ProtectedResourceMetadata.parse(res.body);
-				expect(meta.resource).toBe("https://pulso.test/mcp");
-				expect(meta.authorization_servers).toEqual(["https://pulso.test"]);
+				expect(meta.resource).toBe("https://ocicat.test/mcp");
+				expect(meta.authorization_servers).toEqual(["https://ocicat.test"]);
 				expect(meta.scopes_supported).toEqual(["read", "write"]);
 				expect(meta.bearer_methods_supported).toEqual(["header"]);
 			}
@@ -41,11 +41,11 @@ describe.each(CASES)(
 			expect(res.status).toBe(200);
 			const meta = AuthorizationServerMetadata.parse(res.body);
 			expect(meta).toMatchObject({
-				issuer: "https://pulso.test",
-				authorization_endpoint: "https://pulso.test/oauth/authorize",
-				token_endpoint: "https://pulso.test/oauth/token",
-				registration_endpoint: "https://pulso.test/oauth/register",
-				revocation_endpoint: "https://pulso.test/oauth/revoke",
+				issuer: "https://ocicat.test",
+				authorization_endpoint: "https://ocicat.test/oauth/authorize",
+				token_endpoint: "https://ocicat.test/oauth/token",
+				registration_endpoint: "https://ocicat.test/oauth/register",
+				revocation_endpoint: "https://ocicat.test/oauth/revoke",
 				response_types_supported: ["code"],
 				grant_types_supported: ["authorization_code", "refresh_token"],
 				code_challenge_methods_supported: ["S256"],

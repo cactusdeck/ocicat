@@ -1,4 +1,4 @@
-import { ResetRequestInput } from "@cactusdeck/pulso-shared";
+import { ResetRequestInput } from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { useInstance, useRequestPasswordReset } from "../../api/queries";

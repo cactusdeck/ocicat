@@ -1,4 +1,4 @@
-import { schema } from "@cactusdeck/pulso-core";
+import { schema } from "@ocicat/core";
 import { describe, expect, it } from "vitest";
 import { makeTestApp, SETUP_BODY } from "../../testing/client";
 
@@ -163,7 +163,7 @@ describe("POST /admin/users/:userId/password-reset", () => {
 			{},
 		);
 		expect(res.status).toBe(201);
-		expect(res.body.url).toMatch(/^https:\/\/pulso\.test\/reset\//);
+		expect(res.body.url).toMatch(/^https:\/\/ocicat\.test\/reset\//);
 		const token = res.body.url.slice(res.body.url.lastIndexOf("/") + 1);
 		const confirm = await t.client().post("/auth/password-reset/confirm", {
 			token,

@@ -1,5 +1,5 @@
 // What `import … from "react"` reaches in the chunk (an esbuild plugin, see
-// e2e/license.mjs): Pulso's own React, handed over in `register`. Nothing may
+// e2e/license.mjs): Ocicat's own React, handed over in `register`. Nothing may
 // use these while the chunk loads, only once `register` ran.
 import type { WebHost } from "../../../../apps/web/src/extensions/registry";
 

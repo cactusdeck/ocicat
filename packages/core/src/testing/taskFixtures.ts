@@ -1,4 +1,4 @@
-import type { Text } from "@cactusdeck/pulso-shared";
+import type { Text } from "@ocicat/shared";
 import type { Actor } from "../ctx";
 import {
 	expectDefined,

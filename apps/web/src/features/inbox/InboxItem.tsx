@@ -1,4 +1,4 @@
-import type { NotificationDTO } from "@cactusdeck/pulso-shared";
+import type { NotificationDTO } from "@ocicat/shared";
 import { Link } from "react-router";
 import { type Locale, useT } from "../../i18n";
 import { Avatar, Button } from "../../ui";

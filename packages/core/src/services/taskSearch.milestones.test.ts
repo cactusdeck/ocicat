@@ -1,4 +1,4 @@
-import type { FilterCondition } from "@cactusdeck/pulso-shared";
+import type { FilterCondition } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { projectMembers } from "../db/schema";
 import {

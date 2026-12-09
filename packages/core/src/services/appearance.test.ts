@@ -3,7 +3,7 @@ import {
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
 	ThemeDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -70,7 +70,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 	it("give the defaults on a fresh installation, without a warning", async () => {
 		const ctx = await createTestCtx();
 		expect(await getInstanceAppearance(ctx)).toEqual({
-			name: "Pulso",
+			name: "Ocicat",
 			accent: DEFAULT_ACCENT,
 			logoLightId: null,
 			logoDarkId: null,
@@ -84,7 +84,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 		expect(theme).toMatchObject({
 			version: 0,
 			workspaceId: null,
-			name: "Pulso",
+			name: "Ocicat",
 			accent: DEFAULT_ACCENT,
 			logo: { light: null, dark: null },
 			favicon: null,
@@ -621,7 +621,7 @@ describe("the sign-in image", () => {
 			}),
 		});
 		expect(await getInstanceAppearance(ctx)).toEqual({
-			name: "Pulso",
+			name: "Ocicat",
 			accent: "#2f6bd8",
 			logoLightId: "light-1",
 			logoDarkId: null,

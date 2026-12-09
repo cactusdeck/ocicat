@@ -26,7 +26,7 @@ function put(dir, files) {
 }
 
 function makeRepo(t, files) {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-spanish-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-spanish-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	execFileSync("git", ["init", "-q"], { cwd: dir });
 	put(dir, files);
@@ -48,7 +48,7 @@ const cases = [
 	[
 		"a Spanish error message",
 		"src/a.ts",
-		'throw new PulsoError("x", "Ese estado no existe");',
+		'throw new OcicatError("x", "Ese estado no existe");',
 		["string"],
 	],
 	[
@@ -289,7 +289,7 @@ const cases = [
 	[
 		"a bare shell variable",
 		"deploy/a.sh",
-		'echo "${tarea} ${PULSO.clave}"',
+		'echo "${tarea} ${OCICAT.clave}"',
 		[],
 	],
 	// I4: no file type goes unread.
@@ -636,14 +636,14 @@ test("detection: accents, marks and the word list; English that quotes one word 
 		"Cliente desconocido",
 		"Error inesperado",
 		"SIGTERM recibido",
-		"Instalar Pulso",
+		"Instalar Ocicat",
 	])
 		assert.equal(isSpanish(text), true, text);
 	for (const text of [
 		"Done",
 		"The tarea column is renamed to task",
 		"Open https://example.com/tarea/proyecto",
-		"Run `pulso copia` and {fecha}",
+		"Run `ocicat copia` and {fecha}",
 		"No error",
 		"A total of 3 items in the general panel",
 		"es",

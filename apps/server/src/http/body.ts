@@ -1,8 +1,8 @@
 import {
-	PulsoError,
+	OcicatError,
 	type Text,
 	tooLarge as tooLargeBody,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
@@ -183,7 +183,7 @@ export async function readJson<T = unknown>(
 	try {
 		return JSON.parse(text) as T;
 	} catch {
-		throw new PulsoError("validation", {
+		throw new OcicatError("validation", {
 			es: "El cuerpo de la petición no es JSON válido",
 			en: "The request body is not valid JSON",
 		});

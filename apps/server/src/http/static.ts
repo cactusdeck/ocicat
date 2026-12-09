@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
-import { type Ctx, getInstanceTheme } from "@cactusdeck/pulso-core";
+import { type Ctx, getInstanceTheme } from "@ocicat/core";
 import type { Context, MiddlewareHandler } from "hono";
 
 const TYPES: Record<string, string> = {

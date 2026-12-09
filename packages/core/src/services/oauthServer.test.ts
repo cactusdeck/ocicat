@@ -1,4 +1,4 @@
-import type { TokenRequest } from "@cactusdeck/pulso-shared";
+import type { TokenRequest } from "@ocicat/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

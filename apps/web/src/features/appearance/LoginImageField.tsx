@@ -1,7 +1,4 @@
-import {
-	BRAND_ASSET_TYPES,
-	LOGIN_IMAGE_MAX_BYTES,
-} from "@cactusdeck/pulso-shared";
+import { BRAND_ASSET_TYPES, LOGIN_IMAGE_MAX_BYTES } from "@ocicat/shared";
 import { useState } from "react";
 import { useUploadBrandAsset } from "../../api/appearance";
 import { useT } from "../../i18n";

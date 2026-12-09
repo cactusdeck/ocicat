@@ -1,4 +1,4 @@
-import type { PersonDTO } from "@cactusdeck/pulso-shared";
+import type { PersonDTO } from "@ocicat/shared";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {

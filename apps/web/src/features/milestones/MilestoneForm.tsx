@@ -3,7 +3,7 @@ import {
 	MILESTONE_NAME_MAX,
 	type MilestoneDTO,
 	type UpdateMilestoneInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useState } from "react";
 import { useCreateMilestone, useUpdateMilestone } from "../../api/milestones";
 import { useT } from "../../i18n";

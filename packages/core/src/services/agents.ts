@@ -7,12 +7,12 @@ import {
 	CreateAgentInput,
 	type CreatedTokenDTO,
 	CreateTokenInput,
-	PulsoError,
+	OcicatError,
 	SetAgentWebhookInput,
 	stripToTokenAlphabet,
 	type TokenDTO,
 	UpdateAgentInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -41,7 +41,7 @@ import { resolveWorkspace } from "./workspaces";
 const WEBHOOK_SECRET_LENGTH = 40;
 
 const agentNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos a ese agente",
 		en: "We could not find that agent",
 	});
@@ -208,7 +208,7 @@ export async function createAgent(
 							),
 						);
 		if (granted.length !== projectIds.length)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Alguno de los proyectos no existe en este espacio",
@@ -395,7 +395,7 @@ export async function createAgentToken(
 	const { user, workspaceId } = await manageAgent(ctx, session, agentId);
 	const data = parseInput(CreateTokenInput, input);
 	const disabled = () =>
-		new PulsoError(
+		new OcicatError(
 			"validation",
 			{
 				es: "El agente está desactivado y no puede tener tokens nuevos",
@@ -454,7 +454,7 @@ export async function revokeAgentToken(
 			.where(and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, user.id)))
 			.limit(1);
 		if (!row)
-			throw new PulsoError("not_found", {
+			throw new OcicatError("not_found", {
 				es: "No encontramos ese token",
 				en: "We could not find that token",
 			});
@@ -477,7 +477,7 @@ export async function revokeAgentToken(
 /**
  * Checks a webhook address before it is saved, with the "local network" mark
  * the save would leave (the server resolves the name and applies the same
- * rules as at delivery). Throws a `PulsoError` to refuse. `who.detailed`:
+ * rules as at delivery). Throws an `OcicatError` to refuse. `who.detailed`:
  * the person saving runs the installation, so a refusal may say what it
  * learned about the server's network (how a name resolves, whether it is
  * private); anyone else gets one generic reason.
@@ -523,7 +523,7 @@ async function assertMayMark(
 	if (kept) return;
 	if (await can(ctx, actor, "instance.manage", { type: "instance" }, db))
 		return;
-	throw new PulsoError(
+	throw new OcicatError(
 		"forbidden",
 		{
 			es: "Solo quien administra la instalación puede marcar una dirección como red local",

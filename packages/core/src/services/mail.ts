@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, type Locale } from "@cactusdeck/pulso-shared";
+import { DEFAULT_LOCALE, type Locale } from "@ocicat/shared";
 import type { Ctx, Mailer, MailMessage } from "../ctx";
 import type { DbOrTx } from "../db/types";
 

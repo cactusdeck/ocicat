@@ -1,4 +1,4 @@
-import type { TemplateDropped } from "@cactusdeck/pulso-shared";
+import type { TemplateDropped } from "@ocicat/shared";
 import { useCustomFields } from "../../api/customFields";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";

@@ -4,7 +4,7 @@ import {
 	PUBLIC_LINK_TOKEN,
 	type PublicBoardDTO,
 	type PublicLinkDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 

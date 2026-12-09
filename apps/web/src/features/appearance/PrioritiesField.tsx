@@ -4,7 +4,7 @@ import {
 	type PrioritiesAppearance,
 	type PriorityAppearance,
 	type PriorityIconName,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useT } from "../../i18n";
 import { Select } from "../../ui";
 import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";

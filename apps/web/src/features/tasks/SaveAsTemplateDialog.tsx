@@ -2,7 +2,7 @@ import {
 	MAX_TEMPLATE_SUBTASKS,
 	type TaskDetailDTO,
 	type TemplateBody,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import { useCreateTemplate } from "../../api/templates";
 import { useT } from "../../i18n";

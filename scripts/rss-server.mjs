@@ -2,18 +2,18 @@
 // on Linux (CI) that is the measurement of the budget. On macOS its figure is only informative:
 // the budget is for the Linux server we ship, and macOS's allocator keeps freed memory resident
 // that Linux gives back. `--docker[=<image>]` runs the server in the project's Linux image
-// instead (default `pulso:check`; build it first with
-// `docker build -t pulso:check --build-arg PULSO_VERSION=local .`), reads
+// instead (default `ocicat:check`; build it first with
+// `docker build -t ocicat:check --build-arg OCICAT_VERSION=local .`), reads
 // the resident size of its process from /proc/1/status and removes the container at the end.
 // Nothing is pushed or published. `--postgres` runs that server on PostgreSQL (see check-rss.mjs:
-// a database on PULSO_TEST_PG_URL or a throwaway postgres:16 locally; with --docker, a
+// a database on OCICAT_TEST_PG_URL or a throwaway postgres:16 locally; with --docker, a
 // postgres:16 next to the image on a Docker network of its own).
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const DEFAULT_IMAGE = "pulso:check";
+export const DEFAULT_IMAGE = "ocicat:check";
 
 /**
  * The image's memory settings (Dockerfile `ENV`). glibc's allocator: two arenas instead of eight
@@ -102,7 +102,7 @@ const asyncRun = (command, args, env = {}) =>
  */
 export function localServer({ root, port, databaseUrl = "" }) {
 	const origin = `http://localhost:${port}`;
-	const dataDir = mkdtempSync(join(tmpdir(), "pulso-rss-"));
+	const dataDir = mkdtempSync(join(tmpdir(), "ocicat-rss-"));
 	let child;
 	let exited = false;
 	return {
@@ -123,11 +123,11 @@ export function localServer({ root, port, databaseUrl = "" }) {
 						...process.env,
 						...MEMORY_ENV,
 						PORT: String(port),
-						PULSO_PUBLIC_URL: origin,
-						PULSO_DATA_DIR: dataDir,
-						// Explicit: a PULSO_DATABASE_URL of the shell must not leak in.
-						PULSO_DATABASE_URL: databaseUrl,
-						PULSO_WEB_DIR: join(root, "apps/web/dist"),
+						OCICAT_PUBLIC_URL: origin,
+						OCICAT_DATA_DIR: dataDir,
+						// Explicit: a OCICAT_DATABASE_URL of the shell must not leak in.
+						OCICAT_DATABASE_URL: databaseUrl,
+						OCICAT_WEB_DIR: join(root, "apps/web/dist"),
 					},
 				},
 			);
@@ -157,7 +157,7 @@ export function localServer({ root, port, databaseUrl = "" }) {
 
 /**
  * `docker run` of the measured container. On PostgreSQL it joins `network` and gets
- * PULSO_DATABASE_URL from the docker command's environment, never on the command line.
+ * OCICAT_DATABASE_URL from the docker command's environment, never on the command line.
  */
 export function dockerRunArgs({ name, port, image, root, network }) {
 	return [
@@ -169,8 +169,8 @@ export function dockerRunArgs({ name, port, image, root, network }) {
 		"-p",
 		`127.0.0.1:${port}:3000`,
 		"-e",
-		`PULSO_PUBLIC_URL=http://localhost:${port}`,
-		...(network ? ["--network", network, "-e", "PULSO_DATABASE_URL"] : []),
+		`OCICAT_PUBLIC_URL=http://localhost:${port}`,
+		...(network ? ["--network", network, "-e", "OCICAT_DATABASE_URL"] : []),
 		"-v",
 		`${join(root, "scripts/rss-gc.cjs")}:/check/rss-gc.cjs:ro`,
 		image,
@@ -190,7 +190,7 @@ export function dockerRunArgs({ name, port, image, root, network }) {
  */
 export function dockerServer({ root, port, image, network, databaseUrl }) {
 	const origin = `http://localhost:${port}`;
-	const name = `pulso-rss-${process.pid}-${port}`;
+	const name = `ocicat-rss-${process.pid}-${port}`;
 	let started = false;
 	return {
 		origin,
@@ -199,7 +199,7 @@ export function dockerServer({ root, port, image, network, databaseUrl }) {
 			await asyncRun(
 				"docker",
 				dockerRunArgs({ name, port, image, root, network }),
-				network ? { PULSO_DATABASE_URL: databaseUrl } : {},
+				network ? { OCICAT_DATABASE_URL: databaseUrl } : {},
 			);
 			started = true;
 		},

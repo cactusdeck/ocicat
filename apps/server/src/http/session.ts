@@ -1,5 +1,5 @@
-import { type Actor, resolveSession } from "@cactusdeck/pulso-core";
-import { type UserDTO, unauthenticated } from "@cactusdeck/pulso-shared";
+import { type Actor, resolveSession } from "@ocicat/core";
+import { type UserDTO, unauthenticated } from "@ocicat/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import type { Config } from "../config";
@@ -7,7 +7,7 @@ import type { RouteDeps } from "./app";
 import { authenticateBearer } from "./bearer";
 
 /**
- * The session cookie over plain http (`PULSO_PUBLIC_URL` on localhost, for
+ * The session cookie over plain http (`OCICAT_PUBLIC_URL` on localhost, for
  * development): browsers refuse a `__Host-` cookie that is not Secure.
  */
 export const PLAIN_SESSION_COOKIE = "ocicat_session";

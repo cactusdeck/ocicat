@@ -2,7 +2,7 @@ import type {
 	ConsentDecisionInput,
 	ConsentDecisionResult,
 	ConsentRequestDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { get } from "./queries";

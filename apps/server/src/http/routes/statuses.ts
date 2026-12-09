@@ -4,13 +4,13 @@ import {
 	listStatuses,
 	moveStatus,
 	updateStatus,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type CreateStatusInput,
 	type MoveStatusInput,
-	PulsoError,
+	OcicatError,
 	type UpdateStatusInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
@@ -64,7 +64,7 @@ export function statusRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 		const actor = requireActor(c.var.actor);
 		const replacement = c.req.query("replacement");
 		if (!replacement)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Indica el estado de reemplazo en «replacement»",

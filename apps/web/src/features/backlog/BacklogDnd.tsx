@@ -1,4 +1,3 @@
-import type { CycleDTO, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import {
 	type Active,
 	type Announcements,
@@ -22,6 +21,7 @@ import {
 	sortableKeyboardCoordinates,
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import type { CycleDTO, TaskSummaryDTO } from "@ocicat/shared";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { MOUSE_DISTANCE, TOUCH_DELAY } from "../board/BoardDnd";

@@ -3,7 +3,7 @@ import {
 	ATTACHMENT_READ_DEADLINE_MS,
 	ATTACHMENTS_MAX_PER_TASK,
 	attachmentUrl,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { attachments, projectMembers, taskEvents, users } from "../db/schema";

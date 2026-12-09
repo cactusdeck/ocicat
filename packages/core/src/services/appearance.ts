@@ -10,7 +10,7 @@ import {
 	InstanceAppearance,
 	imageSize,
 	LOGIN_IMAGE_MAX_BYTES,
-	PulsoError,
+	OcicatError,
 	resolveTheme,
 	sniffImageType,
 	type ThemeDTO,
@@ -18,7 +18,7 @@ import {
 	UpdateWorkspaceAppearanceInput,
 	type WeekStart,
 	WorkspaceAppearance,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { brandAssets, instanceSettings, workspaces } from "../db/schema";
@@ -86,7 +86,9 @@ function parseStored<T>(
 	if (!reported.has(key)) {
 		if (reported.size >= REPORTED_MAX) reported.clear();
 		reported.add(key);
-		ctx.log.warn(`[pulso] the stored ${what} is not valid; using the defaults`);
+		ctx.log.warn(
+			`[ocicat] the stored ${what} is not valid; using the defaults`,
+		);
 	}
 	return fallback;
 }
@@ -199,7 +201,7 @@ async function workspaceRow(db: DbOrTx, workspaceId: string) {
 		.where(eq(workspaces.id, workspaceId))
 		.limit(1);
 	if (!row)
-		throw new PulsoError("not_found", {
+		throw new OcicatError("not_found", {
 			es: "No encontramos ese espacio",
 			en: "We could not find that workspace",
 		});
@@ -240,7 +242,7 @@ export async function getWorkspaceAppearance(
 }
 
 const badAsset = (field: string) =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		field === "loginImageId"
 			? {
@@ -259,7 +261,7 @@ const maxBytesOf = (field: string) =>
 	field === "loginImageId" ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
 
 const tooBigFor = (field: string) =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		field === "loginImageId"
 			? {
@@ -415,7 +417,7 @@ export async function updateWorkspaceAppearance(
 }
 
 const unsupported = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{
 			es: "El logo debe ser PNG, JPEG o WebP",
@@ -455,7 +457,7 @@ export async function addBrandAsset(
 				);
 	await assertOwner(ctx.db);
 	if (!(BRAND_ASSET_PURPOSES as readonly string[]).includes(purpose))
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Ese uso de la imagen no existe",
@@ -468,7 +470,7 @@ export async function addBrandAsset(
 		);
 	const login = purpose === "login";
 	if (login && owner.workspaceId !== null)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "La imagen de inicio de sesión es solo de la instalación",
@@ -477,7 +479,7 @@ export async function addBrandAsset(
 			{ field: "purpose" },
 		);
 	if (data.byteLength === 0)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{ es: "El archivo está vacío", en: "The file is empty" },
 			{
@@ -486,7 +488,7 @@ export async function addBrandAsset(
 		);
 	const max = login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
 	if (data.byteLength > max)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			login
 				? {
@@ -507,7 +509,7 @@ export async function addBrandAsset(
 	// refused, since a decoder may be more lenient and draw it anyway.
 	const size = imageSize(data);
 	if (size === null)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "No pudimos leer el tamaño de la imagen",
@@ -516,7 +518,7 @@ export async function addBrandAsset(
 			{ field: "file" },
 		);
 	if (size.width > BRAND_IMAGE_MAX_SIDE || size.height > BRAND_IMAGE_MAX_SIDE)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: `La imagen supera el máximo de ${BRAND_IMAGE_MAX_SIDE} × ${BRAND_IMAGE_MAX_SIDE} píxeles`,
@@ -557,7 +559,7 @@ export async function addBrandAsset(
 			.delete(row.storageKey)
 			.catch((err: unknown) =>
 				ctx.log.warn(
-					`[pulso] could not remove stored file ${row.storageKey}: ${err instanceof Error ? err.message : String(err)}`,
+					`[ocicat] could not remove stored file ${row.storageKey}: ${err instanceof Error ? err.message : String(err)}`,
 				),
 			);
 		throw e;

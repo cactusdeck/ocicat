@@ -2,7 +2,7 @@ import {
 	MAX_PRESENCE_SCOPES,
 	PRESENCE_TTL_MS,
 	type PresenceScope,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 
 /** The server-to-client schema caps `people` at this many. */
 export const MAX_PRESENCE_PEOPLE = 200;

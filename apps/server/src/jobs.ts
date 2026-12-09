@@ -10,8 +10,8 @@ import {
 	purgeOrphanFiles,
 	purgeOutbox,
 	purgeUnusedBrandAssets,
-} from "@cactusdeck/pulso-core";
-import { thrownMessage } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { thrownMessage } from "@ocicat/shared";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

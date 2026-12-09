@@ -4,7 +4,7 @@ import type {
 	TaskFilter,
 	ViewConfig,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useCycle, useCycles } from "../../api/cycles";

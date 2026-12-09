@@ -8,7 +8,7 @@ import type {
 	TaskRefDTO,
 	TaskSummaryDTO,
 	UpdateTaskInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type QueryClient,
 	useMutation,

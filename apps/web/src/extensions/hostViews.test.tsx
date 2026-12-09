@@ -1,4 +1,4 @@
-import type { InstanceDTO, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { InstanceDTO, TaskSummaryDTO } from "@ocicat/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import * as ReactDom from "react-dom";
@@ -47,7 +47,7 @@ function useHost(): WebHost {
 	return hostSeen;
 }
 
-/** Painted through `host.lib.reactDom.createPortal`: it reads Pulso's frame from inside the portal. */
+/** Painted through `host.lib.reactDom.createPortal`: it reads Ocicat's frame from inside the portal. */
 function InPortal() {
 	const { project, workspace } = useHost().views.useProjectView();
 	return (
@@ -139,7 +139,7 @@ describe("a module's project view", () => {
 		const { path, user } = await renderApp(`${VIEW}?f=priority:high`, {
 			db: { instance: instance(), tasks: tasks() },
 		});
-		expect(await screen.findByText("View of PUL: Pulso")).toBeInTheDocument();
+		expect(await screen.findByText("View of PUL: Ocicat")).toBeInTheDocument();
 		expect(seen.view?.project.key).toBe("PUL");
 		expect(seen.view?.workspace.slug).toBe("acme");
 		expect(seen.view?.filter).toEqual({
@@ -225,7 +225,7 @@ describe("a module's project view", () => {
 	it("`refreshRights` asks for the project's details again", async () => {
 		focusModule();
 		await renderApp(VIEW, { db: { instance: instance() } });
-		await screen.findByText("View of PUL: Pulso");
+		await screen.findByText("View of PUL: Ocicat");
 		const details = () =>
 			seen.qc?.getQueryState(["workspaces", "w1", "projects", "detail", "PUL"])
 				?.dataUpdateCount ?? 0;
@@ -246,7 +246,7 @@ describe("a module's project view", () => {
 		await within(bar).findByRole("button", { name: /^\(campo borrado\) es/ });
 	});
 
-	it("`useOpenTask` opens the task in Pulso's panel, and the focus goes back where it was", async () => {
+	it("`useOpenTask` opens the task in Ocicat's panel, and the focus goes back where it was", async () => {
 		focusModule();
 		const { user, path } = await renderApp(VIEW, {
 			db: { instance: instance(), tasks: tasks() },
@@ -279,13 +279,13 @@ describe("a module's project view", () => {
 		await waitFor(() => expect(field).toHaveFocus());
 	});
 
-	it("`lib.reactDom.createPortal` paints in the body, inside Pulso's tree (its context reaches it)", async () => {
+	it("`lib.reactDom.createPortal` paints in the body, inside Ocicat's tree (its context reaches it)", async () => {
 		focusModule();
 		await renderApp(VIEW, { db: { instance: instance() } });
 		const portal = await screen.findByTestId("portal");
 		expect(portal.parentElement).toBe(document.body);
-		// Read inside the portal, from Pulso's context: the portal is in Pulso's React tree.
-		expect(portal).toHaveTextContent("Portal of Pulso in acme");
+		// Read inside the portal, from Ocicat's context: the portal is in Ocicat's React tree.
+		expect(portal).toHaveTextContent("Portal of Ocicat in acme");
 		expect(hostSeen?.lib.reactDom.createPortal).toBe(ReactDom.createPortal);
 		expect(hostSeen?.lib.reactDom.flushSync).toBe(ReactDom.flushSync);
 	});
@@ -313,7 +313,7 @@ describe("a module's project view", () => {
 	});
 });
 
-describe("a module's view hears of task changes after Pulso's own refresh", () => {
+describe("a module's view hears of task changes after Ocicat's own refresh", () => {
 	const event = (over: Record<string, unknown>) =>
 		({
 			workspaceId: "w1",
@@ -326,11 +326,11 @@ describe("a module's view hears of task changes after Pulso's own refresh", () =
 		const realtime = installRealtime();
 		focusModule();
 		await renderApp(VIEW, { db: { instance: instance(), tasks: tasks() } });
-		await screen.findByText("View of PUL: Pulso");
+		await screen.findByText("View of PUL: Ocicat");
 		await waitFor(() => expect(realtime.open).toBe(1));
 		const qc = seen.qc;
 		if (!qc) throw new Error("no query client");
-		// What Pulso marks stale, in the same log as the changes the view hears of.
+		// What Ocicat marks stale, in the same log as the changes the view hears of.
 		const invalidate = qc.invalidateQueries.bind(qc);
 		vi.spyOn(qc, "invalidateQueries").mockImplementation((...args) => {
 			seen.log.push("invalidate");
@@ -433,7 +433,7 @@ describe("a module's view hears of task changes after Pulso's own refresh", () =
 		await waitFor(() => expect(seen.changes).toEqual([["t2"]]));
 	});
 
-	it("a listener that throws is a warning: Pulso's refresh and the other listeners go on", () => {
+	it("a listener that throws is a warning: Ocicat's refresh and the other listeners go on", () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		const heard = vi.fn();
 		const stops = [

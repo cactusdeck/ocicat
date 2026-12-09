@@ -16,14 +16,14 @@ import {
 	type Locale,
 	MAX_STATUSES_PER_PROJECT,
 	normalizeEmail,
-	PulsoError,
+	OcicatError,
 	parseStoredText,
 	STATUS_CATEGORIES,
 	StartImportInput,
 	type StatusCategory,
 	storedText,
 	type Text,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import type { Actor, ByteStream, Ctx } from "../ctx";
 import {
@@ -64,7 +64,7 @@ import { resolveWorkspace } from "./workspaces";
  * running) per workspace at a time.
  */
 
-// Core has neither DOM nor Node types; every runtime Pulso targets has this global.
+// Core has neither DOM nor Node types; every runtime Ocicat targets has this global.
 declare const TextDecoder: new () => {
 	decode(input?: Uint8Array, options?: { stream?: boolean }): string;
 };
@@ -75,17 +75,17 @@ const ACTIVE = ["queued", "running"] as const;
 const OPEN = ["uploaded", "ready", "queued", "running"] as const;
 
 const importNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa importación",
 		en: "We could not find that import",
 	});
 const fileMissing = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos el archivo de esta importación",
 		en: "We could not find this import's file",
 	});
 const busy = () =>
-	new PulsoError("conflict", {
+	new OcicatError("conflict", {
 		es: "Ya hay una importación en curso en este espacio; espera a que termine o cancélala",
 		en: "An import is already under way in this workspace; wait for it to finish or cancel it",
 	});
@@ -181,7 +181,7 @@ async function loadManaged(
 	try {
 		await assertManages(ctx, actor, row.workspaceId, db);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw importNotFound();
 		throw e;
 	}
@@ -249,7 +249,7 @@ export async function uploadImport(
 		ws = await assertCanImport(ctx, actor, wsRef);
 		const parsed = ImportSource.safeParse(meta.source);
 		if (!parsed.success)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Elige de dónde viene el archivo",
@@ -353,11 +353,11 @@ function renamedApp(ctx: Pick<Ctx, "hooks">, e: unknown): unknown {
 	const app = appNameOf(ctx);
 	if (
 		app === DEFAULT_APP_NAME ||
-		!(e instanceof PulsoError) ||
+		!(e instanceof OcicatError) ||
 		e.details?.reason !== IMPORT_JIRA_ENGLISH_REASON
 	)
 		return e;
-	return new PulsoError(
+	return new OcicatError(
 		e.code,
 		{
 			es: e.text.es.replace(DEFAULT_APP_NAME, app),
@@ -490,14 +490,14 @@ export async function readImportFile(
 		bundle = await readBundle(ctx, job);
 		preview = await buildPreview(ctx, job, bundle);
 	} catch (e) {
-		if (!(e instanceof PulsoError))
+		if (!(e instanceof OcicatError))
 			ctx.log.warn(
-				`[pulso] import ${job.id} could not be read: ${e instanceof Error ? e.message : String(e)}`,
+				`[ocicat] import ${job.id} could not be read: ${e instanceof Error ? e.message : String(e)}`,
 			);
 		await failImport(
 			ctx,
 			job.id,
-			e instanceof PulsoError ? e.text : UNREADABLE_FILE,
+			e instanceof OcicatError ? e.text : UNREADABLE_FILE,
 			["uploaded"],
 		);
 		return null;
@@ -599,7 +599,7 @@ export async function isImportReady(ctx: Ctx, jobId: string): Promise<boolean> {
 	return row?.state === "ready";
 }
 
-/** Pulso's own name for a category missing from the import, in the admin's language. */
+/** Ocicat's own name for a category missing from the import, in the admin's language. */
 function defaultStatus(locale: "es" | "en", category: StatusCategory) {
 	const found = DEFAULT_STATUSES[locale].find((s) => s.category === category);
 	return found ?? { name: category, category, color: "gray" as const };
@@ -607,7 +607,7 @@ function defaultStatus(locale: "es" | "en", category: StatusCategory) {
 
 /**
  * Starts a reviewed import: checks the choices, creates the projects (open to
- * the workspace) with their statuses — the chosen categories, plus Pulso's own
+ * the workspace) with their statuses — the chosen categories, plus Ocicat's own
  * status for each category the source lacks — and queues it for the runner.
  */
 export async function startImport(
@@ -621,14 +621,14 @@ export async function startImport(
 	return runTx(ctx, async (tx) => {
 		const job = await loadManaged(ctx, actor, id, tx);
 		if (job.state !== "ready")
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Esta importación ya no se puede empezar",
 				en: "This import can no longer be started",
 			});
 		await assertNoActive(tx, job.workspaceId);
 		const preview = parsePreview(job.preview);
 		if (!preview)
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Esta importación no está lista",
 				en: "This import is not ready",
 			});
@@ -637,7 +637,7 @@ export async function startImport(
 		const seen = new Set<string>();
 		for (const p of input.projects) {
 			if (!known.has(p.externalId) || seen.has(p.externalId))
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "Ese proyecto no está en el archivo",
@@ -650,7 +650,7 @@ export async function startImport(
 		const keys = input.projects.map((p) => p.key);
 		const repeated = keys.find((k, i) => keys.indexOf(k) !== i);
 		if (repeated !== undefined)
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: `La clave ${repeated} está repetida: cada proyecto necesita la suya`,
@@ -661,7 +661,7 @@ export async function startImport(
 		const taken = await takenKeys(tx, job.workspaceId);
 		for (const key of keys)
 			if (taken.has(key))
-				throw new PulsoError(
+				throw new OcicatError(
 					"conflict",
 					{ es: "Esa clave ya está en uso", en: "That key is already in use" },
 					{
@@ -681,7 +681,7 @@ export async function startImport(
 				!previewPeople.has(p.externalId) ||
 				(p.memberId !== null && !assignable.has(p.memberId))
 			)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "Esa persona no puede recibir tareas en este espacio",
@@ -705,7 +705,7 @@ export async function startImport(
 						x.externalId === s.externalId,
 				)
 			)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "Ese estado no está en el archivo",
@@ -850,7 +850,7 @@ export async function startImport(
 /**
  * The statuses of one new project, in board order (by category, then as in
  * the source), at most `MAX_STATUSES_PER_PROJECT`, with names unique without
- * case and every category present (Pulso's own status fills a missing one).
+ * case and every category present (Ocicat's own status fills a missing one).
  * `bySource` says which row each source status became: one over the limit,
  * or a repeated name, joins the first of its category.
  */
@@ -918,7 +918,7 @@ export async function cancelImport(
 	const { row, key } = await runTx(ctx, async (tx) => {
 		const job = await loadManaged(ctx, actor, id, tx);
 		if (!(OPEN as readonly string[]).includes(job.state))
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "Esta importación ya terminó",
 				en: "This import has already ended",
 			});

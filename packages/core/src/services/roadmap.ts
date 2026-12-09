@@ -2,7 +2,7 @@ import {
 	formatTaskRef,
 	ROADMAP_EPICS_PER_PROJECT,
 	type RoadmapDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { tasks } from "../db/schema";

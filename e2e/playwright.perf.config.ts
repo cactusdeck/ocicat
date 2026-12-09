@@ -9,10 +9,10 @@ process.env.PLAYWRIGHT_NO_COPY_PROMPT ??= "1";
 // `pnpm check:perf`: the budget of a project with a thousand tasks, against the built server.
 // Its own config (one server, one browser: Chromium, light, Spanish) because `perf.spec.ts`
 // seeds a thousand tasks and its numbers need a quiet machine, so it is not part of `pnpm e2e`.
-// PULSO_PERF_DB=postgres measures the same budgets with the server on PostgreSQL (e2e/run.mjs
+// OCICAT_PERF_DB=postgres measures the same budgets with the server on PostgreSQL (e2e/run.mjs
 // provides one; see e2e/serve.mjs).
 const PORT = 4320;
-const onPostgres = process.env.PULSO_PERF_DB === "postgres";
+const onPostgres = process.env.OCICAT_PERF_DB === "postgres";
 const origin = `http://localhost:${PORT}`;
 
 export default defineConfig({

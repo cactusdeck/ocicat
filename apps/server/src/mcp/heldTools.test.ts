@@ -8,8 +8,8 @@ import {
 	setUserDisabled,
 	updateMember,
 	updateWorkspace,
-} from "@cactusdeck/pulso-core";
-import { z } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { z } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {

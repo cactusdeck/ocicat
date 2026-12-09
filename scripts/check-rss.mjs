@@ -13,10 +13,10 @@
 // `pnpm check:rss` measures a local process: on Linux (CI) it is the budget; on macOS its figure
 // is informative and does not fail (macOS keeps freed memory resident that Linux gives back).
 // `pnpm check:rss --docker[=<image>]` measures the server in the project's Linux image
-// (default `pulso:check`, built with
-// `docker build -t pulso:check --build-arg PULSO_VERSION=local .`) and fails over the limit.
+// (default `ocicat:check`, built with
+// `docker build -t ocicat:check --build-arg OCICAT_VERSION=local .`) and fails over the limit.
 // `--postgres` (with either) runs the server on PostgreSQL, with its pool open the whole time:
-// locally on a database of PULSO_TEST_PG_URL (or of a throwaway postgres:16 in Docker), and with
+// locally on a database of OCICAT_TEST_PG_URL (or of a throwaway postgres:16 in Docker), and with
 // --docker on a postgres:16 next to the image on a Docker network of their own. Containers,
 // their volumes and the network are removed at the end.
 import { spawnSync } from "node:child_process";
@@ -186,7 +186,7 @@ async function setLoginImage(origin, cookie) {
 /** A fresh PostgreSQL database for the measured server, local or on a Docker network. */
 async function openDatabase() {
 	if (target.kind === "docker") {
-		const network = `pulso-rss-net-${process.pid}`;
+		const network = `ocicat-rss-net-${process.pid}`;
 		const created = spawnSync("docker", ["network", "create", network], {
 			stdio: "ignore",
 		});
@@ -212,7 +212,7 @@ async function openDatabase() {
 	const source = await postgresSource({ label: "rss" });
 	if (!source)
 		throw new Error(
-			"--postgres needs PostgreSQL: set PULSO_TEST_PG_URL to a superuser URL, or start Docker.",
+			"--postgres needs PostgreSQL: set OCICAT_TEST_PG_URL to a superuser URL, or start Docker.",
 		);
 	const name = `ocicat_rss_${process.pid}`;
 	try {

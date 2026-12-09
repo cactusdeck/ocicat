@@ -151,7 +151,7 @@ export const OAuthErrorBody = z.object({
 });
 export type OAuthErrorBody = z.infer<typeof OAuthErrorBody>;
 
-/** RFC 8414 authorization server metadata (what Pulso publishes). */
+/** RFC 8414 authorization server metadata (what Ocicat publishes). */
 export const AuthorizationServerMetadata = z.object({
 	issuer: z.string(),
 	authorization_endpoint: z.string(),

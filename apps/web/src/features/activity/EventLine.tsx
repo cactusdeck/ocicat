@@ -7,7 +7,7 @@ import type {
 	TaskDetailDTO,
 	TaskEventDTO,
 	TaskLinkDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -126,7 +126,7 @@ export function EventLine({
 		const day = str(value);
 		return day ? formatCalendarDate(day, locale) : t("activity.noDate");
 	};
-	// Pulso itself, or the outside source acting through it ("GitHub", an import).
+	// Ocicat itself, or the outside source acting through it ("GitHub", an import).
 	const person0 =
 		event.actorId === null
 			? event.via === "system" && event.clientName
@@ -280,7 +280,7 @@ export function EventLine({
 					? (cycle.name ?? t("cycles.default", { number: cycle.number }))
 					: gone;
 			};
-			// The hand-over moves tasks by itself ("Pulso la pasó al Ciclo 4"); a person moves them one by one.
+			// The hand-over moves tasks by itself ("Ocicat la pasó al Ciclo 4"); a person moves them one by one.
 			if (data.carried === true)
 				line =
 					to === null

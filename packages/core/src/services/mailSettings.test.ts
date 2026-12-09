@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor, MailEnv } from "../ctx";
@@ -24,10 +24,10 @@ const INPUT = {
 	host: "smtp.mycompany.com",
 	port: 587,
 	security: "starttls",
-	username: "pulso",
+	username: "ocicat",
 	password: SECRET,
 	fromAddress: "no-reply@mycompany.com",
-	fromName: "Pulso Acme",
+	fromName: "Ocicat Acme",
 } as const;
 
 const ENV: MailEnv = {
@@ -37,7 +37,7 @@ const ENV: MailEnv = {
 	username: "envuser",
 	hasPassword: true,
 	fromAddress: "no-reply@env.com",
-	fromName: "Pulso",
+	fromName: "Ocicat",
 };
 
 async function boot(overrides: Parameters<typeof createTestCtx>[0] = {}) {
@@ -116,10 +116,10 @@ describe("updateSmtpSettings / getSmtpSettings", () => {
 			host: "smtp.mycompany.com",
 			port: 587,
 			security: "starttls",
-			username: "pulso",
+			username: "ocicat",
 			hasPassword: true,
 			fromAddress: "no-reply@mycompany.com",
-			fromName: "Pulso Acme",
+			fromName: "Ocicat Acme",
 		};
 		expect(saved).toEqual(expected);
 		expect(await getSmtpSettings(ctx, admin)).toEqual(expected);
@@ -201,7 +201,7 @@ describe("updateSmtpSettings / getSmtpSettings", () => {
 			["host", { ...INPUT, host: "smtp.x.com/path" }],
 			["host", { ...INPUT, host: "u:p@smtp.x.com" }],
 			["host", { ...INPUT, host: "smtp x.com" }],
-			["fromName", { ...INPUT, fromName: "Pulso\r\nBcc: evil@x.com" }],
+			["fromName", { ...INPUT, fromName: "Ocicat\r\nBcc: evil@x.com" }],
 			["username", { ...INPUT, username: "a\nb" }],
 		];
 		for (const [field, input] of bad) {
@@ -231,7 +231,7 @@ describe("SMTP configured by the environment", () => {
 			username: "envuser",
 			hasPassword: true,
 			fromAddress: "no-reply@env.com",
-			fromName: "Pulso",
+			fromName: "Ocicat",
 		});
 		for (const input of [INPUT, { clear: true } as const]) {
 			const err = await rejection(updateSmtpSettings(ctx, admin, input));
@@ -255,15 +255,15 @@ describe("sendTestMail", () => {
 		expect(ctx.sent).toHaveLength(1);
 		const mail = expectDefined(ctx.sent[0]);
 		expect(mail.to).toBe("ana@team.com");
-		expect(mail.subject).toBe("Correo de prueba de Pulso");
-		expect(mail.text).toContain("Enviado con Pulso");
+		expect(mail.subject).toBe("Correo de prueba de Ocicat");
+		expect(mail.text).toContain("Enviado con Ocicat");
 	});
 
 	it("a refusal of the mailer's own is told in the admin's language", async () => {
 		const { ctx, admin } = await boot({
 			mailer: {
 				send: async () => {
-					throw new PulsoError("conflict", {
+					throw new OcicatError("conflict", {
 						es: "No hay ningún servidor de correo configurado.",
 						en: "No server",
 					});
@@ -292,7 +292,7 @@ describe("sendTestMail", () => {
 			mailer: {
 				send: async () => {
 					throw new Error(
-						`Invalid login for smtp://pulso:${SECRET}@smtp.x.com:587\r\n535 5.7.8 rejected`,
+						`Invalid login for smtp://ocicat:${SECRET}@smtp.x.com:587\r\n535 5.7.8 rejected`,
 					);
 				},
 				ready: async () => true,

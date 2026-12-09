@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 
 export type RateLimiter = {
 	/** Counts a hit for `key`; throws `rate_limited` once the window's limit is spent. */
@@ -51,7 +51,7 @@ export function createRateLimiter(options: {
 		sweep(t);
 		const w = live(key, t);
 		if (w && w.count >= options.limit) {
-			throw new PulsoError(
+			throw new OcicatError(
 				"rate_limited",
 				{
 					es: "Demasiados intentos. Vuelve a intentarlo en unos minutos.",

@@ -1,4 +1,4 @@
-import type { ViewConfig } from "@cactusdeck/pulso-shared";
+import type { ViewConfig } from "@ocicat/shared";
 import { lazy, Suspense, useEffect } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useTaskCounts } from "../../api/search";

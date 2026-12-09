@@ -4,7 +4,7 @@ import {
 	type SmtpSettingsDTO,
 	type SmtpTestResult,
 	type UserDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 
@@ -16,7 +16,7 @@ type Described = Omit<SmtpSettingsDTO, "source">;
 
 /** The installation's outgoing mail as the fake server keeps it. */
 export interface FakeMail {
-	/** What `PULSO_SMTP_URL` describes (never its password); while set it wins over `saved`. */
+	/** What `OCICAT_SMTP_URL` describes (never its password); while set it wins over `saved`. */
 	env: Described | null;
 	/** What the admin saved. The real server encrypts the password; the fake keeps it to tell `hasPassword`. */
 	saved:
@@ -128,7 +128,7 @@ export function mailHandlers(db: FakeDb, h: MailHandlerHelpers) {
 				return h.err(
 					409,
 					"conflict",
-					"El correo lo configura el entorno (PULSO_SMTP_URL): cámbialo allí.",
+					"El correo lo configura el entorno (OCICAT_SMTP_URL): cámbialo allí.",
 				);
 			const bad = h.failure("PUT", "/admin/mail");
 			if (bad) return bad;

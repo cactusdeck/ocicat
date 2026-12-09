@@ -2,14 +2,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { PGlite } from "@electric-sql/pglite";
+import { createClient } from "@libsql/client";
 import {
 	bodyTimeout,
 	emptyBody,
 	type LiveEventItem,
 	tooLarge,
-} from "@cactusdeck/pulso-shared";
-import type { PGlite } from "@electric-sql/pglite";
-import { createClient } from "@libsql/client";
+} from "@ocicat/shared";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
@@ -90,7 +90,7 @@ const toBase64Url = (bytes: Uint8Array): string =>
  * the directory; under Vitest it also runs when the current test finishes.
  */
 export async function openTestDb(): Promise<Db & { close(): void }> {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-test-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-test-"));
 	const client = createClient({ url: `file:${join(dir, "test.db")}` });
 	await client.execute("PRAGMA journal_mode = WAL");
 	await client.execute("PRAGMA foreign_keys = ON");
@@ -119,7 +119,7 @@ export function testDialect(): Dialect {
 
 /**
  * What a test that asks for PostgreSQL gets: the real server under
- * `PULSO_TEST_DB=postgres`, PGlite otherwise.
+ * `OCICAT_TEST_DB=postgres`, PGlite otherwise.
  */
 const pgOnServer = (): boolean => testEngine() === "postgres";
 
@@ -184,7 +184,7 @@ export async function openPgliteTestDb(
 // every instance it used is emptied for the next one.
 type PooledPg = {
 	db: Db;
-	/** Clean sessions, no rows, no tables a test added, and only the migrations Pulso knows. */
+	/** Clean sessions, no rows, no tables a test added, and only the migrations Ocicat knows. */
 	reset(): Promise<void>;
 	/** Refuses writes on every session of it (or allows them again). */
 	readOnly(on: boolean): Promise<void>;
@@ -263,12 +263,12 @@ async function pooledPglite(fromCopy: boolean): Promise<PooledPg> {
 /** Connections of a test database on a real server: a few, like a small pool. */
 const PG_TEST_POOL = 4;
 
-/** The superuser URL of the server `PULSO_TEST_DB=postgres` uses. */
+/** The superuser URL of the server `OCICAT_TEST_DB=postgres` uses. */
 function testServerUrl(): string {
-	const url = process.env.PULSO_TEST_PG_URL?.trim();
+	const url = process.env.OCICAT_TEST_PG_URL?.trim();
 	if (!url)
 		throw new Error(
-			"PULSO_TEST_DB=postgres needs PULSO_TEST_PG_URL: the URL of a superuser of a PostgreSQL for tests.",
+			"OCICAT_TEST_DB=postgres needs OCICAT_TEST_PG_URL: the URL of a superuser of a PostgreSQL for tests.",
 		);
 	return url;
 }
@@ -280,7 +280,7 @@ function urlOf(serverUrl: string, database: string): string {
 }
 
 /**
- * A new database on the server of `PULSO_TEST_PG_URL`, migrated, behind a
+ * A new database on the server of `OCICAT_TEST_PG_URL`, migrated, behind a
  * postgres-js pool built like the server's (`PG_CLIENT_TYPES`, NOTICEs
  * silent, short statements prepared) and watched for countQueries. Closing
  * it drops the database.
@@ -394,7 +394,7 @@ async function resetClaimed(): Promise<void> {
 }
 
 try {
-	// Under PULSO_TEST_DB=pglite or postgres the first instance opens before
+	// Under OCICAT_TEST_DB=pglite or postgres the first instance opens before
 	// the tests, outside their timeouts.
 	if (testDialect() === "postgres")
 		beforeAll(async () => {
@@ -428,7 +428,7 @@ async function claimPg(): Promise<{ db: Db; close: () => void }> {
 /**
  * A fresh, migrated database plus fast deterministic collaborators: libSQL in
  * a temp file, or PostgreSQL with `dialect: "postgres"` (PGlite in memory, or
- * the server of `PULSO_TEST_PG_URL` under `PULSO_TEST_DB=postgres`; the
+ * the server of `OCICAT_TEST_PG_URL` under `OCICAT_TEST_DB=postgres`; the
  * default dialect is `testDialect()`'s). Pass
  * `overrides` to replace any field (e.g. `{ mailer: null }`). With
  * `overrides.db` no database is opened: the caller owns (and closes) it, and
@@ -596,7 +596,7 @@ export async function createTestCtx(
 			run: (tx, fn) => txStore.run(tx, fn),
 			current: () => txStore.getStore(),
 		},
-		publicUrl: "https://pulso.test",
+		publicUrl: "https://ocicat.test",
 		version: "0.0.0-test",
 		providers: { google: false, github: false },
 		sent,

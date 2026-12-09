@@ -12,7 +12,7 @@ import { checkS3Storage, createS3FileStore, prepareTempDir } from "./s3Files";
 
 const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 const base = {
-	bucket: "pulso-files",
+	bucket: "ocicat-files",
 	region: "eu-west-1",
 	accessKeyId: "AKIDEXAMPLE",
 	secretAccessKey: SECRET,
@@ -29,7 +29,7 @@ async function fake(pageSize?: number, overrides: Partial<S3Config> = {}) {
 	const cfg: S3Config = {
 		...base,
 		endpoint: s3.endpoint,
-		prefix: "pulso/",
+		prefix: "ocicat/",
 		pathStyle: true,
 		...overrides,
 	};
@@ -75,13 +75,13 @@ describe("createS3FileStore", () => {
 		const files = s3Store(cfg);
 		const key = randomUUID();
 		await files.put(key, new Uint8Array([1, 2, 3]));
-		expect(s3.objects.has(`pulso/${key}`)).toBe(true);
+		expect(s3.objects.has(`ocicat/${key}`)).toBe(true);
 		await files.get(key);
 		await files.delete(key);
 		expect(s3.requests.map((r) => `${r.method} ${r.url}`)).toEqual([
-			`PUT /pulso-files/pulso/${key}`,
-			`GET /pulso-files/pulso/${key}`,
-			`DELETE /pulso-files/pulso/${key}`,
+			`PUT /ocicat-files/ocicat/${key}`,
+			`GET /ocicat-files/ocicat/${key}`,
+			`DELETE /ocicat-files/ocicat/${key}`,
 		]);
 		for (const r of s3.requests)
 			expect(r.authorization).toMatch(
@@ -134,10 +134,10 @@ describe("createS3FileStore", () => {
 		await collect(path.list("ab"));
 		const enc = "team/%C3%B1%20x";
 		expect(seen.map((s) => s.url)).toEqual([
-			`https://pulso-files.s3.eu-west-1.amazonaws.com/${enc}/${key}`,
-			`https://pulso-files.s3.eu-west-1.amazonaws.com/?list-type=2&prefix=${encodeURIComponent("team/ñ x/")}`,
-			`https://s3.eu-west-1.amazonaws.com/pulso-files/${enc}/${key}`,
-			`https://s3.eu-west-1.amazonaws.com/pulso-files?list-type=2&prefix=${encodeURIComponent("team/ñ x/ab")}`,
+			`https://ocicat-files.s3.eu-west-1.amazonaws.com/${enc}/${key}`,
+			`https://ocicat-files.s3.eu-west-1.amazonaws.com/?list-type=2&prefix=${encodeURIComponent("team/ñ x/")}`,
+			`https://s3.eu-west-1.amazonaws.com/ocicat-files/${enc}/${key}`,
+			`https://s3.eu-west-1.amazonaws.com/ocicat-files?list-type=2&prefix=${encodeURIComponent("team/ñ x/ab")}`,
 		]);
 		for (const s of seen)
 			expect(s.auth).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\//);
@@ -155,15 +155,15 @@ describe("createS3FileStore", () => {
 		];
 		for (const k of keys) await files.put(k, new Uint8Array([1]));
 		const modified = new Date("2026-01-02T03:04:05.000Z");
-		const stale = s3.objects.get(`pulso/${keys[0]}`);
+		const stale = s3.objects.get(`ocicat/${keys[0]}`);
 		if (stale) stale.modified = modified;
 		// foreign things: other prefix, not a UUID, nested, the boot probe
 		for (const k of [
 			`other/${randomUUID()}`,
-			"pulso/notes.txt",
-			`pulso/sub/${randomUUID()}`,
-			`pulso/ocicat-check-${randomUUID()}`,
-			`pulso/${randomUUID().toUpperCase()}`,
+			"ocicat/notes.txt",
+			`ocicat/sub/${randomUUID()}`,
+			`ocicat/ocicat-check-${randomUUID()}`,
+			`ocicat/${randomUUID().toUpperCase()}`,
 		])
 			s3.objects.set(k, { data: Buffer.from("x"), modified: new Date() });
 		s3.requests.length = 0;
@@ -173,7 +173,7 @@ describe("createS3FileStore", () => {
 			modified.getTime(),
 		);
 		const pages = s3.requests.filter((r) => r.url.includes("list-type=2"));
-		// 5 keys + 4 foreign objects under pulso/, two per page.
+		// 5 keys + 4 foreign objects under ocicat/, two per page.
 		expect(pages).toHaveLength(5);
 		expect(pages[0]?.url).not.toContain("continuation-token");
 		expect(pages[1]?.url).toContain("continuation-token=");
@@ -227,7 +227,7 @@ describe("createS3FileStore", () => {
 		const files = s3Store({
 			...base,
 			endpoint: `http://127.0.0.1:${await closedPort()}`,
-			prefix: "pulso/",
+			prefix: "ocicat/",
 			pathStyle: true,
 		});
 		const e = await files.put(randomUUID(), new Uint8Array([1])).then(
@@ -244,7 +244,7 @@ describe("createS3FileStore", () => {
 		const files = s3Store(cfg);
 		const key = randomUUID();
 		const total = 96 * 1024 * 1024;
-		s3.objects.set(`pulso/${key}`, {
+		s3.objects.set(`ocicat/${key}`, {
 			data: Buffer.alloc(total, 7),
 			modified: new Date(),
 		});
@@ -278,13 +278,13 @@ describe("createS3FileStore putStream", () => {
 		const puts = s3.requests.filter((r) => r.method === "PUT");
 		expect(puts).toHaveLength(1);
 		expect(puts[0]).toMatchObject({
-			url: `/pulso-files/pulso/${key}`,
+			url: `/ocicat-files/ocicat/${key}`,
 			contentSha256: "UNSIGNED-PAYLOAD",
 			contentLength: String(data.byteLength),
 			chunked: false,
 			bodyBytes: data.byteLength,
 		});
-		expect(new Uint8Array(s3.objects.get(`pulso/${key}`)?.data ?? [])).toEqual(
+		expect(new Uint8Array(s3.objects.get(`ocicat/${key}`)?.data ?? [])).toEqual(
 			data,
 		);
 		expect(filesUnder(temp)).toEqual([]);
@@ -338,7 +338,7 @@ describe("createS3FileStore putStream when S3 cannot be reached", () => {
 			{
 				...base,
 				endpoint: `http://127.0.0.1:${await closedPort()}`,
-				prefix: "pulso/",
+				prefix: "ocicat/",
 				pathStyle: true,
 			},
 			undefined,
@@ -388,10 +388,10 @@ describe("checkS3Storage", () => {
 		const calls = s3.requests.map((r) => r.method);
 		expect(calls).toEqual(["GET", "PUT", "GET", "DELETE"]);
 		expect(s3.requests[1]?.url).toMatch(
-			/^\/pulso-files\/pulso\/ocicat-check-[0-9a-f-]{36}$/,
+			/^\/ocicat-files\/ocicat\/ocicat-check-[0-9a-f-]{36}$/,
 		);
 		expect(s3.objects.size).toBe(0);
-		s3.objects.set(`pulso/ocicat-check-${randomUUID()}`, {
+		s3.objects.set(`ocicat/ocicat-check-${randomUUID()}`, {
 			data: Buffer.from("x"),
 			modified: new Date(),
 		});
@@ -407,7 +407,7 @@ describe("checkS3Storage", () => {
 		);
 		expect(e.name).toBe("BootError");
 		expect(e.message).toMatch(
-			/^Cannot use the S3 storage \(.*pulso-files.*\): 403 AccessDenied/,
+			/^Cannot use the S3 storage \(.*ocicat-files.*\): 403 AccessDenied/,
 		);
 		expect(e.message).not.toContain("\n");
 		expect(e.message).not.toContain(SECRET);
@@ -437,7 +437,7 @@ describe("checkS3Storage", () => {
 		await checkS3Storage(s3Store(cfg), cfg);
 		const l = s3.requests.find((r) => r.url.includes("list-type=2"));
 		expect(l?.url).toContain("max-keys=1");
-		expect(l?.url).toContain("prefix=pulso%2F");
+		expect(l?.url).toContain("prefix=ocicat%2F");
 	});
 
 	it("reports an unreachable endpoint and a missing bucket", async () => {

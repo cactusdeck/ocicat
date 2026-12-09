@@ -1,4 +1,4 @@
-import type { TaskDetailDTO, TemplateDTO } from "@cactusdeck/pulso-shared";
+import type { TaskDetailDTO, TemplateDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { createClient } from "../../testing/client";

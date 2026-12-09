@@ -7,13 +7,13 @@ import {
 	setProjectAccess,
 	setProjectArchived,
 	updateProject,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type CreateProjectInput,
-	PulsoError,
+	OcicatError,
 	type SetProjectAccessInput,
 	type UpdateProjectInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
@@ -28,7 +28,7 @@ export function projectRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 		const actor = requireActor(c.var.actor);
 		const raw = c.req.query("archived");
 		if (raw !== undefined && !ARCHIVED_VALUES.includes(raw))
-			throw new PulsoError(
+			throw new OcicatError(
 				"validation",
 				{
 					es: "Valor no válido en «archived»: usa 1, true, 0 o false",

@@ -2,7 +2,7 @@ import {
 	type ProjectDTO,
 	WEBHOOKS_PER_WORKSPACE,
 	type WebhookDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useEffect, useId, useRef, useState } from "react";
 import { useProjects } from "../../api/projects";
 import {
@@ -294,7 +294,7 @@ function WebhookRow({
 	hook: WebhookDTO;
 	workspaceId: string;
 	projects: ProjectDTO[];
-	/** `false` pauses, `true` resumes (also a pause Pulso made after failures). */
+	/** `false` pauses, `true` resumes (also a pause Ocicat made after failures). */
 	onPause(active: boolean): void;
 	onEdit(context: MenuSelectContext): void;
 	onRotate(context: MenuSelectContext): void;
@@ -309,7 +309,7 @@ function WebhookRow({
 		useState<Parameters<typeof DeliveryResult>[0]["delivery"]>();
 	const [history, setHistory] = useState(false);
 	const state = stateOf(hook);
-	// Pulso's own pause for failures ends with "Reanudar"; an unreadable secret, only with a new one.
+	// Ocicat's own pause for failures ends with "Reanudar"; an unreadable secret, only with a new one.
 	const resumable = !hook.active || hook.pausedReason === "failures";
 
 	async function ping() {

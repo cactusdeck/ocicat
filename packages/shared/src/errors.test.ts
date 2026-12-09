@@ -4,7 +4,7 @@ import {
 	DEFAULT_LOCALE,
 	emptyBody,
 	HTTP_STATUS,
-	PulsoError,
+	OcicatError,
 	parseStoredText,
 	preferredLocale,
 	storedText,
@@ -37,7 +37,7 @@ describe("errors", () => {
 	});
 
 	it("carries code, message and details", () => {
-		const err = new PulsoError("validation", "bad", { field: "x" });
+		const err = new OcicatError("validation", "bad", { field: "x" });
 		expect(err).toBeInstanceOf(Error);
 		expect(err.code).toBe("validation");
 		expect(err.message).toBe("bad");
@@ -72,14 +72,14 @@ describe("upload body errors", () => {
 
 describe("bilingual errors", () => {
 	it("keeps both languages, with the English one as message", () => {
-		const err = new PulsoError("validation", { es: "Hola", en: "Hello" });
+		const err = new OcicatError("validation", { es: "Hola", en: "Hello" });
 		expect(err.message).toBe("Hello");
 		expect(err.text.es).toBe("Hola");
 		expect(err.text.en).toBe("Hello");
 	});
 
 	it("serves a plain string unchanged in both languages", () => {
-		const err = new PulsoError("validation", "x");
+		const err = new OcicatError("validation", "x");
 		expect(err.text).toEqual({ es: "x", en: "x" });
 		expect(err.message).toBe("x");
 	});
@@ -111,30 +111,30 @@ describe("bilingual errors", () => {
 	});
 
 	it("takes the other side for a side that is no text (an untyped module)", () => {
-		const onlyEs = new PulsoError("conflict", {
+		const onlyEs = new OcicatError("conflict", {
 			es: "Ya existe",
 		} as unknown as Text);
 		expect(onlyEs.code).toBe("conflict");
 		expect(onlyEs.message).toBe("Ya existe");
 		expect(onlyEs.text).toEqual({ es: "Ya existe", en: "Ya existe" });
-		const onlyEn = new PulsoError("conflict", {
+		const onlyEn = new OcicatError("conflict", {
 			es: 1,
 			en: "Already there",
 		} as unknown as Text);
 		expect(onlyEn.text).toEqual({ es: "Already there", en: "Already there" });
-		const neither = new PulsoError("conflict", {} as unknown as Text);
+		const neither = new OcicatError("conflict", {} as unknown as Text);
 		expect(neither.code).toBe("conflict");
 		expect(neither.text).toEqual({ es: "conflict", en: "conflict" });
 	});
 
 	it("withDetails adds details and keeps the code and both languages", () => {
-		const err = new PulsoError(
+		const err = new OcicatError(
 			"forbidden",
 			{ es: "No se puede", en: "Not possible" },
 			{ reason: "paused" },
 		);
 		const out = withDetails(err, { index: 2 });
-		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).toBeInstanceOf(OcicatError);
 		expect(out).not.toBe(err);
 		expect(out.code).toBe("forbidden");
 		expect(out.text).toEqual({ es: "No se puede", en: "Not possible" });

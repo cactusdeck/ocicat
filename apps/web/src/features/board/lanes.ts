@@ -7,7 +7,7 @@ import {
 	type TaskFilter,
 	type TaskSummaryDTO,
 	type UpdateTaskInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { EpicInfo } from "../../api/search";
 import type { useT } from "../../i18n";
 

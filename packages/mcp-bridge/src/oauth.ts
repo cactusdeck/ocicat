@@ -64,12 +64,12 @@ export async function breakStale(path: string, seen: SeenLock): Promise<void> {
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
-/** Can this machine show a page to the person? `PULSO_MCP_NO_BROWSER=1` says no. */
+/** Can this machine show a page to the person? `OCICAT_MCP_NO_BROWSER=1` says no. */
 export function canOpenBrowser(
 	env: Record<string, string | undefined>,
 	platform: string,
 ): boolean {
-	if (env.PULSO_MCP_NO_BROWSER || env.CI || env.SSH_CONNECTION || env.SSH_TTY)
+	if (env.OCICAT_MCP_NO_BROWSER || env.CI || env.SSH_CONNECTION || env.SSH_TTY)
 		return false;
 	if (platform === "darwin" || platform === "win32") return true;
 	return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
@@ -117,7 +117,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 
 	get clientMetadata(): OAuthClientMetadata {
 		return {
-			client_name: "Pulso MCP bridge",
+			client_name: "Ocicat MCP bridge",
 			redirect_uris: [this.redirectUrl],
 			grant_types: ["authorization_code", "refresh_token"],
 			response_types: ["code"],
@@ -291,7 +291,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 				});
 			else if (Date.now() > deadline)
 				throw new SignInError(
-					"another pulso-mcp process holds the refresh lock and did not finish in time",
+					"another ocicat-mcp process holds the refresh lock and did not finish in time",
 				);
 			else await new Promise((r) => setTimeout(r, 25));
 		}
@@ -392,7 +392,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		if (!url || !this.code)
 			throw new SignInError("no sign-in is possible on this machine");
 		this.log(
-			`Opening your browser to sign in to Pulso. If nothing opens, visit:\n${url.href}`,
+			`Opening your browser to sign in to Ocicat. If nothing opens, visit:\n${url.href}`,
 		);
 		openBrowser(url.href, this.platform);
 		return this.code;

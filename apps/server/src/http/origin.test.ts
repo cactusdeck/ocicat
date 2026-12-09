@@ -32,10 +32,10 @@ describe("origin check", () => {
 	it("rejects near-misses: other port, scheme, subdomain, and the null origin", async () => {
 		const { client } = await probeApp();
 		for (const origin of [
-			"https://pulso.test:8443",
-			"http://pulso.test",
-			"https://evil.pulso.test",
-			"https://pulso.test.evil.example",
+			"https://ocicat.test:8443",
+			"http://ocicat.test",
+			"https://evil.ocicat.test",
+			"https://ocicat.test.evil.example",
 			"null",
 		]) {
 			expect((await client({ origin }).post("/probe", {})).status).toBe(403);

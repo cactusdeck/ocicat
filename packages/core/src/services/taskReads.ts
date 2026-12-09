@@ -4,7 +4,7 @@ import {
 	type ListTasksQuery,
 	ListTasksQuery as ListTasksQuerySchema,
 	normalizeSearch,
-	PulsoError,
+	OcicatError,
 	parseTaskRef,
 	type RelationDTO,
 	type StatusCategory,
@@ -13,7 +13,7 @@ import {
 	type TaskRefDTO,
 	type TaskSummaryDTO,
 	type TaskType,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	and,
 	asc,
@@ -57,7 +57,7 @@ import { resolveWorkspace } from "./workspaces";
 export type TaskRow = typeof tasks.$inferSelect;
 
 export const taskNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa tarea",
 		en: "We could not find that task",
 	});
@@ -178,7 +178,7 @@ export async function loadTaskFor(
 				memos: opts.access?.memos,
 			});
 		} catch (e) {
-			if (e instanceof PulsoError && e.code === "not_found")
+			if (e instanceof OcicatError && e.code === "not_found")
 				throw taskNotFound();
 			throw e;
 		}
@@ -587,7 +587,7 @@ function decodeCursor(cursor: string): { r: string; i: string } {
 	} catch {
 		// falls through to the validation error
 	}
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		{ es: "El cursor no es válido", en: "The cursor is not valid" },
 		{

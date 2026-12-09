@@ -1,10 +1,10 @@
+import { arrayMove } from "@dnd-kit/sortable";
 import type {
 	CycleDTO,
 	MoveTaskInput,
 	TaskSummaryDTO,
 	ViewConfig,
-} from "@cactusdeck/pulso-shared";
-import { arrayMove } from "@dnd-kit/sortable";
+} from "@ocicat/shared";
 
 type BacklogConfig = Pick<ViewConfig, "filter" | "sort">;
 

@@ -1,4 +1,4 @@
-import type { MeDTO, Role, WorkspaceDTO } from "@cactusdeck/pulso-shared";
+import type { MeDTO, Role, WorkspaceDTO } from "@ocicat/shared";
 import { createContext, useContext } from "react";
 
 export interface ShellValue {

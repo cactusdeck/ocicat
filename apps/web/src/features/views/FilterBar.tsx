@@ -2,7 +2,7 @@ import {
 	FILTER_FIELDS,
 	type FilterField,
 	type TaskFilter,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	Fragment,
 	type RefObject,
@@ -39,7 +39,7 @@ const projectFields = (cyclesOn: boolean) =>
 	FILTER_FIELDS.filter((f) => f !== "cycle" || cyclesOn);
 
 /** Tells this code apart in the build: it loads with each page that shows the bar, never at startup. */
-const CHUNK_MARKER = "pulso-filter-bar";
+const CHUNK_MARKER = "ocicat-filter-bar";
 
 /** How long typing pauses before the text goes to the address and the server. */
 const SEARCH_DELAY_MS = 250;

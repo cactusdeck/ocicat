@@ -3,7 +3,7 @@ import {
 	MAX_VIEWS_PER_SCOPE,
 	type Text,
 	type ViewConfig,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";

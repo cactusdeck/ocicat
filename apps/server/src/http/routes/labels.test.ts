@@ -1,4 +1,4 @@
-import type { LabelDTO } from "@cactusdeck/pulso-shared";
+import type { LabelDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

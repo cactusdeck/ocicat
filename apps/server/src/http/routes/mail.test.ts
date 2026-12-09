@@ -1,4 +1,4 @@
-import type { SmtpSettingsDTO } from "@cactusdeck/pulso-shared";
+import type { SmtpSettingsDTO } from "@ocicat/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMailer, type SmtpConnection } from "../../adapters/mailer";
 import { makeTestApp, SETUP_BODY } from "../../testing/client";
@@ -16,7 +16,7 @@ const SETTINGS = {
 	username: "u",
 	password: PASSWORD,
 	fromAddress: "no-reply@mycompany.com",
-	fromName: "Pulso",
+	fromName: "Ocicat",
 };
 
 /** An app whose mailer is the server's real adapter over a fake transport. */
@@ -141,11 +141,11 @@ describe("GET/PUT /admin/mail", () => {
 		expect(res.body.error.details?.field).toBe("port");
 	});
 
-	it("with PULSO_SMTP_URL the environment rules: source env, no password, PUT is 409", async () => {
+	it("with OCICAT_SMTP_URL the environment rules: source env, no password, PUT is 409", async () => {
 		const { ana } = await boot({
 			smtp: {
 				url: `smtps://envuser:${PASSWORD}@mail.env.com:465`,
-				from: "Pulso <no-reply@env.com>",
+				from: "Ocicat <no-reply@env.com>",
 			},
 		});
 		const res = await ana.get<SmtpSettingsDTO>("/admin/mail");
@@ -157,7 +157,7 @@ describe("GET/PUT /admin/mail", () => {
 			username: "envuser",
 			hasPassword: true,
 			fromAddress: "no-reply@env.com",
-			fromName: "Pulso",
+			fromName: "Ocicat",
 		});
 		expect(res.text).not.toContain(PASSWORD);
 		const put = await ana.put<ErrorBody>("/admin/mail", SETTINGS);

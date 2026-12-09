@@ -7,12 +7,12 @@ import {
 	type InvitationDTO,
 	type InvitationPreviewDTO,
 	type Locale,
-	PulsoError,
+	OcicatError,
 	type Role,
 	type UserDTO,
 	unauthenticated,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -52,17 +52,17 @@ const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type InvitationRow = typeof invitations.$inferSelect;
 
 const expired = (ctx: Pick<Ctx, "hooks">) =>
-	new PulsoError("expired", {
+	new OcicatError("expired", {
 		es: `Esta invitación ya no sirve. Pide una nueva a quien administra tu ${appNameOf(ctx)}.`,
 		en: `This invitation no longer works. Ask your ${appNameOf(ctx)} administrator for a new one.`,
 	});
 const invitationNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa invitación",
 		en: "We could not find that invitation",
 	});
 const loginRequired = () =>
-	new PulsoError(
+	new OcicatError(
 		"conflict",
 		{
 			es: "Ya tienes una cuenta. Inicia sesión para aceptar la invitación.",
@@ -204,7 +204,7 @@ export async function createInvitation(
 
 		if (teamIds.length > 0) {
 			if (data.role === "guest")
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "Las personas invitadas como invitado no pueden estar en equipos",
@@ -217,7 +217,7 @@ export async function createInvitation(
 				.from(teams)
 				.where(and(eq(teams.workspaceId, ws.id), inArray(teams.id, teamIds)));
 			if (found.length !== teamIds.length)
-				throw new PulsoError(
+				throw new OcicatError(
 					"validation",
 					{
 						es: "Alguno de los equipos no existe en este espacio",
@@ -238,7 +238,7 @@ export async function createInvitation(
 				)
 				.limit(1);
 			if (already)
-				throw new PulsoError(
+				throw new OcicatError(
 					"conflict",
 					{
 						es: "Esa persona ya es parte de este espacio",
@@ -387,7 +387,7 @@ export async function revokeInvitation(
 				tx,
 			);
 		} catch (e) {
-			if (e instanceof PulsoError && e.code === "not_found")
+			if (e instanceof OcicatError && e.code === "not_found")
 				throw invitationNotFound();
 			throw e;
 		}
@@ -582,20 +582,20 @@ export async function acceptInvitation(
 
 	const email = first.email ?? data.email;
 	if (!email)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{ es: "Escribe tu correo", en: "Enter your email" },
 			{ field: "email" },
 		);
 	if (await emailTaken(ctx.db, email)) throw loginRequired();
 	if (data.name === undefined)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{ es: "Escribe tu nombre", en: "Enter your name" },
 			{ field: "name" },
 		);
 	if (data.password === undefined)
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{ es: "Elige una contraseña", en: "Choose a password" },
 			{
@@ -626,7 +626,7 @@ export async function acceptInvitation(
 			};
 		});
 	} catch (err) {
-		if (err instanceof PulsoError) throw err;
+		if (err instanceof OcicatError) throw err;
 		// A unique-constraint race (another process): report what now holds.
 		if (await emailTaken(ctx.db, email)) throw loginRequired();
 		await loadLiveInvitation(ctx, ctx.db, tokenHash);
@@ -669,7 +669,7 @@ async function acceptWithSession(
 			if (me.kind !== "person") throw unauthenticated();
 			const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 			if (inv.email !== null && inv.email !== me.email)
-				throw new PulsoError("forbidden", {
+				throw new OcicatError("forbidden", {
 					es: "Esta invitación es para otro correo",
 					en: "This invitation is for another email",
 				});
@@ -690,7 +690,7 @@ async function acceptWithSession(
 			};
 		});
 	} catch (err) {
-		if (err instanceof PulsoError || actor.kind !== "user") throw err;
+		if (err instanceof OcicatError || actor.kind !== "user") throw err;
 		// A membership race surfacing as a driver error: already a member is success.
 		const inv = await findByTokenHash(ctx.db, tokenHash);
 		const [me] = await ctx.db

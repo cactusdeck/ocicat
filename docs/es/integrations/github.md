@@ -11,7 +11,7 @@ No hace falta instalar nada en GitHub ni dar acceso a tu código: GitHub manda s
 Lo hace un administrador del espacio, desde el navegador.
 
 1. En Pulso, abre Ajustes → Integraciones → GitHub y pulsa **Conectar un repositorio**. Ponle un nombre para reconocerlo, por ejemplo `acme/web`.
-2. Pulso te enseña la **dirección de eventos** y un **secreto**. El secreto se muestra **una sola vez**: copia los dos ahora. La dirección tiene esta forma, y empieza por la dirección pública de tu Pulso (`PULSO_PUBLIC_URL`):
+2. Pulso te enseña la **dirección de eventos** y un **secreto**. El secreto se muestra **una sola vez**: copia los dos ahora. La dirección tiene esta forma, y empieza por la dirección pública de tu Pulso (`OCICAT_PUBLIC_URL`):
 
    ```
    https://tablero.miempresa.com/api/v1/integrations/github/<id>/events
@@ -78,5 +78,5 @@ Detalles que conviene saber:
 ## Problemas frecuentes
 
 - **GitHub muestra un error rojo en «Recent Deliveries».** Abre la entrega y mira la respuesta. `404` casi siempre es un secreto equivocado o una integración borrada: rota el secreto y pégalo de nuevo. `400` con «The body is not JSON» es que el tipo de contenido no es `application/json`.
-- **No aparece el «último evento recibido».** GitHub no llega a tu Pulso: comprueba que la dirección pública es alcanzable desde internet y que `PULSO_PUBLIC_URL` es la que usas en el navegador.
+- **No aparece el «último evento recibido».** GitHub no llega a tu Pulso: comprueba que la dirección pública es alcanzable desde internet y que `OCICAT_PUBLIC_URL` es la que usas en el navegador.
 - **La pull request no se enlazó.** Revisa que la clave esté escrita bien y que sea de un proyecto activo del espacio. Los cambios en el texto de una pull request ya abierta se leen cuando GitHub manda un nuevo evento (editarla, subir un commit, etc.).

@@ -1,4 +1,4 @@
-import type { AdminEvent } from "@cactusdeck/pulso-shared";
+import type { AdminEvent } from "@ocicat/shared";
 import type { Actor, Ctx } from "../ctx";
 import type { Tx } from "../db/types";
 import { queueAfterCommitListeners, txCtx } from "../extensions";
@@ -9,7 +9,7 @@ const SECRET_KEY = /token|secret|password|hash/i;
 /**
  * Tells the extension listeners (`ctx.hooks.adminEvents`) what an
  * administration service just did, inside its transaction `tx`, and queues
- * the `afterCommit` listeners. Pulso keeps no record of its own; without an
+ * the `afterCommit` listeners. Ocicat keeps no record of its own; without an
  * extension this costs nothing. A listener that throws rolls the change back.
  * A `data` key that looks like a secret is a programming error and throws.
  */

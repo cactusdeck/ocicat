@@ -1,8 +1,4 @@
-import type {
-	CycleDTO,
-	SearchTasksDTO,
-	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+import type { CycleDTO, SearchTasksDTO, TaskSummaryDTO } from "@ocicat/shared";
 import {
 	type InfiniteData,
 	type QueryKey,

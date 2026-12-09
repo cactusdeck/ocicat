@@ -1,13 +1,13 @@
 // What e2e/license.spec.ts needs, made by e2e/run.mjs for each run (and by nothing that ships):
 // - e2e/.build/mainE2e.js: the server entry of apps/server/src/testing/mainE2e.ts, bundled as
 //   scripts/build.mjs bundles main.ts, beside a link to the server's node_modules (its externals
-//   resolve there). It trusts the keys of PULSO_E2E_TRUSTED_KEYS. `buildE2eEntry()` builds it
+//   resolve there). It trusts the keys of OCICAT_E2E_TRUSTED_KEYS. `buildE2eEntry()` builds it
 //   alone, for a run that brings a module and keys of its own.
 // - The sample module of e2e/fixtures/sample-module, compiled (one ESM per side, no bare
 //   imports) and signed once per version, and a license key: in a temporary folder of this
 //   machine (0700, files 0600), removed by `cleanup()`.
 // The two Ed25519 pairs are made in memory here and never leave this process: what is handed on
-// is their public halves (PULSO_E2E_TRUSTED_KEYS) and what they signed (PULSO_E2E_LICENSE_DIR).
+// is their public halves (OCICAT_E2E_TRUSTED_KEYS) and what they signed (OCICAT_E2E_LICENSE_DIR).
 // Nothing here prints a key.
 import {
 	chmodSync,
@@ -32,15 +32,15 @@ export const BUILD_DIR = join(root, "e2e/.build");
 export const E2E_ENTRY = join(BUILD_DIR, "mainE2e.js");
 /** The versions of the sample module the spec uploads. */
 export const SAMPLE_VERSIONS = ["1.0.0", "1.1.0"];
-/** The sample module's file of `version` in PULSO_E2E_LICENSE_DIR. */
+/** The sample module's file of `version` in OCICAT_E2E_LICENSE_DIR. */
 export const moduleFileName = (version) => `sample-${version}.ocicatmod`;
 export const LICENSE_FILE = "license.txt";
 
 const pkg = JSON.parse(readFileSync(join(server, "package.json"), "utf8"));
 const external = Object.keys(pkg.dependencies).filter(
-	(d) => !d.startsWith("@cactusdeck/"),
+	(d) => !d.startsWith("@ocicat/"),
 );
-/** The Pulso a manifest is for: major.minor of the server that runs. */
+/** The Ocicat a manifest is for: major.minor of the server that runs. */
 const ocicatLine = pkg.version.split(".").slice(0, 2).join(".");
 
 // esbuild as the server has it (the repository root does not depend on it).
@@ -103,7 +103,7 @@ async function buildEntry(build) {
 		platform: "node",
 		target: "node22",
 		format: "esm",
-		define: { __PULSO_VERSION__: JSON.stringify(pkg.version) },
+		define: { __OCICAT_VERSION__: JSON.stringify(pkg.version) },
 		external,
 		logLevel: "silent",
 	});
@@ -116,7 +116,7 @@ async function buildEntry(build) {
 
 /**
  * Builds the e2e entry alone (e2e/.build/mainE2e.js, git-ignored), for a run that brings its own
- * module and keys: `e2e/serve.mjs --entry` takes it, and PULSO_E2E_TRUSTED_KEYS says whose
+ * module and keys: `e2e/serve.mjs --entry` takes it, and OCICAT_E2E_TRUSTED_KEYS says whose
  * signatures it accepts.
  */
 export async function buildE2eEntry() {
@@ -152,7 +152,7 @@ export async function prepareLicenseRun({ versions = SAMPLE_VERSIONS } = {}) {
 	// From here to the return nothing waits: a signal is handled before the folder exists or
 	// once the caller holds `cleanup()`, never in between (see e2e/run.mjs).
 	const keys = makeTestKeys();
-	const dir = mkdtempSync(join(tmpdir(), "pulso-e2e-license-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-e2e-license-"));
 	chmodSync(dir, 0o700);
 	const write = (name, bytes) =>
 		writeFileSync(join(dir, name), bytes, { mode: 0o600 });
@@ -185,8 +185,8 @@ export async function prepareLicenseRun({ versions = SAMPLE_VERSIONS } = {}) {
 	}
 	return {
 		env: {
-			PULSO_E2E_TRUSTED_KEYS: JSON.stringify(keys.trusted),
-			PULSO_E2E_LICENSE_DIR: dir,
+			OCICAT_E2E_TRUSTED_KEYS: JSON.stringify(keys.trusted),
+			OCICAT_E2E_LICENSE_DIR: dir,
 		},
 		cleanup: () => rmSync(dir, { recursive: true, force: true }),
 	};

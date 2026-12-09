@@ -1,4 +1,4 @@
-import { addDays } from "@cactusdeck/pulso-shared";
+import { addDays } from "@ocicat/shared";
 import { todayISO } from "../../api/today";
 import {
 	makeCycle,

@@ -8,17 +8,17 @@ import {
 	resolveWorkspace,
 	updateInstanceAppearance,
 	updateWorkspaceAppearance,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	ATTACHMENT_READ_DEADLINE_MS,
 	BRAND_ASSET_MAX_BYTES,
 	BRAND_ASSET_PURPOSES,
 	type BrandAssetPurpose,
 	LOGIN_IMAGE_MAX_BYTES,
-	PulsoError,
+	OcicatError,
 	type UpdateInstanceAppearanceInput,
 	type UpdateWorkspaceAppearanceInput,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { type Context, Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
@@ -32,7 +32,7 @@ function purposeOf(c: Context, workspace: boolean): BrandAssetPurpose {
 	const asked = c.req.query("purpose") ?? "logo";
 	const valid: readonly string[] = workspace ? ["logo"] : BRAND_ASSET_PURPOSES;
 	if (!valid.includes(asked))
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			workspace && asked === "login"
 				? {

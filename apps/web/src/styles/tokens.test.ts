@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { COLOR_NAMES } from "@cactusdeck/pulso-shared";
+import { COLOR_NAMES } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(`${import.meta.dirname}/tokens.css`, "utf8");

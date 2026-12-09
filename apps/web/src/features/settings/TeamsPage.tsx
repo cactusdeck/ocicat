@@ -1,5 +1,5 @@
-import type { MemberDTO, TeamDTO } from "@cactusdeck/pulso-shared";
-import { CreateTeamInput } from "@cactusdeck/pulso-shared";
+import type { MemberDTO, TeamDTO } from "@ocicat/shared";
+import { CreateTeamInput } from "@ocicat/shared";
 import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateTeam,

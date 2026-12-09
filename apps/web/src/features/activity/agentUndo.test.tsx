@@ -1,4 +1,4 @@
-import type { TaskEventDTO } from "@cactusdeck/pulso-shared";
+import type { TaskEventDTO } from "@ocicat/shared";
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {

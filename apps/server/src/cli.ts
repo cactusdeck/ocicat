@@ -11,9 +11,9 @@ import { type CliConfig, ConfigError, loadCliConfig } from "./config";
 import { stamp } from "./db";
 
 /**
- * The `pulso` command (`dist/cli.js`): `pulso backup` and `pulso restore`,
- * each with `--files-only`. Reads only `PULSO_DATA_DIR`, `PULSO_DATABASE_*`
- * and `PULSO_S3_*`; never connects to nor migrates the database. With
+ * The `ocicat` command (`dist/cli.js`): `ocicat backup` and `ocicat restore`,
+ * each with `--files-only`. Reads only `OCICAT_DATA_DIR`, `OCICAT_DATABASE_*`
+ * and `OCICAT_S3_*`; never connects to nor migrates the database. With
  * PostgreSQL only `--files-only` runs: without it, both explain `pg_dump` /
  * `pg_restore` and exit 2.
  */
@@ -26,30 +26,30 @@ export type CliIo = {
 };
 
 const USAGE = [
-	"Usage: pulso <command>",
+	"Usage: ocicat <command>",
 	"",
-	"  pulso backup             Full backup in <PULSO_DATA_DIR>/backups/<date>/: database,",
+	"  ocicat backup             Full backup in <OCICAT_DATA_DIR>/backups/<date>/: database,",
 	"                           secret.key and files (attachments and logos; not with S3: copy the bucket yourself).",
-	`                           It can run while Pulso is running. The ${KEEP_FULL_BACKUPS} newest ones are kept.`,
+	`                           It can run while Ocicat is running. The ${KEEP_FULL_BACKUPS} newest ones are kept.`,
 	"                           With PostgreSQL it does not copy the database: it explains how to do it with pg_dump.",
-	"  pulso backup --files-only",
+	"  ocicat backup --files-only",
 	"                           Only secret.key and the files, without the database (with PostgreSQL,",
-	`                           the backup Pulso makes). The ${KEEP_FULL_BACKUPS} newest ones are kept apart.`,
-	"  pulso restore <folder>   Restores a full backup. Pulso must be stopped; what was there is moved",
-	"                           to <PULSO_DATA_DIR>/before-restore-<date>/. With PostgreSQL it explains pg_restore.",
-	"  pulso restore --files-only <folder>",
+	`                           the backup Ocicat makes). The ${KEEP_FULL_BACKUPS} newest ones are kept apart.`,
+	"  ocicat restore <folder>   Restores a full backup. Ocicat must be stopped; what was there is moved",
+	"                           to <OCICAT_DATA_DIR>/before-restore-<date>/. With PostgreSQL it explains pg_restore.",
+	"  ocicat restore --files-only <folder>",
 	"                           Restores only secret.key and the files of a backup made with --files-only;",
-	"                           the database is not touched. Pulso must be stopped.",
-	"  pulso help               This help.",
+	"                           the database is not touched. Ocicat must be stopped.",
+	"  ocicat help               This help.",
 	"",
-	"Variables: PULSO_DATA_DIR (default ./data), PULSO_DATABASE_URL if the database is PostgreSQL",
-	"and PULSO_S3_* if the files are in S3.",
+	"Variables: OCICAT_DATA_DIR (default ./data), OCICAT_DATABASE_URL if the database is PostgreSQL",
+	"and OCICAT_S3_* if the files are in S3.",
 	"",
 	"With Docker:",
-	"  docker compose exec pulso pulso backup",
-	"  docker compose stop pulso",
-	"  docker compose run --rm --no-deps pulso pulso restore /data/backups/<date>",
-	"  docker compose start pulso",
+	"  docker compose exec ocicat ocicat backup",
+	"  docker compose stop ocicat",
+	"  docker compose run --rm --no-deps ocicat ocicat restore /data/backups/<date>",
+	"  docker compose start ocicat",
 ];
 
 const size = (bytes: number): string =>
@@ -115,46 +115,46 @@ const IN_COMPOSE =
 const PG_GUIDE = "Guide: docs/install/postgresql.md (Backups).";
 
 /**
- * `pg_dump` with this installation's connection, writing `pulso-<stamp>.dump`
- * readable only by its owner (umask 077), like the copies of `pulso backup`:
+ * `pg_dump` with this installation's connection, writing `ocicat-<stamp>.dump`
+ * readable only by its owner (umask 077), like the copies of `ocicat backup`:
  * it holds password hashes and encrypted secrets.
  */
 function pgDumpCommand(database: PgDatabase, now: number): string {
 	const t = pgTarget(database);
-	return `(umask 077; ${t.sslmode}pg_dump -Fc ${t.options} -f pulso-${stamp(new Date(now))}.dump${t.name ? ` ${t.name}` : ""})`;
+	return `(umask 077; ${t.sslmode}pg_dump -Fc ${t.options} -f ocicat-${stamp(new Date(now))}.dump${t.name ? ` ${t.name}` : ""})`;
 }
 
-/** Why `pulso backup` does not copy a PostgreSQL database, and what does. */
+/** Why `ocicat backup` does not copy a PostgreSQL database, and what does. */
 function pgBackupAdvice(database: PgDatabase, now: number): string[] {
 	const t = pgTarget(database);
 	return [
-		"With PostgreSQL, “pulso backup” does not copy the database: copy it with pg_dump (from a machine that can reach the server) or with your provider's automatic backups. For example:",
+		"With PostgreSQL, “ocicat backup” does not copy the database: copy it with pg_dump (from a machine that can reach the server) or with your provider's automatic backups. For example:",
 		`  ${pgDumpCommand(database, now)}`,
 		"pg_dump asks for the password (or reads it from ~/.pgpass): do not type it in the command.",
 		...(t.inCompose
 			? [
 					IN_COMPOSE,
-					`  (umask 077; docker compose exec -T db pg_dump -Fc ${t.user}${t.name} > pulso-${stamp(new Date(now))}.dump)`,
+					`  (umask 077; docker compose exec -T db pg_dump -Fc ${t.user}${t.name} > ocicat-${stamp(new Date(now))}.dump)`,
 				]
 			: []),
-		"secret.key and the files (attachments and logos) are copied separately, with Pulso running: pulso backup --files-only",
+		"secret.key and the files (attachments and logos) are copied separately, with Ocicat running: ocicat backup --files-only",
 		PG_GUIDE,
 	];
 }
 
-/** Why `pulso restore` does not restore a PostgreSQL database, and what does. */
+/** Why `ocicat restore` does not restore a PostgreSQL database, and what does. */
 function pgRestoreAdvice(database: PgDatabase): string[] {
 	const t = pgTarget(database);
 	return [
-		"With PostgreSQL, “pulso restore” does not restore the database: use pg_restore or your provider's backups, with Pulso stopped and into an empty database. For example:",
-		`  ${t.sslmode}pg_restore --no-owner --exit-on-error ${t.options} -d ${t.name || "<database>"} pulso-<date>.dump`,
+		"With PostgreSQL, “ocicat restore” does not restore the database: use pg_restore or your provider's backups, with Ocicat stopped and into an empty database. For example:",
+		`  ${t.sslmode}pg_restore --no-owner --exit-on-error ${t.options} -d ${t.name || "<database>"} ocicat-<date>.dump`,
 		...(t.inCompose
 			? [
 					IN_COMPOSE,
-					`  docker compose exec -T db pg_restore --no-owner --exit-on-error ${t.user}-d ${t.name || "<database>"} < pulso-<date>.dump`,
+					`  docker compose exec -T db pg_restore --no-owner --exit-on-error ${t.user}-d ${t.name || "<database>"} < ocicat-<date>.dump`,
 				]
 			: []),
-		"secret.key and the files of a backup made with “pulso backup --files-only” are restored with: pulso restore --files-only <folder>",
+		"secret.key and the files of a backup made with “ocicat backup --files-only” are restored with: ocicat restore --files-only <folder>",
 		PG_GUIDE,
 	];
 }
@@ -191,11 +191,11 @@ async function backup(
 		io.out(
 			config.database.dialect === "postgres"
 				? `Does NOT include the database (PostgreSQL): copy it with pg_dump or with your provider's backups, for example: ${pgDumpCommand(config.database, now)}`
-				: "Does NOT include the database: for a full backup, use pulso backup without --files-only.",
+				: "Does NOT include the database: for a full backup, use ocicat backup without --files-only.",
 		);
 	if (!r.secretKey)
 		io.out(
-			`Warning: the backup has no secret.key (there is none in ${config.dataDir}). After restoring it, Pulso will create a new key and pause the agent webhooks until their secret is rotated.`,
+			`Warning: the backup has no secret.key (there is none in ${config.dataDir}). After restoring it, Ocicat will create a new key and pause the agent webhooks until their secret is rotated.`,
 		);
 	for (const w of r.warnings) io.out(`Warning: ${w}.`);
 	io.out(
@@ -216,8 +216,8 @@ async function restore(
 	});
 	io.out(
 		filesOnly
-			? `Files-only backup from ${manifest.createdAt} (Pulso ${manifest.version}) restored in ${config.dataDir}: secret.key and the files. The database was not touched.`
-			: `Backup from ${manifest.createdAt} (Pulso ${manifest.version}) restored in ${config.dataDir}.`,
+			? `Files-only backup from ${manifest.createdAt} (Ocicat ${manifest.version}) restored in ${config.dataDir}: secret.key and the files. The database was not touched.`
+			: `Backup from ${manifest.createdAt} (Ocicat ${manifest.version}) restored in ${config.dataDir}.`,
 	);
 	io.out(
 		previous
@@ -226,7 +226,7 @@ async function restore(
 	);
 	if (!manifest.secretKey)
 		io.out(
-			"Warning: the backup has no secret.key: on start, Pulso will create a new key and pause the agent webhooks; rotate the secret of each one.",
+			"Warning: the backup has no secret.key: on start, Ocicat will create a new key and pause the agent webhooks; rotate the secret of each one.",
 		);
 	if (manifest.s3)
 		io.out(
@@ -234,15 +234,17 @@ async function restore(
 		);
 	else if (config.s3)
 		io.out(
-			`Warning: the files of the backup are now in ${join(config.dataDir, "files")}, but this installation uses S3 (${bucketOf(config.s3)}): Pulso will not see them until you upload them to the bucket or remove PULSO_S3_*.`,
+			`Warning: the files of the backup are now in ${join(config.dataDir, "files")}, but this installation uses S3 (${bucketOf(config.s3)}): Ocicat will not see them until you upload them to the bucket or remove OCICAT_S3_*.`,
 		);
 	for (const w of warnings) io.out(`Warning: ${w}.`);
-	io.out("You can start Pulso now (with Docker: docker compose start pulso).");
+	io.out(
+		"You can start Ocicat now (with Docker: docker compose start ocicat).",
+	);
 }
 
 /**
  * Runs one command; resolves with the exit code (0 ok, 1 failed, 2 usage or
- * not something `pulso` does: a PostgreSQL database without --files-only).
+ * not something `ocicat` does: a PostgreSQL database without --files-only).
  */
 export async function runCli(
 	argv: string[],
@@ -267,10 +269,10 @@ export async function runCli(
 	const option = args.find((a) => a.startsWith("-"));
 	if (option !== undefined) return usage(`Unknown option: “${option}”.`);
 	if (command === "backup" && args.length > 0)
-		return usage("pulso backup only accepts --files-only.");
+		return usage("ocicat backup only accepts --files-only.");
 	if (command === "restore" && args.length !== 1)
 		return usage(
-			"Give the folder of the backup: pulso restore [--files-only] <folder> (for example /data/backups/20261115-100000).",
+			"Give the folder of the backup: ocicat restore [--files-only] <folder> (for example /data/backups/20261115-100000).",
 		);
 	try {
 		const config = loadCliConfig(env);
@@ -298,7 +300,7 @@ export async function runCli(
 	}
 }
 
-/** True when this module is the program being run (also through a symlink such as /usr/local/bin/pulso). */
+/** True when this module is the program being run (also through a symlink such as /usr/local/bin/ocicat). */
 function isEntry(): boolean {
 	const entry = process.argv[1];
 	if (!entry) return false;

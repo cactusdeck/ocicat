@@ -2,10 +2,10 @@ import {
 	type CreateLabelInput,
 	CreateLabelInput as CreateLabelInputSchema,
 	type LabelDTO,
-	PulsoError,
+	OcicatError,
 	type UpdateLabelInput,
 	UpdateLabelInput as UpdateLabelInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { labels, taskLabels } from "../db/schema";
@@ -19,7 +19,7 @@ import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
 const labelNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos esa etiqueta",
 		en: "We could not find that label",
 	});
@@ -49,7 +49,7 @@ async function assertNameFree(
 	if (
 		rows.some((r) => r.id !== exceptLabelId && normalizeName(r.name) === wanted)
 	)
-		throw new PulsoError(
+		throw new OcicatError(
 			"conflict",
 			{
 				es: "Ya existe una etiqueta con ese nombre",
@@ -83,7 +83,7 @@ async function loadLabelForManage(
 			db,
 		);
 	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found")
+		if (e instanceof OcicatError && e.code === "not_found")
 			throw labelNotFound();
 		throw e;
 	}

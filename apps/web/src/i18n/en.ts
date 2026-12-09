@@ -66,7 +66,7 @@ const en: Record<keyof typeof es, string> = {
 	"auth.setup.submit": "Create and sign in",
 	"auth.setup.token.title": "The setup link is missing",
 	"auth.setup.token.body":
-		"Setup needs the link the server prints when it starts, so nobody else can configure this {app} before you. Look for it in the console or logs of the server: it starts with “To set up Pulso, open:”. Open that link.",
+		"Setup needs the link the server prints when it starts, so nobody else can configure this {app} before you. Look for it in the console or logs of the server: it starts with “To set up Ocicat, open:”. Open that link.",
 	"auth.reset.title": "Change password",
 	"auth.reset.subtitle": "We will email you a link to choose a new one.",
 	"auth.reset.submit": "Send link",
@@ -79,7 +79,7 @@ const en: Record<keyof typeof es, string> = {
 	"auth.resetConfirm.title": "Choose a new password",
 	"auth.resetConfirm.subtitle": "Then you can sign in with it.",
 	"auth.resetConfirm.password": "New password",
-	"auth.poweredBy": "Powered by Pulso",
+	"auth.poweredBy": "Powered by Ocicat",
 	"auth.resetConfirm.confirm": "Repeat the password",
 	"auth.resetConfirm.submit": "Save password",
 	"auth.resetConfirm.doneTitle": "Password changed",
@@ -1005,7 +1005,7 @@ const en: Record<keyof typeof es, string> = {
 		"This {app} does not send email yet. Set up a server to send invitations, notices and password reset links.",
 	"admin.mail.env.title": "Set by the environment",
 	"admin.mail.env.help":
-		"PULSO_SMTP_URL in the server's environment sets it and wins over this screen. To change it, edit that variable and restart {app}.",
+		"OCICAT_SMTP_URL in the server's environment sets it and wins over this screen. To change it, edit that variable and restart {app}.",
 	"admin.mail.notSet": "Not set",
 	"admin.mail.host": "Server",
 	"admin.mail.hostHint": "For example, smtp.yourcompany.com",
@@ -1080,7 +1080,7 @@ const en: Record<keyof typeof es, string> = {
 	"admin.license.module.unknown": "Unidentified",
 	"admin.license.module.detail": "Detail: {detail}",
 	"admin.license.module.disabledHelp":
-		"PULSO_EXTENSION_DISABLED=1 is set in the server's environment: {app} starts without loading the module. Remove that variable and restart {app} to turn it on.",
+		"OCICAT_EXTENSION_DISABLED=1 is set in the server's environment: {app} starts without loading the module. Remove that variable and restart {app} to turn it on.",
 	"admin.license.module.upload": "Upload module",
 	"admin.license.module.replace": "Upload another version",
 	"admin.license.module.uploading": "Uploading…",
@@ -1373,7 +1373,7 @@ const en: Record<keyof typeof es, string> = {
 	"webhook.description":
 		"When a task is assigned to it, {app} sends a signed POST to this address.",
 	"webhook.url": "Webhook address",
-	"webhook.urlPlaceholder": "https://agent.example.com/pulso",
+	"webhook.urlPlaceholder": "https://agent.example.com/ocicat",
 	"webhook.local": "Local network",
 	"webhook.localHelp":
 		"Tick this if the address is on your internal network (10.x, 172.16–31.x, 192.168.x or localhost). Link-local and metadata addresses never work.",
@@ -1517,7 +1517,7 @@ const en: Record<keyof typeof es, string> = {
 	"webhooks.form.urlHint": "It must start with https://.",
 	"webhooks.form.urlHintLocal":
 		"https://, or http:// if you mark it as a local network.",
-	"webhooks.form.urlPlaceholder": "https://example.com/pulso",
+	"webhooks.form.urlPlaceholder": "https://example.com/ocicat",
 	"webhooks.form.events": "Events",
 	"webhooks.form.noEvents": "Choose at least one event.",
 	"webhooks.form.projects": "Projects",
@@ -1660,7 +1660,7 @@ const en: Record<keyof typeof es, string> = {
 	"import.review.none": "Choose at least one project.",
 	"import.review.statuses": "Statuses",
 	"import.review.statuses.help":
-		"Each status in the file goes to a {app} category. A missing category is filled with {app}'s own status.",
+		"Each status in the file goes to a category in {app}. A missing category is filled with {app}'s own status.",
 	"import.review.statusesOf": "Statuses of {name}",
 	"import.review.archived":
 		"Archived Trello cards go to “{name}”, as canceled. If you prefer another category, change it here.",

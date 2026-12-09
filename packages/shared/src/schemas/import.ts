@@ -5,7 +5,7 @@ import { StatusCategory } from "./status";
 
 /**
  * Integrations → Import: a workspace admin uploads an export from another
- * tool and Pulso turns it into new projects. Each source has its own file:
+ * tool and Ocicat turns it into new projects. Each source has its own file:
  * Jira's "Export Excel CSV (all fields)", Linear's workspace CSV export and
  * a Trello board's JSON export.
  */
@@ -23,13 +23,13 @@ export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
 
 /**
  * Jira translates the export's column names to the exporting person's profile
- * language and Pulso reads the English ones: what a CSV that is not
+ * language and Ocicat reads the English ones: what a CSV that is not
  * recognised as Jira's says. The error carries
  * `details.reason: IMPORT_JIRA_ENGLISH_REASON`, so code never compares texts.
  */
 export const JIRA_ENGLISH_COLUMNS = {
-	es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
-	en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export “Excel CSV (all fields)” again.",
+	es: "No reconocemos las columnas. Ocicat lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
+	en: "We don't recognise the columns. Ocicat reads the Jira export with English column names: switch your Jira profile language to English and export “Excel CSV (all fields)” again.",
 } satisfies Text;
 
 /** `details.reason` of the error that says {@link JIRA_ENGLISH_COLUMNS}. */

@@ -11,7 +11,7 @@ const script = fileURLToPath(
 );
 
 function makeTree(files) {
-	const dir = mkdtempSync(join(tmpdir(), "pulso-portable-"));
+	const dir = mkdtempSync(join(tmpdir(), "ocicat-portable-"));
 	for (const [name, content] of Object.entries(files)) {
 		mkdirSync(dirname(join(dir, name)), { recursive: true });
 		writeFileSync(join(dir, name), content);

@@ -9,7 +9,7 @@ import {
 	writeSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import type { Secrets } from "@cactusdeck/pulso-core";
+import type { Secrets } from "@ocicat/core";
 
 const KEY_BYTES = 32;
 const IV_BYTES = 12;

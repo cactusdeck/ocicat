@@ -1,8 +1,4 @@
-import type {
-	StatusDTO,
-	TaskSummaryDTO,
-	ViewConfig,
-} from "@cactusdeck/pulso-shared";
+import type { StatusDTO, TaskSummaryDTO, ViewConfig } from "@ocicat/shared";
 import {
 	Fragment,
 	type RefObject,

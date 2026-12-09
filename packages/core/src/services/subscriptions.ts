@@ -1,7 +1,4 @@
-import {
-	type SubscriptionState,
-	SubscriptionTarget,
-} from "@cactusdeck/pulso-shared";
+import { type SubscriptionState, SubscriptionTarget } from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { subscriptions } from "../db/schema";

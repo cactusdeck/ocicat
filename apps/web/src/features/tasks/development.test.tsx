@@ -1,4 +1,4 @@
-import type { LiveEvent, TaskEventDTO } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, TaskEventDTO } from "@ocicat/shared";
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -187,12 +187,12 @@ describe("the Desarrollo section", () => {
 });
 
 describe("GitHub in the history", () => {
-	it("names GitHub, not Pulso, and the pull request that moved the task", async () => {
+	it("names GitHub, not Ocicat, and the pull request that moved the task", async () => {
 		await open({ events: [githubMove()] });
 		expect(
 			await screen.findByText("GitHub movió la tarea a En curso por la PR #12"),
 		).toBeInTheDocument();
-		expect(screen.queryByText(/^Pulso /)).not.toBeInTheDocument();
+		expect(screen.queryByText(/^Ocicat /)).not.toBeInTheDocument();
 	});
 
 	it("says what was linked, and when a link changed state", async () => {

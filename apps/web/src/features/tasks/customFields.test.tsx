@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -82,7 +82,7 @@ const patches = (db: {
 		.map((c) => c.body);
 
 afterEach(() => {
-	document.getElementById("pulso-live")?.remove();
+	document.getElementById("ocicat-live")?.remove();
 });
 
 describe("custom fields in the properties panel", () => {

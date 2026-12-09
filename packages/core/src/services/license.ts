@@ -1,8 +1,8 @@
 import {
-	PulsoError,
+	OcicatError,
 	type SaveLicenseKeyInput,
 	SaveLicenseKeyInput as SaveLicenseKeyInputSchema,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { instanceSettings } from "../db/schema";
@@ -39,7 +39,7 @@ async function storedValue(db: DbOrTx): Promise<string | null> {
  * anything else as a fixed sentence and, at most, the driver's error code.
  */
 function unsaved(e: unknown, what: string): Error {
-	if (e instanceof PulsoError) return e;
+	if (e instanceof OcicatError) return e;
 	let code: string | null = null;
 	let at: unknown = e;
 	for (let i = 0; i < 4 && at && code === null; i++) {

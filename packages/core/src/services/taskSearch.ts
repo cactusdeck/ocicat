@@ -7,8 +7,8 @@ import {
 	type FilterField,
 	isCustomFieldFilter,
 	normalizeSearch,
+	OcicatError,
 	PRIORITIES,
-	PulsoError,
 	parseTaskRef,
 	type SearchTasksDTO,
 	type SearchTasksInput,
@@ -21,7 +21,7 @@ import {
 	type TaskSummaryDTO,
 	type WeekStart,
 	withinLevels,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	type AnyColumn,
 	and,
@@ -146,7 +146,7 @@ async function assertMilestonesUsable(
 		use.groupBy === "milestone" ||
 		use.thenBy === "milestone";
 	if (!uses || (await canSeeMilestones(ctx, actor, workspaceId))) return;
-	throw new PulsoError(
+	throw new OcicatError(
 		"validation",
 		{ es: "Ese campo no está disponible", en: "That field is not available" },
 		{
@@ -499,7 +499,7 @@ async function customFieldSql(
 		// An archived project leaves the workspace search, and its fields with
 		// it: a saved view filtering by one keeps working, without that part.
 		if (owner.archivedAt !== null) return null;
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Ese campo no pertenece a este proyecto",
@@ -509,7 +509,7 @@ async function customFieldSql(
 		);
 	}
 	if (field.kind !== "select" && field.kind !== "person")
-		throw new PulsoError(
+		throw new OcicatError(
 			"validation",
 			{
 				es: "Solo se puede filtrar por campos de selección o de persona",
@@ -653,7 +653,7 @@ interface Cursor {
 }
 
 const badCursor = () =>
-	new PulsoError(
+	new OcicatError(
 		"validation",
 		{ es: "El cursor no es válido", en: "The cursor is not valid" },
 		{ field: "cursor" },

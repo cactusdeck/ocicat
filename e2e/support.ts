@@ -94,8 +94,8 @@ export const GUEST = { name: "Gus Guest", email: "gus@example.com" };
 /** Text the page shows for `key`, in the language this project runs in. */
 export function dictionary(locale: "es" | "en") {
 	return (key: Key, vars: Record<string, string | number> = {}) => {
-		// No extension here, so the app is Pulso.
-		const given: Record<string, string | number> = { app: "Pulso", ...vars };
+		// No extension here, so the app is Ocicat.
+		const given: Record<string, string | number> = { app: "Ocicat", ...vars };
 		return dictionaries[locale][key].replace(/\{(\w+)\}/g, (_, name) =>
 			String(given[name] ?? ""),
 		);
@@ -370,20 +370,21 @@ export interface OwnServer {
 /**
  * The database of a spec's own server for the running project: SQLite (`""`), or on a
  * PostgreSQL chain the empty database its webServer made (metadata `ownDatabase`) on the run's
- * PostgreSQL (PULSO_TEST_PG_URL, which `pnpm e2e` provides).
+ * PostgreSQL (OCICAT_TEST_PG_URL, which `pnpm e2e` provides).
  */
 export function ownDatabaseUrl(metadata: unknown): string {
 	const name = (metadata as { ownDatabase?: string }).ownDatabase;
 	if (!name) return "";
-	const server = process.env.PULSO_TEST_PG_URL;
-	if (!server) throw new Error("A PostgreSQL project needs PULSO_TEST_PG_URL.");
+	const server = process.env.OCICAT_TEST_PG_URL;
+	if (!server)
+		throw new Error("A PostgreSQL project needs OCICAT_TEST_PG_URL.");
 	const url = new URL(server);
 	url.pathname = `/${name}`;
 	return url.toString();
 }
 
 /**
- * A Pulso on its own port that keeps `dataDir` (and its database: SQLite in it, or the
+ * An Ocicat on its own port that keeps `dataDir` (and its database: SQLite in it, or the
  * PostgreSQL of `databaseUrl`) between `stop()` and `start()`.
  */
 export function ownServer(
@@ -396,7 +397,7 @@ export function ownServer(
 	const origin = `http://localhost:${port}`;
 	let child: ChildProcess | undefined;
 	// The run's test keys reach the e2e entry only, never the production one.
-	const { PULSO_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
+	const { OCICAT_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
 	return {
 		origin,
 		async start() {
@@ -407,13 +408,13 @@ export function ownServer(
 					stdio: ["ignore", "ignore", "inherit"],
 					env: {
 						...inherited,
-						...(entry && keys ? { PULSO_E2E_TRUSTED_KEYS: keys } : {}),
+						...(entry && keys ? { OCICAT_E2E_TRUSTED_KEYS: keys } : {}),
 						PORT: String(port),
-						PULSO_PUBLIC_URL: origin,
-						PULSO_DATA_DIR: dataDir,
-						// Explicit: a PULSO_DATABASE_URL of the shell must not leak in.
-						PULSO_DATABASE_URL: databaseUrl,
-						PULSO_WEB_DIR: join(repoRoot, "apps/web/dist"),
+						OCICAT_PUBLIC_URL: origin,
+						OCICAT_DATA_DIR: dataDir,
+						// Explicit: a OCICAT_DATABASE_URL of the shell must not leak in.
+						OCICAT_DATABASE_URL: databaseUrl,
+						OCICAT_WEB_DIR: join(repoRoot, "apps/web/dist"),
 					},
 				},
 			);
@@ -550,7 +551,7 @@ export async function startReceiver(): Promise<Receiver> {
 }
 
 // ---- A local SMTP receiver ------------------------------------------------------------------
-// Mail never leaves the machine: the mail spec points Pulso at this loopback server, which
+// Mail never leaves the machine: the mail spec points Ocicat at this loopback server, which
 // speaks just enough SMTP (EHLO/HELO, MAIL, RCPT, DATA, RSET, NOOP, QUIT; no TLS, no AUTH) and
 // keeps every message in memory, decoded. Nothing here prints a message: links carry tokens.
 
@@ -660,7 +661,7 @@ export async function startSmtpReceiver(): Promise<SmtpReceiver> {
 		let inData = false;
 		let to: string[] = [];
 		const reply = (line: string) => socket.write(`${line}\r\n`);
-		reply("220 pulso-e2e ESMTP");
+		reply("220 ocicat-e2e ESMTP");
 		socket.on("data", (chunk: string) => {
 			buffer += chunk;
 			for (;;) {
@@ -692,8 +693,8 @@ export async function startSmtpReceiver(): Promise<SmtpReceiver> {
 				const line = buffer.slice(0, eol);
 				buffer = buffer.slice(eol + 2);
 				const verb = line.slice(0, 4).toUpperCase();
-				if (verb === "EHLO") reply("250-pulso-e2e\r\n250 8BITMIME");
-				else if (verb === "HELO") reply("250 pulso-e2e");
+				if (verb === "EHLO") reply("250-ocicat-e2e\r\n250 8BITMIME");
+				else if (verb === "HELO") reply("250 ocicat-e2e");
 				else if (verb === "MAIL") {
 					to = [];
 					reply("250 OK");

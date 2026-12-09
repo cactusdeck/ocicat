@@ -1,4 +1,4 @@
-import type { ViewConfig, ViewDTO } from "@cactusdeck/pulso-shared";
+import type { ViewConfig, ViewDTO } from "@ocicat/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDeleteView, useUpdateView, useViews } from "../../api/views";
 import { useExtensionLayouts } from "../../extensions/Slot";

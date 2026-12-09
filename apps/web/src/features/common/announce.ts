@@ -1,4 +1,4 @@
-const ID = "pulso-live";
+const ID = "ocicat-live";
 
 /**
  * Says `text` to screen readers, politely, without showing anything: one visually hidden status

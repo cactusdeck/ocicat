@@ -1,10 +1,10 @@
+import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
 	createComment,
 	updateTask,
 	updateWorkspace,
 	users,
-} from "@cactusdeck/pulso-core";
-import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
+} from "@ocicat/core";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { mintToken } from "../testing/bearer";
@@ -62,7 +62,7 @@ describe("M1: a read token calling a write tool", () => {
 		expect(es.isError).toBe(true);
 		expect(es.text).toContain("Sin permiso");
 		expect(es.text).not.toContain("disabled");
-		const { updateProfile } = await import("@cactusdeck/pulso-core");
+		const { updateProfile } = await import("@ocicat/core");
 		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
 		const en = await call(c, "undo", { eventId: "x" });
 		expect(en.text).toContain("Not allowed");
@@ -135,7 +135,7 @@ describe("M4: a session dies with its token's validity", () => {
 	});
 	it("removed member", async () => {
 		const { r, tok, sid } = await opened();
-		const { removeMember } = await import("@cactusdeck/pulso-core");
+		const { removeMember } = await import("@ocicat/core");
 		await removeMember(r.t.ctx, r.admin, r.ws.id, r.bea.user.id);
 		await after(r, tok, sid);
 	});

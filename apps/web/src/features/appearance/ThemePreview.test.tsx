@@ -1,4 +1,4 @@
-import { DEFAULT_PRIORITY_APPEARANCE } from "@cactusdeck/pulso-shared";
+import { DEFAULT_PRIORITY_APPEARANCE } from "@ocicat/shared";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { activateLocale } from "../../i18n";
@@ -6,8 +6,8 @@ import { makeTheme } from "../../testing/fixtures";
 
 // The engine corrects dark only together with light today, so the dark-only notice is reached
 // with an engine that says so.
-vi.mock("@cactusdeck/pulso-shared", async (original) => {
-	const shared = await original<typeof import("@cactusdeck/pulso-shared")>();
+vi.mock("@ocicat/shared", async (original) => {
+	const shared = await original<typeof import("@ocicat/shared")>();
 	return {
 		...shared,
 		resolveTheme: (accent: string) => {

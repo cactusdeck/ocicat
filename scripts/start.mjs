@@ -1,5 +1,5 @@
 // Builds the workspace (unless --no-build) and runs the server serving the built web app.
-// Needs PULSO_PUBLIC_URL; PORT and PULSO_DATA_DIR are passed through.
+// Needs OCICAT_PUBLIC_URL; PORT and OCICAT_DATA_DIR are passed through.
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +22,7 @@ const child = spawn(
 		stdio: "inherit",
 		env: {
 			...process.env,
-			PULSO_WEB_DIR: process.env.PULSO_WEB_DIR ?? join(root, "apps/web/dist"),
+			OCICAT_WEB_DIR: process.env.OCICAT_WEB_DIR ?? join(root, "apps/web/dist"),
 		},
 	},
 );

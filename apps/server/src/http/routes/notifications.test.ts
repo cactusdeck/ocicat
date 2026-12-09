@@ -1,5 +1,5 @@
-import { setProjectAccess } from "@cactusdeck/pulso-core";
-import { NotificationPageDTO } from "@cactusdeck/pulso-shared";
+import { setProjectAccess } from "@ocicat/core";
+import { NotificationPageDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
 

@@ -1,4 +1,4 @@
-import type { PulsoError } from "@cactusdeck/pulso-shared";
+import type { OcicatError } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { afterCommitIdle } from "../db/tx";
 import { appNameOf } from "../extensions";
@@ -16,7 +16,7 @@ import { loginWithProvider } from "./oauthLogin";
 
 // With an extension that renames the app, what core itself writes (mails,
 // errors a person reads, the installation's default name) says that name.
-// Without one, everything says "Pulso" as it always did. No assertion here
+// Without one, everything says "Ocicat" as it always did. No assertion here
 // prints a mail or one of its links.
 
 /** What the host plugs for a module whose `appName` is `name`. */
@@ -31,16 +31,16 @@ function followInstallation(ctx: TestCtx, current: string) {
 const messageOf = (p: Promise<unknown>) =>
 	p.then(
 		() => "",
-		(e: unknown) => String((e as PulsoError).text.es),
+		(e: unknown) => String((e as OcicatError).text.es),
 	);
 
 describe("appNameOf", () => {
-	it("is Pulso without an extension, whatever the installation is called", async () => {
+	it("is Ocicat without an extension, whatever the installation is called", async () => {
 		const ctx = await createTestCtx();
 		await seedSetup(ctx);
-		expect(appNameOf(ctx)).toBe("Pulso");
+		expect(appNameOf(ctx)).toBe("Ocicat");
 		ctx.hooks.brand = {};
-		expect(appNameOf(ctx)).toBe("Pulso");
+		expect(appNameOf(ctx)).toBe("Ocicat");
 	});
 
 	it("is the extension's", async () => {
@@ -69,7 +69,7 @@ describe("appNameOf", () => {
 
 	it("follows the name the setup gives", async () => {
 		const ctx = await createTestCtx();
-		followInstallation(ctx, "Pulso");
+		followInstallation(ctx, "Ocicat");
 		await seedSetup(ctx, { instanceName: "Taller" });
 		await afterCommitIdle(ctx);
 		expect(appNameOf(ctx)).toBe("Taller");
@@ -77,10 +77,10 @@ describe("appNameOf", () => {
 });
 
 describe("the installation's default name", () => {
-	it("is Pulso without an extension", async () => {
+	it("is Ocicat without an extension", async () => {
 		const ctx = await createTestCtx();
-		expect((await getInstanceAppearance(ctx)).name).toBe("Pulso");
-		expect((await getInstance(ctx)).name).toBe("Pulso");
+		expect((await getInstanceAppearance(ctx)).name).toBe("Ocicat");
+		expect((await getInstance(ctx)).name).toBe("Ocicat");
 	});
 
 	it("is the app's name the extension gives", async () => {
@@ -90,10 +90,10 @@ describe("the installation's default name", () => {
 		expect((await getInstance(ctx)).name).toBe("Acme");
 	});
 
-	it('stays Pulso when the app is named after the installation ("instance")', async () => {
+	it('stays Ocicat when the app is named after the installation ("instance")', async () => {
 		const ctx = await createTestCtx();
-		followInstallation(ctx, "Pulso");
-		expect((await getInstance(ctx)).name).toBe("Pulso");
+		followInstallation(ctx, "Ocicat");
+		expect((await getInstance(ctx)).name).toBe("Ocicat");
 	});
 
 	it("a name given is the name, whatever the extension says", async () => {
@@ -115,7 +115,7 @@ describe("errors a person reads", () => {
 			name: "Luz",
 		} as Parameters<typeof loginWithProvider>[1];
 		expect(await messageOf(loginWithProvider(ctx, identity))).toBe(
-			"Pide una invitación a quien administra tu Pulso",
+			"Pide una invitación a quien administra tu Ocicat",
 		);
 		rename(ctx, "Acme");
 		expect(await messageOf(loginWithProvider(ctx, identity))).toBe(
@@ -126,7 +126,7 @@ describe("errors a person reads", () => {
 	it("an invitation that no longer works", async () => {
 		const ctx = await createTestCtx();
 		expect(await messageOf(previewInvitation(ctx, "inventado"))).toBe(
-			"Esta invitación ya no sirve. Pide una nueva a quien administra tu Pulso.",
+			"Esta invitación ya no sirve. Pide una nueva a quien administra tu Ocicat.",
 		);
 		rename(ctx, "Acme");
 		expect(await messageOf(previewInvitation(ctx, "inventado"))).toBe(
@@ -152,17 +152,17 @@ describe("errors a person reads", () => {
 			(await getImport(ctx, as(user.id), job.id)).error,
 		);
 		expect(error.es).toContain("Acme lee la exportación de Jira");
-		expect(error.es).not.toContain("Pulso");
+		expect(error.es).not.toContain("Ocicat");
 	});
 });
 
-describe("the six mails, in Pulso's own templates", () => {
+describe("the six mails, in Ocicat's own templates", () => {
 	/** Everything a mail says but the credit line, which only `mailFooter` changes. */
 	const said = (m: { subject: string; html: string; text: string }) =>
 		[m.subject, m.html, m.text]
 			.join("\n")
-			.replaceAll("Enviado con Pulso", "")
-			.replaceAll("Sent with Pulso", "");
+			.replaceAll("Enviado con Ocicat", "")
+			.replaceAll("Sent with Ocicat", "");
 
 	it.each(
 		MAIL_TEMPLATES.flatMap((name) => [
@@ -175,8 +175,8 @@ describe("the six mails, in Pulso's own templates", () => {
 		rename(w.ctx, "Zeta");
 		const after = said(await w.send[name]());
 		// Compared, never printed: they carry one-time links.
-		expect(after.includes("Pulso")).toBe(false);
-		expect(after.includes("Zeta")).toBe(before.includes("Pulso"));
+		expect(after.includes("Ocicat")).toBe(false);
+		expect(after.includes("Zeta")).toBe(before.includes("Ocicat"));
 		expect(w.ctx.warnings.length).toBe(0);
 	});
 

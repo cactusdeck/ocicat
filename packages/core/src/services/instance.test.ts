@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
@@ -27,13 +27,13 @@ describe("getInstance", () => {
 			mailer: null,
 		});
 		expect(await getInstance(ctx)).toEqual({
-			name: "Pulso",
+			name: "Ocicat",
 			setupDone: false,
 			version: "0.0.0-test",
 			apiVersion: 1,
 			auth: { password: true, google: true, github: false, methods: [] },
 			extension: null,
-			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
+			branding: { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" },
 			mail: false,
 			setupTokenRequired: false,
 			timeZone: "UTC",
@@ -112,7 +112,7 @@ describe("setup", () => {
 		expect(ok).toHaveLength(1);
 		expect(bad).toHaveLength(1);
 		const reason = (bad[0] as PromiseRejectedResult).reason;
-		expect(reason).toBeInstanceOf(PulsoError);
+		expect(reason).toBeInstanceOf(OcicatError);
 		expect(reason.code).toBe("conflict");
 		expect(await ctx.db.select().from(users)).toHaveLength(1);
 	});
@@ -171,7 +171,7 @@ describe("hasPeople", () => {
 		const ctx = await createTestCtx();
 		expect(await hasPeople(ctx)).toBe(false);
 		await setup(ctx, {
-			instanceName: "Pulso",
+			instanceName: "Ocicat",
 			name: "Ana",
 			email: "ana@example.com",
 			password: "a-long-password-123",

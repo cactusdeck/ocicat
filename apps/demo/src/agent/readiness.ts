@@ -1,7 +1,7 @@
 // Whether the script can run on this copy of the demo. It speaks of the current
 // cycle and makes three tasks: a copy kept for weeks has no current cycle left
 // (a saved copy's dates are not moved), and a second run would repeat them.
-import type { CycleDTO, TaskPageDTO } from "@cactusdeck/pulso-shared";
+import type { CycleDTO, TaskPageDTO } from "@ocicat/shared";
 import type { Script } from "./script";
 
 export type Blocker = "old" | "ran" | null;

@@ -1,5 +1,5 @@
-import { removeMember, setProjectAccess } from "@cactusdeck/pulso-core";
-import { HEARTBEAT_MS, type LiveEvent } from "@cactusdeck/pulso-shared";
+import { removeMember, setProjectAccess } from "@ocicat/core";
+import { HEARTBEAT_MS, type LiveEvent } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bootRealtime, type TestSocket, waitUntil } from "../testing/realtime";
 
@@ -169,7 +169,7 @@ describe("presence over the socket", () => {
 	});
 
 	it("watching another workspace takes the person out of the old one's presence", async () => {
-		const { createWorkspace } = await import("@cactusdeck/pulso-core");
+		const { createWorkspace } = await import("@ocicat/core");
 		const r = await bootRealtime();
 		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Other" });
 		const ana = await r.connect(r.ana);

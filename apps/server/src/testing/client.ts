@@ -1,6 +1,6 @@
-import { acceptInvitation, createInvitation } from "@cactusdeck/pulso-core";
-import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
-import type { Role, UserDTO } from "@cactusdeck/pulso-shared";
+import { acceptInvitation, createInvitation } from "@ocicat/core";
+import { createTestCtx, type TestCtx } from "@ocicat/core/testing";
+import type { Role, UserDTO } from "@ocicat/shared";
 import type { Hono } from "hono";
 import { mailEnvOf } from "../adapters/mailer";
 import type { Config } from "../config";
@@ -230,7 +230,7 @@ export async function makeTestApp(
 ): Promise<TestApp> {
 	const { extension, trustedKeys, ...overrides } = appOverrides;
 	const config = testConfig(configOverrides);
-	// Like buildCtx: PULSO_SMTP_URL shows on the admin screen as the environment's.
+	// Like buildCtx: OCICAT_SMTP_URL shows on the admin screen as the environment's.
 	const ctx = await createTestCtx(
 		config.smtp ? { mailEnv: mailEnvOf(config.smtp) } : {},
 	);

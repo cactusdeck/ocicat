@@ -1,4 +1,4 @@
-import type { InstanceDTO } from "@cactusdeck/pulso-shared";
+import type { InstanceDTO } from "@ocicat/shared";
 import { API_BASE } from "../../api/client";
 import { useLocale, useT } from "../../i18n";
 import { GitHubIcon, GoogleIcon } from "../../ui/icons";

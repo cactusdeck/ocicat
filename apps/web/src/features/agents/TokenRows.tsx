@@ -1,4 +1,4 @@
-import type { TokenDTO } from "@cactusdeck/pulso-shared";
+import type { TokenDTO } from "@ocicat/shared";
 import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
 import { Button, useToast } from "../../ui";

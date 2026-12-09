@@ -1,4 +1,4 @@
-import type { ProjectDTO, ThemePref, ViewDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDTO, ThemePref, ViewDTO } from "@ocicat/shared";
 import { extensionHasLayout } from "../../extensions/registry";
 import type { Locale, MessageKey } from "../../i18n";
 import { formatKeys } from "../../ui/shortcutKeys";

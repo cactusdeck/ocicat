@@ -2,7 +2,7 @@ import {
 	generateNKeysBetween,
 	PUBLIC_COLUMN_MAX,
 	type PublicBoardDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor, Ctx } from "../ctx";

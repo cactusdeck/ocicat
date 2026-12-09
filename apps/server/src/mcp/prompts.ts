@@ -1,5 +1,5 @@
-import { MCP_PROMPT_ARGS } from "@cactusdeck/pulso-shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MCP_PROMPT_ARGS } from "@ocicat/shared";
 
 const user = (text: string) => ({
 	messages: [

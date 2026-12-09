@@ -13,7 +13,7 @@ import {
 	type UserDTO,
 	type WorkspaceAppearance,
 	type WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { HttpResponse, http } from "msw";
 import { makeTheme } from "./fixtures";
 import type { FakeDb } from "./handlers";

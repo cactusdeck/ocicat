@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO, ProjectRights } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, ProjectRights } from "@ocicat/shared";
 import { useShell } from "../shell/ShellContext";
 
 export interface ViewerRights extends ProjectRights {

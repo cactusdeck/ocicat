@@ -1,4 +1,4 @@
-import type { Density } from "@cactusdeck/pulso-shared";
+import type { Density } from "@ocicat/shared";
 import { useSyncExternalStore } from "react";
 
 export type { Density };

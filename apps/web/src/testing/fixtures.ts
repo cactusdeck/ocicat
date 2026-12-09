@@ -15,13 +15,13 @@ import type {
 	ThemeDTO,
 	UserDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	DEFAULT_ACCENT,
 	DEFAULT_NOTIFY_PREFS,
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { FakeCycle } from "./cycleHandlers";
 import type { FakeMilestone } from "./milestoneHandlers";
 import type { FakeTemplate } from "./templateHandlers";
@@ -98,7 +98,7 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 		apiVersion: 1,
 		auth: { password: true, google: false, github: false, methods: [] },
 		extension: null,
-		branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
+		branding: { showPoweredBy: true, appName: "Ocicat", mcpName: "ocicat" },
 		mail: false,
 		setupTokenRequired: false,
 		timeZone: "UTC",
@@ -131,7 +131,7 @@ export function makeProject(over: Partial<ProjectDTO> = {}): ProjectDTO {
 		id: "p1",
 		workspaceId: "w1",
 		key: "PUL",
-		name: "Pulso",
+		name: "Ocicat",
 		color: "green",
 		icon: "rocket",
 		description: "The team board",

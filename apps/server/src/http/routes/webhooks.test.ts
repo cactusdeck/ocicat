@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-import { createTask } from "@cactusdeck/pulso-core";
-import { WebhookDeliveryDTO, WebhookDTO } from "@cactusdeck/pulso-shared";
+import { createTask } from "@ocicat/core";
+import { WebhookDeliveryDTO, WebhookDTO } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
@@ -12,7 +12,7 @@ type ErrorBody = {
 type Created = { webhook: WebhookDTO; secret: string };
 
 const body = (over: Record<string, unknown> = {}) => ({
-	url: "https://hooks.example.com/pulso",
+	url: "https://hooks.example.com/ocicat",
 	events: ["task.created", "comment.created"],
 	...over,
 });
@@ -150,7 +150,7 @@ describe("workspace webhook routes", () => {
 		});
 		expect(w.posted).toHaveLength(1);
 		const sent = w.posted[0];
-		expect(sent?.url).toBe("https://hooks.example.com/pulso");
+		expect(sent?.url).toBe("https://hooks.example.com/ocicat");
 		expect(sent?.request.headers["ocicat-event"]).toBe("ping");
 		expect(sent?.request.headers["ocicat-delivery"]).toBe(ping.body.id);
 		const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(

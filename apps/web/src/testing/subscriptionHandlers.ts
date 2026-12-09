@@ -2,7 +2,7 @@ import type {
 	ProjectDTO,
 	SubscriptionState,
 	TaskSummaryDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 

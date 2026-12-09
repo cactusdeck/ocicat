@@ -6,7 +6,7 @@ import type {
 	ProjectDetailDTO,
 	Reaction,
 	TaskDetailDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import {
 	useCallback,
 	useEffect,

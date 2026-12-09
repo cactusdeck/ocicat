@@ -17,7 +17,7 @@ describe("first-run setup", () => {
 		const { path } = await renderApp("/w/acme/settings/members", { db: fresh });
 		expect(
 			await screen.findByRole("heading", {
-				name: "Te damos la bienvenida a Pulso",
+				name: "Te damos la bienvenida a Ocicat",
 			}),
 		).toBeInTheDocument();
 		expect(path()).toBe("/setup");
@@ -339,7 +339,7 @@ describe("password reset", () => {
 		await renderApp("/reset", { db: out });
 		expect(
 			await screen.findByText(
-				/Pide un enlace nuevo a quien administra tu Pulso/,
+				/Pide un enlace nuevo a quien administra tu Ocicat/,
 			),
 		).toBeInTheDocument();
 		expect(

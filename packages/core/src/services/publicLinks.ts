@@ -1,13 +1,13 @@
 import {
 	type ColorName,
 	formatTaskRef,
+	OcicatError,
 	PUBLIC_COLUMN_MAX,
 	PUBLIC_LINK_TOKEN,
 	type PublicBoardDTO,
 	type PublicCardDTO,
 	type PublicLinkDTO,
-	PulsoError,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
@@ -29,7 +29,7 @@ import { loadProjectFor, type ProjectRow } from "./projects";
  * revoked, of an archived or deleted project. Nothing tells them apart.
  */
 const linkNotFound = () =>
-	new PulsoError("not_found", {
+	new OcicatError("not_found", {
 		es: "No encontramos ese tablero",
 		en: "We could not find that board",
 	});
@@ -68,7 +68,7 @@ async function toLinkDTO(
 		url = urlOf(ctx, await ctx.secrets.decrypt(row.tokenEnc));
 	} catch {
 		ctx.log.warn(
-			`[pulso] the public link of project ${project.id} cannot be decrypted with this secret.key (a database restored without its own?): change it or turn it off in Settings → Share.`,
+			`[ocicat] the public link of project ${project.id} cannot be decrypted with this secret.key (a database restored without its own?): change it or turn it off in Settings → Share.`,
 		);
 	}
 	return {

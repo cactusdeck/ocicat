@@ -3,12 +3,12 @@ import { EXT_LAYOUT, LANE_FIELDS, LAYOUTS } from "../filterFields";
 import { trimmed } from "./common";
 import { GroupField, TaskFilter, TaskSort } from "./filter";
 
-/** Pulso's own layouts. */
+/** Ocicat's own layouts. */
 export const Layout = z.enum(LAYOUTS);
 export type Layout = z.infer<typeof Layout>;
 
 /**
- * What a saved view may name: one of Pulso's layouts or an extension's,
+ * What a saved view may name: one of Ocicat's layouts or an extension's,
  * `ext:<id>.<name>`. Kept as it is when that extension is not there (the web
  * then opens the list).
  */

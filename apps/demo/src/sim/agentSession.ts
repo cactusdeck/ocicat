@@ -2,6 +2,11 @@
 // on an `McpServer`, and the MCP SDK's client talking to it over its in-memory
 // transport, with a token of the seed's agent member. No language model: the
 // page's script decides what is called.
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/types.js";
 import {
 	type Actor,
 	authenticateToken,
@@ -11,16 +16,12 @@ import {
 	revokeAgentToken,
 	users,
 	workspaces,
-} from "@cactusdeck/pulso-core";
-import { createIntake } from "@cactusdeck/pulso-server/src/intake";
-import { localeOf } from "@cactusdeck/pulso-server/src/mcp/format";
-import { registerTools } from "@cactusdeck/pulso-server/src/mcp/tools";
-import { createRateLimiter } from "@cactusdeck/pulso-server/src/rateLimit";
-import { type Text, TOOL_CALLS_PER_MIN } from "@cactusdeck/pulso-shared";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/types.js";
+} from "@ocicat/core";
+import { createIntake } from "@ocicat/server/src/intake";
+import { localeOf } from "@ocicat/server/src/mcp/format";
+import { registerTools } from "@ocicat/server/src/mcp/tools";
+import { createRateLimiter } from "@ocicat/server/src/rateLimit";
+import { type Text, TOOL_CALLS_PER_MIN } from "@ocicat/shared";
 import { asc, eq } from "drizzle-orm";
 import { PRODUCT } from "../../../../scripts/product.mjs";
 import type { DemoApp } from "../demoApp";

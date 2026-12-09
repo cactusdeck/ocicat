@@ -1,4 +1,4 @@
-import { WEBHOOK_EVENTS } from "@cactusdeck/pulso-shared";
+import { WEBHOOK_EVENTS } from "@ocicat/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -440,7 +440,7 @@ describe("undoSession by sets: the accepted differences", () => {
 	it("workspace webhooks: one task.updated per task with the changes joined, one task.status_changed", async () => {
 		const w = await world();
 		await createWebhook(w.ctx, as(w.ana.id), w.ws.id, {
-			url: "https://hooks.example.com/pulso",
+			url: "https://hooks.example.com/ocicat",
 			events: [...WEBHOOK_EVENTS],
 		});
 		const t = await w.mk("t");

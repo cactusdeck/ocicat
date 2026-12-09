@@ -7,12 +7,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import {
-	type Actor,
-	schema,
-	setup,
-	updateSmtpSettings,
-} from "@cactusdeck/pulso-core";
+import { type Actor, schema, setup, updateSmtpSettings } from "@ocicat/core";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { testBody } from "./adapters/fileStoreContract";
@@ -45,7 +40,7 @@ describe("buildCtx secrets", () => {
 });
 
 describe("buildCtx mail", () => {
-	it("always has a mailer; without PULSO_SMTP_URL it is not ready and mailEnv is null", async () => {
+	it("always has a mailer; without OCICAT_SMTP_URL it is not ready and mailEnv is null", async () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
@@ -58,7 +53,7 @@ describe("buildCtx mail", () => {
 		}
 	});
 
-	it("carries PULSO_MAIL_DELAY_MS (mailDelayMs) to core as ctx.mailDelayMs", async () => {
+	it("carries OCICAT_MAIL_DELAY_MS (mailDelayMs) to core as ctx.mailDelayMs", async () => {
 		const config = testConfig({ mailDelayMs: 1500 });
 		const { db, close } = await openDatabase(config);
 		try {
@@ -70,11 +65,11 @@ describe("buildCtx mail", () => {
 		}
 	});
 
-	it("with PULSO_SMTP_URL: ready, and mailEnv describes it without the password", async () => {
+	it("with OCICAT_SMTP_URL: ready, and mailEnv describes it without the password", async () => {
 		const config = testConfig({
 			smtp: {
-				url: "smtps://pulso:s3cr3t@mail.x.com",
-				from: "Pulso <no-reply@x.com>",
+				url: "smtps://ocicat:s3cr3t@mail.x.com",
+				from: "Ocicat <no-reply@x.com>",
 			},
 		});
 		const { db, close } = await openDatabase(config);
@@ -84,7 +79,7 @@ describe("buildCtx mail", () => {
 			expect(ctx.mailEnv).toMatchObject({
 				host: "mail.x.com",
 				security: "tls",
-				username: "pulso",
+				username: "ocicat",
 				hasPassword: true,
 			});
 			expect(JSON.stringify(ctx.mailEnv)).not.toContain("s3cr3t");
@@ -146,7 +141,7 @@ describe("buildCtx mail", () => {
 });
 
 describe("buildCtx files", () => {
-	it("the disk store keeps PULSO_MIN_FREE_MB free (minFreeBytes)", async () => {
+	it("the disk store keeps OCICAT_MIN_FREE_MB free (minFreeBytes)", async () => {
 		const config = testConfig({ minFreeBytes: Number.MAX_SAFE_INTEGER });
 		const { db, close } = await openDatabase(config);
 		try {
@@ -169,7 +164,7 @@ describe("buildCtx files", () => {
 		}
 	});
 
-	it("keeps files on disk without PULSO_S3_*, and in the bucket with them", async () => {
+	it("keeps files on disk without OCICAT_S3_*, and in the bucket with them", async () => {
 		const fake = await startFakeS3({
 			bucket: "b",
 			accessKeyId: "AK",
@@ -183,7 +178,7 @@ describe("buildCtx files", () => {
 				region: "auto",
 				accessKeyId: "AK",
 				secretAccessKey: "SK",
-				prefix: "pulso/",
+				prefix: "ocicat/",
 				pathStyle: true,
 			},
 		});
@@ -194,7 +189,7 @@ describe("buildCtx files", () => {
 				key,
 				new Uint8Array([1]),
 			);
-			expect(fake.objects.has(`pulso/${key}`)).toBe(true);
+			expect(fake.objects.has(`ocicat/${key}`)).toBe(true);
 			expect(existsSync(join(config.dataDir, "files"))).toBe(false);
 			// A streamed upload passes through <dataDir>/tmp and leaves nothing there.
 			const streamed = randomUUID();
@@ -203,7 +198,7 @@ describe("buildCtx files", () => {
 				testBody([new Uint8Array([1, 2]), new Uint8Array([3])]).stream,
 				{ maxBytes: 10, deadlineMs: 10_000 },
 			);
-			expect(fake.objects.get(`pulso/${streamed}`)?.data.byteLength).toBe(3);
+			expect(fake.objects.get(`ocicat/${streamed}`)?.data.byteLength).toBe(3);
 			expect(existsSync(join(config.dataDir, "tmp"))).toBe(true);
 			expect(filesUnder(join(config.dataDir, "tmp"))).toEqual([]);
 			expect(existsSync(join(config.dataDir, "files"))).toBe(false);
@@ -221,7 +216,7 @@ describe("prepareStorage", () => {
 		region: "auto",
 		accessKeyId: "AK",
 		secretAccessKey: "SK",
-		prefix: "pulso/",
+		prefix: "ocicat/",
 		pathStyle: true,
 	};
 

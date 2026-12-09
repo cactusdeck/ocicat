@@ -1,4 +1,4 @@
-import type { ProjectDetailDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, TaskDetailDTO } from "@ocicat/shared";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { type EpicInfo, useProjectEpics } from "../../api/search";
 import type { TaskPatch } from "../../api/tasks";

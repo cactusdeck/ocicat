@@ -8,7 +8,7 @@ import {
 	resolveTheme,
 	rgbToHex,
 	TEXT_CONTRAST,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 
 const tokens = readFileSync(join(__dirname, "../../styles/tokens.css"), "utf8");

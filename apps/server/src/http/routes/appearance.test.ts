@@ -3,7 +3,7 @@ import type {
 	InstanceAppearance,
 	ThemeDTO,
 	WorkspaceAppearance,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { PNG, putBytes } from "../../testing/brand";

@@ -9,7 +9,7 @@ import type {
 	ProjectDTO,
 	StatusDTO,
 	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { useMemo } from "react";
 import { useCustomFields } from "../../api/customFields";
 import { useCycles } from "../../api/cycles";

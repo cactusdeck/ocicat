@@ -1,16 +1,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { FileStore } from "@cactusdeck/pulso-core";
-import {
-	createTask,
-	setProjectAccess,
-	setProjectArchived,
-} from "@cactusdeck/pulso-core";
+import type { FileStore } from "@ocicat/core";
+import { createTask, setProjectAccess, setProjectArchived } from "@ocicat/core";
 import {
 	ATTACHMENT_MAX_BYTES,
 	ATTACHMENT_READ_DEADLINE_MS,
 	ATTACHMENTS_MAX_PER_TASK,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { chunks, testBody } from "../../adapters/fileStoreContract";
 import { createDiskFileStore } from "../../adapters/files";
@@ -46,7 +42,7 @@ async function raw(
 	path: string,
 	body?: Uint8Array,
 	headers: Record<string, string> = {},
-	origin: string | null = "https://pulso.test",
+	origin: string | null = "https://ocicat.test",
 ): Promise<Sent> {
 	const h: Record<string, string> = { ...headers };
 	if (origin) h.origin = origin;
@@ -478,7 +474,7 @@ describe("attachment upload resources", () => {
 			`/api/v1/tasks/${taskId}/attachments?name=a.bin`,
 			{
 				method: "POST",
-				headers: { origin: "https://pulso.test", cookie, ...headers },
+				headers: { origin: "https://ocicat.test", cookie, ...headers },
 				body,
 				duplex: "half",
 			} as RequestInit,
@@ -734,7 +730,7 @@ describe("streaming uploads to disk", () => {
 			`/api/v1/tasks/${taskId}/attachments?name=${name}`,
 			{
 				method: "POST",
-				headers: { origin: "https://pulso.test", cookie, ...headers },
+				headers: { origin: "https://ocicat.test", cookie, ...headers },
 				body,
 				duplex: "half",
 			} as RequestInit,

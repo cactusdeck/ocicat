@@ -4,8 +4,8 @@ import {
 	type Mailer,
 	type Secrets,
 	storedSmtpSettings,
-} from "@cactusdeck/pulso-core";
-import { PulsoError, type SmtpSecurity } from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import { OcicatError, type SmtpSecurity } from "@ocicat/shared";
 import { createTransport } from "nodemailer";
 import type { SmtpConfig } from "../config";
 
@@ -24,7 +24,7 @@ export type MailTransport = {
 	sendMail(options: MailOptions): Promise<unknown>;
 };
 
-/** Where to connect: `PULSO_SMTP_URL` as is, or the settings saved from the admin screen. */
+/** Where to connect: `OCICAT_SMTP_URL` as is, or the settings saved from the admin screen. */
 export type SmtpConnection =
 	| { url: string }
 	| {
@@ -110,7 +110,7 @@ function withoutSecrets(text: string, secrets: string[]): string {
 	return out;
 }
 
-/** `Name <address>` or a bare address, as `PULSO_MAIL_FROM` is written. */
+/** `Name <address>` or a bare address, as `OCICAT_MAIL_FROM` is written. */
 function parseFrom(from: string): { name: string | null; address: string } {
 	const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
 	if (!m) return { name: null, address: from.trim() };
@@ -118,7 +118,7 @@ function parseFrom(from: string): { name: string | null; address: string } {
 }
 
 /**
- * What `PULSO_SMTP_URL` and `PULSO_MAIL_FROM` configure, for the admin screen
+ * What `OCICAT_SMTP_URL` and `OCICAT_MAIL_FROM` configure, for the admin screen
  * (`ctx.mailEnv`): `smtps:` is TLS (465 by default), `smtp:` STARTTLS (587).
  * Never the password, only whether there is one.
  */
@@ -148,7 +148,7 @@ type Active = {
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * The server's one mailer, always present. With `PULSO_SMTP_URL` it uses the
+ * The server's one mailer, always present. With `OCICAT_SMTP_URL` it uses the
  * environment (which wins and never changes while running); otherwise it
  * reads the settings saved from the admin screen on every send and keeps the
  * transport for as long as their version does not change, so a new
@@ -180,7 +180,7 @@ export function createMailer(opts: {
 		}
 		const stored = await storedSmtpSettings(opts.db);
 		if (!stored)
-			throw new PulsoError("conflict", {
+			throw new OcicatError("conflict", {
 				es: "No hay ningún servidor de correo configurado.",
 				en: "No mail server is configured.",
 			});
@@ -191,7 +191,7 @@ export function createMailer(opts: {
 			try {
 				password = await opts.secrets.decrypt(s.password);
 			} catch {
-				throw new PulsoError("conflict", {
+				throw new OcicatError("conflict", {
 					es: "No se pudo descifrar la contraseña SMTP guardada: vuelve a escribirla en Administración → Correo.",
 					en: "The saved SMTP password could not be decrypted: type it again in Administration → Email.",
 				});

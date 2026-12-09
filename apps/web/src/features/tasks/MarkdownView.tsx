@@ -1,4 +1,4 @@
-import type { PersonDTO } from "@cactusdeck/pulso-shared";
+import type { PersonDTO } from "@ocicat/shared";
 import { useMemo } from "react";
 import styles from "./MarkdownView.module.css";
 import { renderMarkdown } from "./markdown";

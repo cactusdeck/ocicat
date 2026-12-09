@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import * as core from "@cactusdeck/pulso-core";
+import * as core from "@ocicat/core";
 import {
 	type Actor,
 	afterCommitIdle,
@@ -18,16 +18,16 @@ import {
 	runTx,
 	setTokenWriteGuard,
 	signInPerson,
-} from "@cactusdeck/pulso-core";
-import * as shared from "@cactusdeck/pulso-shared";
+} from "@ocicat/core";
+import * as shared from "@ocicat/shared";
 import {
 	EXTENSION_ID,
-	PulsoError,
+	OcicatError,
 	readableError,
 	type Text,
 	thrownMessage,
 	thrownText,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import * as orm from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
@@ -102,7 +102,7 @@ export type ExtensionCall = {
 	leave(): void;
 };
 
-/** The one place an extension plugs into (and out of) a running Pulso. */
+/** The one place an extension plugs into (and out of) a running Ocicat. */
 export interface ExtensionHost {
 	/**
 	 * Sets `ext` up and plugs it in. With one already active, `ext` is set up
@@ -280,12 +280,12 @@ export const ACTIVATION_WAIT_MS = 15_000;
 /** `activate` once the host is closed (a shutdown is under way): the server answers 503. */
 export class HostClosingError extends Error {
 	readonly text: Text = {
-		es: "Pulso se está cerrando: no se activa ningún módulo.",
-		en: "Pulso is shutting down: no module is turned on.",
+		es: "Ocicat se está cerrando: no se activa ningún módulo.",
+		en: "Ocicat is shutting down: no module is turned on.",
 	};
 
 	constructor() {
-		super("Pulso is shutting down: no module is turned on.");
+		super("Ocicat is shutting down: no module is turned on.");
 		this.name = "HostClosingError";
 	}
 }
@@ -302,7 +302,7 @@ export function reasonOf(thrown: unknown): Text {
 }
 
 /** What `setup` returned, or a step it did not finish: why the module does not take. */
-const invalid = (text: Text) => new PulsoError("validation", text);
+const invalid = (text: Text) => new OcicatError("validation", text);
 
 const NO_TOOLS: readonly ModuleTool[] = [];
 
@@ -319,7 +319,7 @@ const TOKEN_METHODS = new Set([
 /** Plain segments, or `:` alone for any one: nothing a regular expression reads otherwise, dots aside. */
 const RULE_PATH = /^\/$|^(?:\/(?::|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))+$/;
 
-const forbidden = (message: Text) => new PulsoError("forbidden", message);
+const forbidden = (message: Text) => new OcicatError("forbidden", message);
 
 // What the module throws reaches Community's own catches, in requests and in
 // background work alike (live delivery, cycles, imports, mail): there it
@@ -560,7 +560,7 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 
 /**
  * The extension host: at most one extension at a time, activated and
- * deactivated while Pulso runs. Activating sets the extension up with a
+ * deactivated while Ocicat runs. Activating sets the extension up with a
  * `HostApi`, applies its migrations, plugs its pieces into the seams (inside
  * `runTx`, so no transaction is in flight, and copy-on-write), tells who
  * watches and starts it; any failure on the way, the swap's own commit
@@ -570,9 +570,9 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const { ctx } = deps;
 	const log: HostLog = deps.log ?? {
-		info: (m) => console.log(`[pulso] ${m}`),
+		info: (m) => console.log(`[ocicat] ${m}`),
 		warn: (m) => ctx.log.warn(m),
-		error: (m) => console.error(`[pulso] ${m}`),
+		error: (m) => console.error(`[ocicat] ${m}`),
 	};
 	let current: Plugged | null = null;
 	/**
@@ -639,7 +639,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 
 	// Who is behind each Request handed to a module and in which call, for as
 	// long as that lasts; and the call the running code is in, across `await`s.
-	// Together they refuse a Request Pulso did not hand over, one that came with
+	// Together they refuse a Request Ocicat did not hand over, one that came with
 	// a token, and one used from another call's async context. They cannot stop
 	// the module itself from carrying work across calls: a callback queued by
 	// one call and run inside another's context, or the Response of a signIn
@@ -652,8 +652,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const caller = callers.get(c.req.raw);
 		if (!caller)
 			throw forbidden({
-				es: "Pulso no reconoce esta petición: el inicio de sesión necesita la que recibió el módulo",
-				en: "Pulso does not recognize this request: signing in needs the one the module received",
+				es: "Ocicat no reconoce esta petición: el inicio de sesión necesita la que recibió el módulo",
+				en: "Ocicat does not recognize this request: signing in needs the one the module received",
 			});
 		if (runningCall.getStore() !== caller.callId)
 			throw forbidden({
@@ -707,8 +707,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 					return failure(
 						pick(
 							await storedLocale(ctx, actor),
-							"Pulso se está cerrando: la herramienta no se ejecutó.",
-							"Pulso is shutting down: the tool did not run.",
+							"Ocicat se está cerrando: la herramienta no se ejecutó.",
+							"Ocicat is shutting down: the tool did not run.",
 						),
 					);
 				// Not from `setup`, nor once this activation is out: its data may already be gone.
@@ -751,14 +751,14 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 						"guardTokenWrites goes inside runTx, with its transaction.",
 					);
 				if (who !== null && who !== "agents" && who !== "all")
-					throw new PulsoError("validation", {
+					throw new OcicatError("validation", {
 						es: "La pausa es para «agents», «all» o null.",
 						en: "The pause is for “agents”, “all” or null.",
 					});
 				// Read in the caller's transaction: plugging in and out wait for it.
 				const plan = own();
 				if (!plan?.live || plan !== plugged)
-					throw new PulsoError("conflict", {
+					throw new OcicatError("conflict", {
 						es: "La extensión no está activa: la pausa no se cambió.",
 						en: "The extension is not active: the pause was not changed.",
 					});
@@ -857,7 +857,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	): ReturnType<HostApi["auth"]["setLoginMethods"]> => {
 		const methods = loginMethodsOf(value);
 		if (!Array.isArray(methods))
-			throw new PulsoError("validation", {
+			throw new OcicatError("validation", {
 				es: `Los botones de inicio de sesión no son válidos: ${methods.es}.`,
 				en: `The sign-in buttons are not valid: ${methods.en}.`,
 			});
@@ -1401,8 +1401,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (shape.apiVersion !== HOST_API_VERSION)
 			return fail(
 				{
-					es: `La extensión usa la versión ${String(shape.apiVersion)} del contrato y esta versión de Pulso ofrece la ${HOST_API_VERSION}.`,
-					en: `The extension uses version ${String(shape.apiVersion)} of the contract and this version of Pulso offers ${HOST_API_VERSION}.`,
+					es: `La extensión usa la versión ${String(shape.apiVersion)} del contrato y esta versión de Ocicat ofrece la ${HOST_API_VERSION}.`,
+					en: `The extension uses version ${String(shape.apiVersion)} of the contract and this version of Ocicat offers ${HOST_API_VERSION}.`,
 				},
 				"incompatible",
 			);

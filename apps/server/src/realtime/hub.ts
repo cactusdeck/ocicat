@@ -9,7 +9,7 @@ import {
 	type ResolvedScope,
 	sessionValid,
 	tokenStillValid,
-} from "@cactusdeck/pulso-core";
+} from "@ocicat/core";
 import {
 	type ByeReason,
 	CLIENT_MESSAGES_PER_10S,
@@ -26,7 +26,7 @@ import {
 	REVALIDATE_MS,
 	type ServerMessage,
 	thrownMessage,
-} from "@cactusdeck/pulso-shared";
+} from "@ocicat/shared";
 import type { Link } from "./connection";
 import {
 	createHereBudget,
