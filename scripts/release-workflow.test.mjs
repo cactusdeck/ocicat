@@ -131,14 +131,15 @@ test("release.yml checks the whole history before it builds anything", () => {
 	assert.ok(release.indexOf("release-meta.mjs") < check);
 });
 
-test("release.yml builds both platforms, labeled with the commit, with provenance and an SBOM", () => {
+test("release.yml builds both platforms, labeled with the commit, with an SBOM and no buildx provenance", () => {
 	for (const line of [
 		"context: .",
 		"platforms: linux/amd64,linux/arm64",
 		"push: true",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
 		"build-args: OCICAT_VERSION=${{ steps.meta.outputs.version }}",
-		"provenance: true",
+		// buildx provenance carries the push event (the pusher's email) into the public image.
+		"provenance: false",
 		"sbom: true",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
 		"labels: org.opencontainers.image.revision=${{ github.sha }}",
