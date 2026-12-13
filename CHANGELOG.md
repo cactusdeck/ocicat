@@ -2,9 +2,9 @@
 
 All notable changes to Ocicat. The format is one section per version, newest first.
 
-## 1.0.0-rc.1
+## 1.0.0 — 2026-12-16
 
-First release candidate of Ocicat 1.0: work boards you host yourself, usable by people and by
+First release of Ocicat: work boards you host yourself, usable by people and by
 AI agents.
 
 ### Boards

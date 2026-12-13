@@ -1,7 +1,6 @@
 {
 	"name": "ocicat-mcp",
-	"version": "1.0.0-rc.1",
-	"private": true,
+	"version": "1.0.0",
 	"license": "AGPL-3.0-only",
 	"repository": {
 		"type": "git",
