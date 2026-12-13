@@ -20,7 +20,10 @@ export function testEngine(): "sqlite" | "pglite" | "postgres" {
  * next one's database).
  */
 export function engineTestOptions() {
-	if (testEngine() !== "postgres") return {};
+	// CI's private runners have two cores: PGlite and React tests that take 1-2 s here pass 5 s
+	// there, so CI allows 20 s per test. Locally Vitest's defaults stay.
+	if (testEngine() !== "postgres")
+		return process.env.CI ? { testTimeout: 20_000, hookTimeout: 30_000 } : {};
 	return {
 		testTimeout: 30_000,
 		hookTimeout: 60_000,

@@ -18,6 +18,8 @@ export default defineConfig({
 		outDir: "dist",
 	},
 	test: {
+		// Two-core CI runners: 20 s per test there, Vitest's 5 s locally.
+		...(process.env.CI ? { testTimeout: 20_000, hookTimeout: 30_000 } : {}),
 		environment: "jsdom",
 		setupFiles: ["./src/test/setup.ts"],
 		css: false,
