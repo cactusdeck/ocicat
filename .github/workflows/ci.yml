@@ -99,7 +99,8 @@ jobs:
       - run: pnpm --filter @ocicat/core test:postgres --maxWorkers=50%
   postgres:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # About 85 min of PostgreSQL unit suites on a private two-core runner, then the e2e chain.
+    timeout-minutes: 180
     services:
       postgres:
         image: postgres:16
