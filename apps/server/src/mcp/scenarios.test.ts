@@ -230,7 +230,7 @@ describe("the real-model runner, with a simulated model", () => {
 		const md = formatReport([{ model: "simulado", results }]);
 		expect(md).toContain("## simulado");
 		expect(md).toContain("Passed 4/4");
-	});
+	}, 30_000);
 
 	it("flags a model that picks the wrong tool, leaves the state unchanged and makes too many calls", async () => {
 		const scenario = file.scenarios.find((s) => s.id === "s05") as Scenario;

@@ -292,7 +292,11 @@ export default defineConfig({
 			]
 		: "list",
 	retries: 0,
-	workers: allServers.length,
+	// One worker per server by default; OCICAT_E2E_WORKERS caps it on small machines (CI's
+	// private runners have two cores: every server's tests still run, only fewer at once).
+	workers: process.env.OCICAT_E2E_WORKERS
+		? Math.min(Number(process.env.OCICAT_E2E_WORKERS), allServers.length)
+		: allServers.length,
 	use: {
 		browserName: "chromium",
 		trace: "retain-on-failure",
