@@ -147,6 +147,8 @@ test("release.yml builds both platforms, labeled with the commit, with an SBOM a
 		"tags: ${{ steps.meta.outputs.tags }}",
 	])
 		assert.ok(release.includes(`          ${line}\n`), line);
+	// Nor in the metadata buildx prints to the run's log, public with the repository.
+	assert.ok(release.includes("          BUILDX_METADATA_PROVENANCE: disabled\n"));
 	assert.ok(
 		!release.includes(PRODUCT.image),
 		"the image name comes from product.mjs",
