@@ -21,13 +21,22 @@ export type TrustedKeys = {
 };
 
 /**
- * The keys this build trusts: none yet. With empty lists every license key
- * and module file is refused with `no_trusted_keys`. There is no way to add
- * one at run time: tests pass their own lists.
+ * The keys this build trusts: Cactus Deck's production keys, one per family.
+ * There is no way to add one at run time: tests pass their own lists.
  */
 export const TRUSTED_KEYS: TrustedKeys = Object.freeze({
-	license: Object.freeze([]),
-	module: Object.freeze([]),
+	license: Object.freeze([
+		Object.freeze({
+			kid: "cntSSuPYlwCBZx9d",
+			publicKey: "vV-Y4rfaYBqZ_B_f8pSl0KHffUctfZaEsHekuWbRNvQ",
+		}),
+	]),
+	module: Object.freeze([
+		Object.freeze({
+			kid: "tCPFrmr2CfTwfGcZ",
+			publicKey: "wl5pueA0c2EQ1NgSSVAKBVHATurT-g2CeVVQu7ZnMFY",
+		}),
+	]),
 });
 
 /** What each family's signature covers before the signed bytes. */
