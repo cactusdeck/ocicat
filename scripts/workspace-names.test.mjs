@@ -32,9 +32,19 @@ test("every workspace package is named ocicat, @ocicat/<x> or ocicat-mcp", () =>
 		assert.match(json.name, /^(ocicat|ocicat-mcp|@ocicat\/[a-z]+)$/, path);
 });
 
-test("every one is private: true", () => {
+// ocicat-mcp is the one package published to npm (by hand, at the launch): it is the
+// only one without private: true, and it depends on no internal package.
+test("every one but ocicat-mcp is private: true", () => {
 	for (const { path, json } of manifests)
-		assert.equal(json.private, true, path);
+		if (json.name !== "ocicat-mcp") assert.equal(json.private, true, path);
+});
+
+test("ocicat-mcp is publishable and depends on no internal package", () => {
+	const bridge = manifests.find(({ json }) => json.name === "ocicat-mcp");
+	assert.ok(bridge, "the bridge manifest was found");
+	assert.equal(bridge.json.private, undefined);
+	for (const [name] of dependencies(bridge))
+		assert.ok(!name.startsWith("@ocicat/"), name);
 });
 
 test("every dependency on an @ocicat/ package uses workspace:", () => {
