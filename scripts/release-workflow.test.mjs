@@ -148,7 +148,15 @@ test("release.yml builds both platforms, labeled with the commit, with an SBOM a
 	])
 		assert.ok(release.includes(`          ${line}\n`), line);
 	// Nor in the metadata buildx prints to the run's log, public with the repository.
-	assert.ok(release.includes("          BUILDX_METADATA_PROVENANCE: disabled\n"));
+	assert.ok(
+		release.includes("          BUILDX_METADATA_PROVENANCE: disabled\n"),
+	);
+	// The registry login names the organization, not the person who pushed the tag.
+	assert.ok(
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
+		release.includes("          username: ${{ github.repository_owner }}\n"),
+	);
+	assert.ok(!release.includes("github.actor"));
 	assert.ok(
 		!release.includes(PRODUCT.image),
 		"the image name comes from product.mjs",
