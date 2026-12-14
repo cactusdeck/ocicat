@@ -5,7 +5,7 @@
 **Entre:** tú, la persona que contribuye, y Cactus Deck, Quito, Ecuador ("**nosotros**").
 Contacto: support@cactusdeck.com.
 
-**Versión:** 1.0 — vigente desde el 16 de diciembre de 2026. Se publica en español y en inglés;
+**Versión:** 1.0 — vigente desde el 14 de diciembre de 2026. Se publica en español y en inglés;
 ambas versiones son igualmente válidas.
 
 Gracias por contribuir a Ocicat. La edición Community es de código abierto bajo la GNU

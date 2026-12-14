@@ -5,7 +5,7 @@
 **Between:** you, the person who contributes, and Cactus Deck, Quito, Ecuador ("**we**",
 "**us**"). Contact: support@cactusdeck.com.
 
-**Version:** 1.0 — effective 2026-12-16. Published in English and Spanish; both
+**Version:** 1.0 — effective 2026-12-14. Published in English and Spanish; both
 versions are equally valid.
 
 Thank you for contributing to Ocicat. The Community edition is open source under the
