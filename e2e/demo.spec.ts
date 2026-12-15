@@ -596,10 +596,15 @@ test("at 390 px nothing scrolls sideways, with every panel open", async ({
 	const { workspace } = await web(page);
 	await page.goto(`/w/${workspace.slug}/p/WEB/board`);
 	await expect(card(page, SEEDED)).toBeVisible();
+	// The document and `main` (the app's scroller) must both fit.
 	const sideways = () =>
-		page.evaluate(
-			() => document.documentElement.scrollWidth - window.innerWidth,
-		);
+		page.evaluate(() => {
+			const main = document.getElementById("main");
+			return Math.max(
+				document.documentElement.scrollWidth - window.innerWidth,
+				main ? main.scrollWidth - main.clientWidth : 0,
+			);
+		});
 	expect(await sideways()).toBeLessThanOrEqual(0);
 	await shot(page, browserName, `${locale}-390-board`);
 	for (const [name, texts, shown] of [

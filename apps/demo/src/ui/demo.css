@@ -8,14 +8,9 @@ body {
 	padding-bottom: var(--demo-bar-h);
 }
 
-/* The app fills what the bar leaves. */
+/* The app fills what the bar leaves; its own `main` scrolls inside it. */
 #root > div {
-	min-height: calc(100dvh - var(--demo-bar-h));
-}
-@media (min-width: 640px) {
-	#sidebar {
-		height: calc(100dvh - var(--demo-bar-h));
-	}
+	height: calc(100dvh - var(--demo-bar-h));
 }
 
 .demo-bar {

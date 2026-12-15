@@ -29,6 +29,7 @@ import { useLocale, useT } from "../../i18n";
 import { Button, Spinner, useToast } from "../../ui";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Skeleton } from "../common/Skeleton";
+import { scrollByWithin } from "../common/scrollParent";
 import { ErrorState } from "../common/states";
 import { useTargetDialog } from "../common/useTargetDialog";
 import { useProjectRights } from "../projects/useProjectRights";
@@ -179,7 +180,7 @@ export function ActivitySection({
 		].find((node) => node.dataset.activityId === saved.key);
 		if (!el) return;
 		const delta = el.getBoundingClientRect().top - saved.top;
-		if (delta !== 0) window.scrollBy(0, delta);
+		if (delta !== 0) scrollByWithin(el, delta);
 	}, [firstKey]);
 
 	// ---- writing ----

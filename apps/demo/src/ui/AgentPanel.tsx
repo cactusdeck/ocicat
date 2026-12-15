@@ -55,9 +55,8 @@ function showCards(tries = 60): void {
 	if (!matchMedia("(max-width: 899px)").matches) return;
 	const card = document.querySelector("section[id^=column-] li[data-task-id]");
 	if (card) {
+		// `main` scrolls under the app's own top bar, so the card ends up below it.
 		card.scrollIntoView({ block: "start" });
-		// Below the app's own top bar.
-		scrollBy(0, -64);
 	} else if (tries > 0) setTimeout(() => showCards(tries - 1), 50);
 }
 

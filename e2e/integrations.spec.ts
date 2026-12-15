@@ -86,12 +86,21 @@ async function shownCode(scope: Page | Locator, prefix: RegExp) {
 }
 
 async function expectNoSidewaysScroll(page: Page) {
-	const widths = await page.evaluate(() => ({
-		page: document.documentElement.scrollWidth,
-		viewport: document.documentElement.clientWidth,
-	}));
+	// `main` is the app's scroller: the document alone never overflows, so it is checked too.
+	const widths = await page.evaluate(() => {
+		const main = document.getElementById("main");
+		return {
+			page: document.documentElement.scrollWidth,
+			viewport: document.documentElement.clientWidth,
+			main: main?.scrollWidth ?? 0,
+			mainVisible: main?.clientWidth ?? 0,
+		};
+	});
 	expect(widths.page, "the page scrolls sideways").toBeLessThanOrEqual(
 		widths.viewport,
+	);
+	expect(widths.main, "the main area scrolls sideways").toBeLessThanOrEqual(
+		widths.mainVisible,
 	);
 }
 

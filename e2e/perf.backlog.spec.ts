@@ -188,7 +188,10 @@ test("a backlog of a thousand tasks: list in under a second, pages of 50, no lon
 		results["layout shift while scrolling"] = Number(shift.toFixed(4));
 
 		// 3. With the thousand rows in the page: lift a row (Space) and put it two places down.
-		await page.evaluate(() => window.scrollTo(0, 0));
+		await page.evaluate(() => {
+			window.scrollTo(0, 0);
+			document.getElementById("main")?.scrollTo(0, 0);
+		});
 		// The drawn rows follow the scroll on the next frame: wait for the top of the list.
 		await page.waitForFunction(() => {
 			const list = document.querySelector("li[data-task-id]")?.parentElement;

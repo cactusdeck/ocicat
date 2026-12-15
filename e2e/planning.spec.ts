@@ -443,12 +443,17 @@ test("f. the roadmap shows the epic and the milestone, as a table too, at 360 px
 			return {
 				page: document.documentElement.scrollWidth,
 				viewport: document.documentElement.clientWidth,
+				main: document.getElementById("main")?.scrollWidth ?? 0,
+				mainVisible: document.getElementById("main")?.clientWidth ?? 0,
 				box: box?.scrollWidth ?? 0,
 				boxVisible: box?.clientWidth ?? 0,
 			};
 		});
 		expect(widths.page, "the page scrolls sideways").toBeLessThanOrEqual(
 			widths.viewport,
+		);
+		expect(widths.main, "the main area scrolls sideways").toBeLessThanOrEqual(
+			widths.mainVisible,
 		);
 		expect(widths.box, "the timeline scrolls in its box").toBeGreaterThan(
 			widths.boxVisible,
