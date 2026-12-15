@@ -11,9 +11,10 @@ npx ocicat-mcp --url https://ocicat.example.com/mcp
 ```
 
 Without a token, the bridge opens your browser so you can sign in to Ocicat and approve the
-client. The approval is kept in `~/.config/ocicat-mcp/`. With a personal token of your
-Ocicat account, pass it in the environment, not as an argument (an argument shows in the
-process list):
+client. The approval is kept in `~/.config/ocicat-mcp/`, one file per address: another
+installation on the same host, or the same host over another scheme or port, never gets it.
+With a personal token of your Ocicat account, pass it in the environment, not as an argument
+(an argument shows in the process list):
 
 ```sh
 OCICAT_TOKEN=<your token> npx ocicat-mcp --url https://ocicat.example.com/mcp

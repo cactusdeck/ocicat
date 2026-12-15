@@ -26,12 +26,45 @@ afterEach(() => {
 describe("store", () => {
 	it("names the file after the host (port included), under XDG_CONFIG_HOME or ~/.config", () => {
 		const url = new URL("http://127.0.0.1:8787/mcp");
-		expect(storePath(url, { XDG_CONFIG_HOME: "/cfg" }, "/home/u")).toBe(
-			"/cfg/ocicat-mcp/127.0.0.1_8787.json",
+		expect(storePath(url, { XDG_CONFIG_HOME: "/cfg" }, "/home/u")).toMatch(
+			/^\/cfg\/ocicat-mcp\/127\.0\.0\.1_8787@[0-9a-f]{32}\.json$/,
 		);
-		expect(storePath(new URL("https://p.example.com/mcp"), {}, "/home/u")).toBe(
-			"/home/u/.config/ocicat-mcp/p.example.com.json",
+		expect(
+			storePath(new URL("https://p.example.com/mcp"), {}, "/home/u"),
+		).toMatch(
+			/^\/home\/u\/\.config\/ocicat-mcp\/p\.example\.com@[0-9a-f]{32}\.json$/,
 		);
+	});
+
+	it("keeps a separate store per scheme, port and path of the /mcp address", () => {
+		const at = (u: string) => storePath(new URL(u), {}, "/home/u");
+		const names = [
+			"https://p.example.com/mcp",
+			"http://p.example.com/mcp",
+			"https://p.example.com:8443/mcp",
+			"https://p.example.com/a/mcp",
+			"https://p.example.com/b/mcp",
+			"https://p.example.com/a_b/mcp",
+			"https://p.example.com/a/b/mcp",
+		].map(at);
+		expect(new Set(names).size).toBe(names.length);
+		// The same address always finds its store; the default port is the same address.
+		expect(at("https://p.example.com:443/mcp")).toBe(
+			at("https://p.example.com/mcp"),
+		);
+	});
+
+	it("never reads a store named after the host alone (written by 1.0.0)", () => {
+		for (const u of [
+			"https://p.example.com/mcp",
+			"http://127.0.0.1:8787/mcp",
+		]) {
+			const url = new URL(u);
+			const old = `/cfg/ocicat-mcp/${url.host.replace(/[^A-Za-z0-9.-]/g, "_")}.json`;
+			expect(storePath(url, { XDG_CONFIG_HOME: "/cfg" }, "/home/u")).not.toBe(
+				old,
+			);
+		}
 	});
 
 	it("tightens an existing config directory to 700 and does not follow a planted temp link", async () => {

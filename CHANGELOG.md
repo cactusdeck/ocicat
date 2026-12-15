@@ -11,6 +11,12 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   `--allow-http`), and the browser is started without going through a command shell. Any other
   address is refused and the bridge asks for `OCICAT_TOKEN` instead. Update `ocicat-mcp` to the
   latest version, in particular on Windows.
+- `ocicat-mcp`: a stored sign-in now belongs to one exact `/mcp` address (scheme, host, port and
+  path), so a second installation on the same host never receives it. Sign-ins stored by
+  `ocicat-mcp` 1.0.0 were kept per host only and cannot be matched to one address, so they are
+  no longer read: after updating, the bridge asks you to sign in once more. The old files in
+  `~/.config/ocicat-mcp/` (named after the host alone, such as `ocicat.example.com.json`) can be
+  deleted.
 
 ## 1.0.0 — 2026-12-14
 

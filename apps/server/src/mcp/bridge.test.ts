@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, describe, expect, it } from "vitest";
+import { mcpUrl } from "../../../../packages/mcp-bridge/src/args";
+import { storePath } from "../../../../packages/mcp-bridge/src/store";
 import { mintToken } from "../testing/bearer";
 import { bootMcp, call, INITIALIZE } from "../testing/mcp";
 
@@ -38,6 +40,10 @@ afterEach(async () => {
 	for (const p of children.splice(0)) p.kill();
 	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
+
+/** Where the bridge keeps the authorization for `url` (as given to `--url`). */
+const storeFile = (home: string, url: string) =>
+	storePath(mcpUrl(url), { XDG_CONFIG_HOME: home }, home);
 
 const configHome = () => {
 	const d = mkdtempSync(join(tmpdir(), "ocicat-bridge-"));
@@ -165,10 +171,10 @@ describe("stdio bridge", () => {
 		const r = await bootMcp();
 		const tok = await mintToken(r.ana, r.ws.id);
 		const home = configHome();
-		const host = new URL(r.url).host.replace(":", "_");
+		const file = storeFile(home, r.url);
 		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
 		writeFileSync(
-			join(home, "ocicat-mcp", `${host}.json`),
+			file,
 			JSON.stringify({
 				tokens: { access_token: tok.token, token_type: "Bearer" },
 			}),
@@ -382,9 +388,8 @@ describe("stdio bridge against a recording server", () => {
 	it("two bridges that both need a refresh at once refresh once and keep the family", async () => {
 		const st = await stub([], "r0");
 		const home = configHome();
-		const host = new URL(st.url).host.replace(":", "_");
+		const file = storeFile(home, st.url);
 		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
-		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -419,9 +424,8 @@ describe("stdio bridge against a recording server", () => {
 	it("a refused refresh token exits 1 with a clear message and clears the stored authorization", async () => {
 		const st = await stub([], "r-real");
 		const home = configHome();
-		const host = new URL(st.url).host.replace(":", "_");
+		const file = storeFile(home, st.url);
 		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
-		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -450,9 +454,8 @@ describe("stdio bridge against a recording server", () => {
 		const tok = await mintToken(r.ana, r.ws.id);
 		await r.ana.delete(`/tokens/${tok.id}`);
 		const home = configHome();
-		const host = new URL(r.url).host.replace(":", "_");
+		const file = storeFile(home, r.url);
 		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
-		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -489,9 +492,8 @@ describe("stdio bridge against a recording server", () => {
 	it("a network error after a good refresh does not wipe the stored tokens or stop the bridge", async () => {
 		const st = await stub([], "r0");
 		const home = configHome();
-		const host = new URL(st.url).host.replace(":", "_");
+		const file = storeFile(home, st.url);
 		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
-		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({
@@ -525,9 +527,8 @@ describe("stdio bridge against a recording server", () => {
 		const st = await stub([], "r0");
 		st.tokenDelay = 4_000;
 		const home = configHome();
-		const host = new URL(st.url).host.replace(":", "_");
+		const file = storeFile(home, st.url);
 		mkdirSync(join(home, "ocicat-mcp"), { recursive: true });
-		const file = join(home, "ocicat-mcp", `${host}.json`);
 		writeFileSync(
 			file,
 			JSON.stringify({

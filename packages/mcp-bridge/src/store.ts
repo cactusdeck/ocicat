@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type {
@@ -12,14 +12,25 @@ export type Store = {
 	tokens?: OAuthTokens;
 };
 
-/** `<config>/ocicat-mcp/<host>.json`; the port is part of the name (`host_8787`). */
+/**
+ * `<config>/ocicat-mcp/<host>@<hash>.json`: one store per /mcp address. The host (port included,
+ * `host_8787`) is there to be read by people; the hash of scheme, host, port and path is what
+ * keeps two installations on one host apart. The `@` never appears in the host-only names of
+ * 1.0.0, so those stores are never read: their origin cannot be told, and the person signs in
+ * again once.
+ */
 export function storePath(
 	url: URL,
 	env: Record<string, string | undefined>,
 	home: string,
 ): string {
 	const base = env.XDG_CONFIG_HOME || `${home}/.config`;
-	return `${base}/ocicat-mcp/${url.host.replace(/[^A-Za-z0-9.-]/g, "_")}.json`;
+	const host = url.host.replace(/[^A-Za-z0-9.-]/g, "_");
+	const key = createHash("sha256")
+		.update(`${url.origin}${url.pathname}`)
+		.digest("hex")
+		.slice(0, 32);
+	return `${base}/ocicat-mcp/${host}@${key}.json`;
 }
 
 /** A missing or unreadable file is an empty store: the person signs in again. */
