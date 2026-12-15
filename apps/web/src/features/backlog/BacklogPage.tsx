@@ -18,6 +18,7 @@ import { useT } from "../../i18n";
 import { Button } from "../../ui";
 import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
+import { observerRoot } from "../common/scrollParent";
 import { EmptyState, ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useRowWindow } from "../common/useRowWindow";
@@ -97,7 +98,7 @@ function Backlog({
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
 			},
-			{ rootMargin: `${LOOK_AHEAD_PX}px` },
+			{ root: observerRoot(node), rootMargin: `${LOOK_AHEAD_PX}px` },
 		);
 		observer.observe(node);
 		return () => observer.disconnect();

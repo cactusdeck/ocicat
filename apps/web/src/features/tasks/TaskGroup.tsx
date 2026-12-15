@@ -8,6 +8,7 @@ import { ChevronDownIcon, PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import { moveControl } from "../board/MoveMenu";
 import type { BoardMover } from "../board/moveCache";
 import { Skeleton } from "../common/Skeleton";
+import { observerRoot } from "../common/scrollParent";
 import { ErrorState } from "../common/states";
 import type { Scope } from "../views/TaskScope";
 import type { GroupInfo } from "./groups";
@@ -54,7 +55,7 @@ export function TaskGroup({
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) setNear(true);
 			},
-			{ rootMargin: LOOK_AHEAD },
+			{ root: observerRoot(node), rootMargin: LOOK_AHEAD },
 		);
 		observer.observe(node);
 		return () => observer.disconnect();
