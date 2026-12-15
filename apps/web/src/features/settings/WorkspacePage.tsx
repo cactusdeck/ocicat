@@ -59,52 +59,56 @@ function WorkspaceForm() {
 				title={t("workspace.title")}
 				description={t("workspace.description")}
 			/>
-			<form
-				ref={form.formRef}
-				className={styles.formCard}
-				onSubmit={onSubmit}
-				noValidate
-			>
-				<FormError message={form.formError} />
-				<Field
-					label={t("workspace.name")}
-					error={form.fieldErrors.name}
-					required
+			<div className={styles.section}>
+				<form
+					ref={form.formRef}
+					className={styles.formCard}
+					onSubmit={onSubmit}
+					noValidate
 				>
-					<Input
-						name="name"
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-					/>
-				</Field>
-				<Field
-					label={t("workspace.slug")}
-					hint={t("workspace.slugHint", {
-						path: `${window.location.host}/w/${slug || t("workspace.slugPlaceholder")}`,
-					})}
-					error={form.fieldErrors.slug}
-					required
-				>
-					<Input
-						name="slug"
-						value={slug}
-						autoCapitalize="none"
-						spellCheck={false}
-						onChange={(e) => setSlug(e.target.value.toLowerCase())}
-					/>
-				</Field>
-				<div className={styles.formActions}>
-					<Button
-						type="submit"
-						variant="primary"
-						loading={update.isPending}
-						disabled={!dirty}
+					<FormError message={form.formError} />
+					<Field
+						label={t("workspace.name")}
+						error={form.fieldErrors.name}
+						required
 					>
-						{t("common.save")}
-					</Button>
-				</div>
-			</form>
-			<McpDeleteSwitch workspace={workspace} />
+						<Input
+							name="name"
+							value={name}
+							onChange={(e) => setName(e.target.value)}
+						/>
+					</Field>
+					<Field
+						label={t("workspace.slug")}
+						hint={t("workspace.slugHint", {
+							path: `${window.location.host}/w/${slug || t("workspace.slugPlaceholder")}`,
+						})}
+						error={form.fieldErrors.slug}
+						required
+					>
+						<Input
+							name="slug"
+							value={slug}
+							autoCapitalize="none"
+							spellCheck={false}
+							onChange={(e) => setSlug(e.target.value.toLowerCase())}
+						/>
+					</Field>
+					<div className={styles.formActions}>
+						<Button
+							type="submit"
+							variant="primary"
+							loading={update.isPending}
+							disabled={!dirty}
+						>
+							{t("common.save")}
+						</Button>
+					</div>
+				</form>
+			</div>
+			<div className={styles.section}>
+				<McpDeleteSwitch workspace={workspace} />
+			</div>
 		</section>
 	);
 }
