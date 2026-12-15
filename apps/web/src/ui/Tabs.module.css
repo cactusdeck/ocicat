@@ -5,14 +5,17 @@
 }
 .list {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 2px;
 	padding: 2px;
 	border-radius: var(--radius-2);
 	background: var(--surface-2);
 }
+/* A label never wraps inside its tab: when the tabs do not fit, they flow to another row. */
 .tab {
-	flex: 1;
+	flex: 1 0 auto;
 	height: var(--control-h-sm);
+	white-space: nowrap;
 	padding: 0 var(--space-3);
 	border: 0;
 	border-radius: var(--radius-1);
