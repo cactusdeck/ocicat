@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "content_width" text COLLATE "C" DEFAULT 'contained' NOT NULL;

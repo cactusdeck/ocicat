@@ -49,6 +49,7 @@ export const users = pgTable(
 		locale: text("locale").notNull(),
 		theme: text("theme").notNull(),
 		density: text("density").notNull().default("comfortable"),
+		contentWidth: text("content_width").notNull().default("contained"),
 		isInstanceAdmin: boolean("is_instance_admin").notNull(),
 		createdAt: integer("created_at").notNull(),
 		disabledAt: integer("disabled_at"),

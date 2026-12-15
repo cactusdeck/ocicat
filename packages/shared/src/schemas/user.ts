@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { NOTIFICATION_KINDS } from "../realtimeLimits";
-import { Density, Locale, ThemePref } from "./common";
+import { ContentWidth, Density, Locale, ThemePref } from "./common";
 
 const Kind = z.enum(NOTIFICATION_KINDS);
 
@@ -51,6 +51,7 @@ export const UserDTO = z.object({
 	locale: Locale,
 	theme: ThemePref,
 	density: Density,
+	contentWidth: ContentWidth,
 	isInstanceAdmin: z.boolean(),
 	disabled: z.boolean(),
 	/** Whether the email was ever proven to belong to the person. */

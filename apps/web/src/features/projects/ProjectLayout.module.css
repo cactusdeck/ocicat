@@ -1,5 +1,5 @@
 .page {
-	max-width: 960px;
+	max-width: var(--page-max);
 	margin: 0 auto;
 	padding: var(--space-7) var(--space-7) var(--space-8);
 }

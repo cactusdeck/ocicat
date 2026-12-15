@@ -115,6 +115,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0027_token_write_guard",
 		"sql": "ALTER TABLE `workspaces` ADD `token_write_guard` text;--> statement-breakpoint\nALTER TABLE `workspaces` ADD `token_write_guard_who` text;"
+	},
+	{
+		"tag": "0028_user_content_width",
+		"sql": "ALTER TABLE `users` ADD `content_width` text DEFAULT 'contained' NOT NULL;"
 	}
 ],
 	postgres: [
@@ -229,6 +233,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0027_token_write_guard",
 		"sql": "ALTER TABLE \"workspaces\" ADD COLUMN \"token_write_guard\" text COLLATE \"C\";--> statement-breakpoint\nALTER TABLE \"workspaces\" ADD COLUMN \"token_write_guard_who\" text COLLATE \"C\";"
+	},
+	{
+		"tag": "0028_user_content_width",
+		"sql": "ALTER TABLE \"users\" ADD COLUMN \"content_width\" text COLLATE \"C\" DEFAULT 'contained' NOT NULL;"
 	}
 ],
 };

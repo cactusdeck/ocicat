@@ -627,3 +627,56 @@ test("f. the compact density: shorter cards without the epic's name, 32 px rows 
 		await admin?.patch("/auth/me", { density: "comfortable" });
 	}
 });
+
+test("g. the full content width: a project page grows past 960 px, kept in the profile", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const { context, page } = await openSession(
+		browser,
+		testInfo,
+		playwright,
+		ADMIN.email,
+	);
+	try {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(`/w/${slug}/p/${FLOW.key}/board`);
+		const column = page.locator('#main [data-page="project"]');
+		await expect(card(page, "Flow one")).toBeVisible();
+		// Contained is today's look: a column of 960 px (its padding included).
+		expect((await column.boundingBox())?.width).toBeLessThanOrEqual(960);
+
+		await page.goto("/settings/profile");
+		await page
+			.getByRole("combobox", { name: t("profile.contentWidth") })
+			.click();
+		await page
+			.getByRole("option", { name: t("contentWidth.full"), exact: true })
+			.click();
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-content-width",
+			"full",
+		);
+		await expectNoSeriousViolations(page);
+
+		await page.goto(`/w/${slug}/p/${FLOW.key}/board`);
+		await expect(card(page, "Flow one")).toBeVisible();
+		// A reload keeps the choice (it lives in the profile); the column now fills the space
+		// to the right of the 240 px sidebar.
+		await page.reload();
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-content-width",
+			"full",
+		);
+		await expect(card(page, "Flow one")).toBeVisible();
+		expect((await column.boundingBox())?.width).toBeGreaterThan(960);
+		await expectNoSidewaysScroll(page);
+		await settled(page);
+		await expectNoSeriousViolations(page);
+	} finally {
+		await context.close();
+		// Ada's profile is left as it was found: contained.
+		await admin?.patch("/auth/me", { contentWidth: "contained" });
+	}
+});

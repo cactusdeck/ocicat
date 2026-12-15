@@ -252,6 +252,25 @@ describe("board background routes", () => {
 	});
 });
 
+describe("content width in /auth/me", () => {
+	it("is contained by default, PATCH changes it and /auth/me shows it", async () => {
+		const b = await bootWork();
+		const me = await b.ana.get<{ user: { contentWidth: string } }>("/auth/me");
+		expect(me.body.user.contentWidth).toBe("contained");
+		const patched = await b.ana.patch<{ contentWidth: string }>("/auth/me", {
+			contentWidth: "full",
+		});
+		expect(patched.status).toBe(200);
+		expect(patched.body.contentWidth).toBe("full");
+		const again = await b.ana.get<{ user: { contentWidth: string } }>(
+			"/auth/me",
+		);
+		expect(again.body.user.contentWidth).toBe("full");
+		const bad = await b.ana.patch("/auth/me", { contentWidth: "huge" });
+		expect(bad.status).toBe(422);
+	});
+});
+
 describe("density in /auth/me", () => {
 	it("is comfortable by default, PATCH changes it and /auth/me shows it", async () => {
 		const b = await bootWork();

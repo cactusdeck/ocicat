@@ -13,6 +13,11 @@ export const DENSITIES = ["comfortable", "compact"] as const;
 export const Density = z.enum(DENSITIES);
 export type Density = z.infer<typeof Density>;
 
+/** `contained` centers pages in a column; `full` uses all the width next to the sidebar. */
+export const CONTENT_WIDTHS = ["contained", "full"] as const;
+export const ContentWidth = z.enum(CONTENT_WIDTHS);
+export type ContentWidth = z.infer<typeof ContentWidth>;
+
 export const Email = z.string().transform(normalizeEmail).pipe(z.email());
 export const Password = z.string().min(10).max(128);
 

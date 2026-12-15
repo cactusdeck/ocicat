@@ -30,6 +30,8 @@ export const users = sqliteTable(
 		theme: text("theme").notNull(),
 		/** `comfortable` or `compact`: how tight lists and cards are drawn. */
 		density: text("density").notNull().default("comfortable"),
+		/** `contained` or `full`: whether pages sit in a column or use all the width. */
+		contentWidth: text("content_width").notNull().default("contained"),
 		isInstanceAdmin: integer("is_instance_admin", {
 			mode: "boolean",
 		}).notNull(),

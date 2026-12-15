@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `content_width` text DEFAULT 'contained' NOT NULL;

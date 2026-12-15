@@ -37,6 +37,7 @@ export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 		locale: row.locale as UserDTO["locale"],
 		theme: row.theme as UserDTO["theme"],
 		density: row.density as UserDTO["density"],
+		contentWidth: row.contentWidth as UserDTO["contentWidth"],
 		isInstanceAdmin: row.isInstanceAdmin,
 		disabled: row.disabledAt !== null,
 		emailVerified: row.emailVerifiedAt !== null,

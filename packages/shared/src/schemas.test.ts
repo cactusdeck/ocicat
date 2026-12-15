@@ -213,6 +213,7 @@ describe("DTO schemas", () => {
 			locale: "es",
 			theme: "system",
 			density: "comfortable",
+			contentWidth: "contained",
 			isInstanceAdmin: true,
 			disabled: false,
 			emailVerified: true,

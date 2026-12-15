@@ -21,4 +21,11 @@
 			density = "compact";
 	} catch {}
 	document.documentElement.dataset.density = density;
+	// So does the content width: pages do not change width when the app starts.
+	var contentWidth = "contained";
+	try {
+		if (localStorage.getItem("ocicat.contentWidth") === "full")
+			contentWidth = "full";
+	} catch {}
+	document.documentElement.dataset.contentWidth = contentWidth;
 })();

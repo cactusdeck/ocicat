@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NOTIFICATION_KINDS } from "../realtimeLimits";
 import {
+	ContentWidth,
 	Density,
 	Email,
 	InstanceName,
@@ -38,6 +39,7 @@ export const UpdateProfileInput = z.object({
 	locale: Locale.optional(),
 	theme: ThemePref.optional(),
 	density: Density.optional(),
+	contentWidth: ContentWidth.optional(),
 	notifyPrefs: NotifyPrefsPatch.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;

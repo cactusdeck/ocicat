@@ -608,6 +608,11 @@ const en: Record<keyof typeof es, string> = {
 	"profile.densityHint": "Compact fits more rows and cards in less space.",
 	"density.comfortable": "Comfortable",
 	"density.compact": "Compact",
+	"profile.contentWidth": "Content width",
+	"profile.contentWidthHint":
+		"Contained centers pages in a column; Full width uses all the space to the right of the sidebar.",
+	"contentWidth.contained": "Contained",
+	"contentWidth.full": "Full width",
 	"statuses.moved": "{name}: position {position} of {total}",
 	"statuses.help":
 		"Every category needs at least one status. Tasks of a deleted status move to another one you choose.",

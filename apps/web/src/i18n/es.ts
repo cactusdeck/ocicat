@@ -620,6 +620,11 @@ const es = {
 		"Compacta muestra más filas y tarjetas en menos espacio.",
 	"density.comfortable": "Cómoda",
 	"density.compact": "Compacta",
+	"profile.contentWidth": "Ancho del contenido",
+	"profile.contentWidthHint":
+		"Ajustado centra las páginas en una columna; Ancho completo usa todo el espacio a la derecha de la barra lateral.",
+	"contentWidth.contained": "Ajustado",
+	"contentWidth.full": "Ancho completo",
 	"statuses.moved": "{name}: posición {position} de {total}",
 	"statuses.help":
 		"Cada categoría necesita al menos un estado. Las tareas de un estado que se elimina pasan a otro que elijas.",

@@ -87,6 +87,10 @@
 	--card-gap: 8px;
 	--card-min-h: 92px;
 
+	/* How wide a page's column gets (contained; full below, the per-person "content width"). */
+	--page-max: 960px;
+	--page-max-wide: 1120px;
+
 	/* Laid over a board's picture or color so its texts keep 4.5:1 whatever is under it
 	   (worked out with the theme's contrast engine in boardBackground.test.ts). */
 	--board-scrim: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -149,4 +153,9 @@
 	--card-pad: 4px 8px 8px;
 	--card-gap: 4px;
 	--card-min-h: 68px;
+}
+
+:root[data-content-width="full"] {
+	--page-max: none;
+	--page-max-wide: none;
 }

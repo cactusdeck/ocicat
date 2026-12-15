@@ -15,6 +15,7 @@ import {
 	useInstance,
 	useUpdateProfile,
 } from "../../api/queries";
+import { type ContentWidth, useContentWidth } from "../../app/contentWidth";
 import { type Density, useDensity } from "../../app/density";
 import { useTheme } from "../../app/theme";
 import { type Locale, useLocale, useT } from "../../i18n";
@@ -209,6 +210,7 @@ function PreferencesSection() {
 	const toast = useToast();
 	const { pref, setPref } = useTheme();
 	const { density, setDensity } = useDensity();
+	const { contentWidth, setContentWidth } = useContentWidth();
 	const { locale, pending, setLocale } = useLocale();
 	const update = useUpdateProfile();
 	const failed = () =>
@@ -269,6 +271,29 @@ function PreferencesSection() {
 						options={[
 							{ value: "comfortable", label: t("density.comfortable") },
 							{ value: "compact", label: t("density.compact") },
+						]}
+					/>
+				</Field>
+				<Field
+					label={t("profile.contentWidth")}
+					hint={t("profile.contentWidthHint")}
+				>
+					<Select
+						value={contentWidth}
+						onValueChange={(value) => {
+							const before = contentWidth;
+							setContentWidth(value as ContentWidth);
+							// Like the density: the profile keeps it, and a failed save puts the screen back.
+							update
+								.mutateAsync({ contentWidth: value as ContentWidth })
+								.catch(() => {
+									setContentWidth(before);
+									failed();
+								});
+						}}
+						options={[
+							{ value: "contained", label: t("contentWidth.contained") },
+							{ value: "full", label: t("contentWidth.full") },
 						]}
 					/>
 				</Field>

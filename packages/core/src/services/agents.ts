@@ -236,6 +236,7 @@ export async function createAgent(
 			locale: admin?.locale ?? "en",
 			theme: admin?.theme ?? "system",
 			density: "comfortable",
+			contentWidth: "contained",
 			isInstanceAdmin: false,
 			createdAt: now,
 			disabledAt: null,

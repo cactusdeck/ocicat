@@ -140,6 +140,7 @@ export async function setup(
 				locale: data.locale ?? DEFAULT_LOCALE,
 				theme: "system",
 				density: "comfortable",
+				contentWidth: "contained",
 				isInstanceAdmin: true,
 				createdAt: now,
 				disabledAt: null,

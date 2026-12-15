@@ -99,7 +99,7 @@ export default function ProjectLayout() {
 	const search = carried.toString() ? `?${carried.toString()}` : "";
 	const Glyph = PROJECT_ICON_COMPONENTS[project.icon];
 	return (
-		<div className={styles.page}>
+		<div className={styles.page} data-page="project">
 			<FocusHeadingOnArrival />
 			<div className={styles.head}>
 				<span className={projectStyles.tile} style={colorVars(project.color)}>
