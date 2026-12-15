@@ -13,7 +13,7 @@ Without a token the bridge reuses a stored authorization (~/.config/ocicat-mcp/)
 when a browser can be opened, asks you to sign in there.`;
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const isLocal = (host: string) =>
+export const isLocal = (host: string) =>
 	LOOPBACK.has(host) || host.endsWith(".localhost");
 
 /** The `/mcp` endpoint for an address given as origin, `…/mcp` or a prefix path. */

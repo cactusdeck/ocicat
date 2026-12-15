@@ -2,8 +2,24 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { breakStale, canOpenBrowser, FileOAuthProvider } from "./oauth";
+import {
+	authorizationHref,
+	breakStale,
+	browserCommand,
+	canOpenBrowser,
+	FileOAuthProvider,
+	SignInError,
+} from "./oauth";
 import { readStore } from "./store";
+
+// No test may open a real browser (or anything else) on the machine running it.
+const spawned = vi.hoisted(() => [] as unknown[][]);
+vi.mock("node:child_process", () => ({
+	spawn: (...args: unknown[]) => {
+		spawned.push(args);
+		return { on: () => {}, unref: () => {} };
+	},
+}));
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -26,6 +42,88 @@ describe("canOpenBrowser", () => {
 		);
 		expect(canOpenBrowser({}, "linux")).toBe(false);
 		expect(canOpenBrowser({ DISPLAY: ":0" }, "linux")).toBe(true);
+	});
+});
+
+describe("opening the sign-in page", () => {
+	const href = (u: string, httpOrigin?: string) =>
+		authorizationHref(new URL(u), httpOrigin);
+
+	it("accepts https, and http only on this machine or the origin allowed with --allow-http", () => {
+		expect(href("https://ocicat.example.com/oauth/authorize?a=1")).toBe(
+			"https://ocicat.example.com/oauth/authorize?a=1",
+		);
+		expect(href("http://localhost:8787/oauth/authorize")).toContain("http:");
+		expect(href("http://127.0.0.1:8787/oauth/authorize")).toContain("http:");
+		expect(href("http://[::1]:8787/oauth/authorize")).toContain("http:");
+		expect(href("http://ocicat.lan:8787/a", "http://ocicat.lan:8787")).toBe(
+			"http://ocicat.lan:8787/a",
+		);
+	});
+
+	it("refuses any other scheme, http to another host, and whitespace or control characters", () => {
+		for (const u of [
+			"file:///etc/passwd",
+			"smb://host/share",
+			"ftp://host/x",
+			"ms-settings:display",
+			"http://ocicat.example.com/oauth/authorize",
+		])
+			expect(() => href(u), u).toThrow(SignInError);
+		expect(() =>
+			href("http://evil.example.com/a", "http://ocicat.lan:8787"),
+		).toThrow(SignInError);
+		for (const bad of [
+			"https://x.test/a b",
+			"https://x.test/a\nb",
+			'https://x.test/"',
+		])
+			expect(() =>
+				authorizationHref({
+					protocol: "https:",
+					hostname: "x.test",
+					href: bad,
+				} as URL),
+			).toThrow(SignInError);
+	});
+
+	it("starts the opener with an argument vector, never through a shell", () => {
+		const url = "https://ocicat.example.com/x|y^z%PATH%&a=1";
+		expect(browserCommand(url, "darwin")).toEqual(["open", [url]]);
+		expect(browserCommand(url, "linux")).toEqual(["xdg-open", [url]]);
+		expect(browserCommand(url, "win32")).toEqual([
+			"rundll32",
+			["url.dll,FileProtocolHandler", url],
+		]);
+	});
+
+	it("signIn opens an https page and refuses any other one without starting anything", async () => {
+		const { p } = provider();
+		await p.listen();
+		try {
+			spawned.length = 0;
+			p.redirectToAuthorization(new URL("file:///etc/passwd"));
+			await expect(p.signIn()).rejects.toThrow(SignInError);
+			p.redirectToAuthorization(new URL("http://ocicat.example.com/a"));
+			await expect(p.signIn()).rejects.toThrow(SignInError);
+			expect(spawned).toEqual([]);
+
+			p.redirectToAuthorization(
+				new URL("https://ocicat.example.com/oauth/authorize"),
+			);
+			p.signIn().catch(() => {});
+			expect(spawned).toHaveLength(1);
+			const [cmd, args, opts] = spawned[0] as [
+				string,
+				string[],
+				{ shell?: unknown },
+			];
+			expect(cmd).toBe("open");
+			expect(args).toEqual(["https://ocicat.example.com/oauth/authorize"]);
+			expect(opts.shell).toBeFalsy();
+		} finally {
+			await p.close();
+		}
 	});
 });
 

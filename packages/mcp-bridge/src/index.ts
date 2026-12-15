@@ -28,6 +28,8 @@ async function main(): Promise<number> {
 			log,
 			process.env,
 			process.platform,
+			undefined,
+			args.insecureHttp ? args.url.origin : undefined,
 		);
 		const stored = await oauth.tokens();
 		if (!stored && !canOpenBrowser(process.env, process.platform)) {

@@ -2,6 +2,16 @@
 
 All notable changes to Ocicat. The format is one section per version, newest first.
 
+## Unreleased
+
+### Security
+
+- `ocicat-mcp` (the stdio bridge): the sign-in page that the server names is opened only when
+  its address is `https` (or `http` on this machine, or on the address you accepted with
+  `--allow-http`), and the browser is started without going through a command shell. Any other
+  address is refused and the bridge asks for `OCICAT_TOKEN` instead. Update `ocicat-mcp` to the
+  latest version, in particular on Windows.
+
 ## 1.0.0 — 2026-12-14
 
 First release of Ocicat: work boards you host yourself, usable by people and by

@@ -19,6 +19,7 @@ import type {
 	OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { isLocal } from "./args";
 import { readStore, type Store, writeStore } from "./store";
 
 /** Why a sign-in is not possible or did not finish: fatal for the bridge. */
@@ -75,17 +76,41 @@ export function canOpenBrowser(
 	return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
 }
 
+/**
+ * The sign-in address the server gave, as it may be handed to the system's opener: only https,
+ * or http on this machine or on the origin the person accepted with `--allow-http`, and nothing
+ * that a program reading a command line could split or reinterpret.
+ */
+export function authorizationHref(url: URL, httpOrigin?: string): string {
+	const allowed =
+		url.protocol === "https:" ||
+		(url.protocol === "http:" &&
+			(isLocal(url.hostname) || url.origin === httpOrigin));
+	if (!allowed)
+		throw new SignInError(
+			"the server's sign-in address is not https, so it was not opened. Set OCICAT_TOKEN with a token from Settings > Agents instead",
+		);
+	if (/[\s\p{Cc}"]/u.test(url.href))
+		throw new SignInError(
+			"the server's sign-in address contains spaces or control characters, so it was not opened",
+		);
+	return url.href;
+}
+
+/** The opener and its arguments: an argument vector, never a command line for a shell. */
+export function browserCommand(
+	url: string,
+	platform: string,
+): [string, string[]] {
+	if (platform === "darwin") return ["open", [url]];
+	if (platform === "win32")
+		return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+	return ["xdg-open", [url]];
+}
+
 function openBrowser(url: string, platform: string): void {
-	const [cmd, args] =
-		platform === "darwin"
-			? ["open", [url]]
-			: platform === "win32"
-				? ["cmd", ["/c", "start", "", url.replace(/&/g, "^&")]]
-				: ["xdg-open", [url]];
-	const child = spawn(cmd as string, args as string[], {
-		stdio: "ignore",
-		detached: true,
-	});
+	const [cmd, args] = browserCommand(url, platform);
+	const child = spawn(cmd, args, { stdio: "ignore", detached: true });
 	child.on("error", () => {}); // The address is also printed to stderr.
 	child.unref();
 }
@@ -109,6 +134,8 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		private readonly env: Record<string, string | undefined>,
 		private readonly platform: string,
 		private readonly timing: Timing = TIMING,
+		/** The plain-http origin the person accepted with `--allow-http`, if any. */
+		private readonly httpOrigin?: string,
 	) {}
 
 	get redirectUrl(): string {
@@ -391,10 +418,11 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		const url = this.authorizationUrl;
 		if (!url || !this.code)
 			throw new SignInError("no sign-in is possible on this machine");
+		const href = authorizationHref(url, this.httpOrigin);
 		this.log(
-			`Opening your browser to sign in to Ocicat. If nothing opens, visit:\n${url.href}`,
+			`Opening your browser to sign in to Ocicat. If nothing opens, visit:\n${href}`,
 		);
-		openBrowser(url.href, this.platform);
+		openBrowser(href, this.platform);
 		return this.code;
 	}
 
