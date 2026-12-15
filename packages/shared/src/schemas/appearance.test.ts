@@ -61,6 +61,7 @@ describe("instance appearance", () => {
 		logoDarkId: "b1",
 		faviconId: null,
 		loginImageId: null,
+		tintBackgrounds: true,
 		priorities: DEFAULT_PRIORITY_APPEARANCE,
 		weekStartsOn: 1,
 	};
@@ -99,14 +100,39 @@ describe("instance appearance", () => {
 		const { loginImageId: _, ...withoutImage } = full;
 		expect(InstanceAppearance.safeParse(withoutImage).success).toBe(false);
 	});
+	it("the background tint is a yes or no, never filled in by a partial update", () => {
+		expect(
+			UpdateInstanceAppearanceInput.parse({ tintBackgrounds: false }),
+		).toEqual({ tintBackgrounds: false });
+		expect(UpdateInstanceAppearanceInput.parse({ accent: "#ABCDEF" })).toEqual({
+			accent: "#abcdef",
+		});
+		expect(
+			UpdateInstanceAppearanceInput.safeParse({ tintBackgrounds: null })
+				.success,
+		).toBe(false);
+		const { tintBackgrounds: _, ...withoutTint } = full;
+		expect(InstanceAppearance.safeParse(withoutTint).success).toBe(false);
+	});
 	it("workspace appearance inherits with null; update needs a field", () => {
 		expect(
 			WorkspaceAppearance.parse({
 				accent: null,
 				logoLightId: null,
 				logoDarkId: null,
+				tintBackgrounds: null,
 			}).accent,
 		).toBeNull();
+		// A space chooses the tint or inherits it (null); an update never fills it in.
+		expect(
+			UpdateWorkspaceAppearanceInput.parse({ tintBackgrounds: null }),
+		).toEqual({ tintBackgrounds: null });
+		expect(
+			UpdateWorkspaceAppearanceInput.parse({ tintBackgrounds: false }),
+		).toEqual({ tintBackgrounds: false });
+		expect(UpdateWorkspaceAppearanceInput.parse({ accent: null })).toEqual({
+			accent: null,
+		});
 		expect(UpdateWorkspaceAppearanceInput.safeParse({}).success).toBe(false);
 		expect(
 			UpdateWorkspaceAppearanceInput.safeParse({ accent: null }).success,
@@ -150,6 +176,12 @@ describe("ThemeDTO", () => {
 	});
 	it("tolerates unknown keys", () => {
 		expect(ThemeDTO.safeParse({ ...theme, extra: 1 }).success).toBe(true);
+	});
+	it("reads an older theme, without tintBackgrounds, as tinted", () => {
+		expect(ThemeDTO.parse(theme).tintBackgrounds).toBe(true);
+		expect(
+			ThemeDTO.parse({ ...theme, tintBackgrounds: false }).tintBackgrounds,
+		).toBe(false);
 	});
 	it("reads an older installation's theme, without loginImage, as having none", () => {
 		expect(ThemeDTO.parse(theme).loginImage).toBeNull();

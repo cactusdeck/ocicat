@@ -218,6 +218,8 @@ The address is the one Ocicat sees according to [`OCICAT_TRUST_PROXY`](#ocicat_t
 
 In **Administration → Appearance**, the installation administrator can put their own image next to the sign-in card. Together with the logo and the accent color that already exist, it is what makes the entry screens yours (there is no separate background color: the color is the accent).
 
+The backgrounds, borders and gray text take a soft shade of the accent, so an orange accent gives warm grays and a blue one cool grays. To use neutral grays instead, uncheck **Tint backgrounds with the accent**, right under the accent. It is on by default; a workspace inherits the installation's choice until it changes it in its own **Settings → Appearance** (“Use the installation's” goes back to inheriting). Mails follow the installation's choice.
+
 - **Format**: PNG, JPEG or WebP, **up to 2 MB** (logos are still up to 512 KB) and **up to 8000 × 8000 pixels** (logos and the favicon too: all of them are seen without a session). The size is read from the file header; if it cannot be read, the image is not accepted. It is recognized by its content, not by the file name; SVG and GIF are not accepted.
 - **Where it is seen**: on every screen without a session (sign in, create the installation, recover the password, accept an invitation, verify the email, unsubscribe from notifications) and on the one that authorizes an agent's connection. It is the same for all workspaces.
 - **Only on wide screens**: from 900 px wide, the image takes the left side and the card the right. On a phone or a narrow window it is neither shown **nor downloaded**. It is decorative: it has no text on top, so it does not change the card's contrast.

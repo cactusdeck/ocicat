@@ -76,6 +76,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 			logoDarkId: null,
 			faviconId: null,
 			loginImageId: null,
+			tintBackgrounds: true,
 			priorities: DEFAULT_PRIORITY_APPEARANCE,
 			weekStartsOn: 1,
 		});
@@ -89,6 +90,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 			logo: { light: null, dark: null },
 			favicon: null,
 			loginImage: null,
+			tintBackgrounds: true,
 			weekStartsOn: 1,
 		});
 		expect(theme.colors).toEqual(resolveTheme(DEFAULT_ACCENT).colors);
@@ -355,6 +357,7 @@ describe("workspace appearance", () => {
 			accent: null,
 			logoLightId: null,
 			logoDarkId: null,
+			tintBackgrounds: null,
 		});
 		const inherited = await getWorkspaceTheme(w.ctx, as(w.dani.id), w.wsA.id);
 		expect(inherited).toMatchObject({
@@ -578,6 +581,7 @@ describe("workspace appearance", () => {
 			accent: "#aa3355",
 			logoLightId: null,
 			logoDarkId: null,
+			tintBackgrounds: null,
 		});
 		const next = await updateInstanceAppearance(w.ctx, w.admin, { name: "X" });
 		expect(next.version).toBe(2);
@@ -627,6 +631,7 @@ describe("the sign-in image", () => {
 			logoDarkId: null,
 			faviconId: "fav-1",
 			loginImageId: null,
+			tintBackgrounds: true,
 			priorities,
 			weekStartsOn: 6,
 		});
@@ -976,5 +981,145 @@ describe("the sign-in image", () => {
 			} as never),
 		);
 		expect(err?.code).toBe("validation");
+	});
+});
+
+describe("the background tint", () => {
+	it("an installation saved before it existed reads whole and tinted, keeping its accent", async () => {
+		const ctx = await createTestCtx();
+		await ctx.db.insert(instanceSettings).values({
+			key: "appearance",
+			value: JSON.stringify({
+				accent: "#d9480f",
+				logoLightId: null,
+				logoDarkId: null,
+				faviconId: null,
+				loginImageId: null,
+				priorities: DEFAULT_PRIORITY_APPEARANCE,
+				weekStartsOn: 1,
+			}),
+		});
+		const appearance = await getInstanceAppearance(ctx);
+		expect(appearance.accent).toBe("#d9480f");
+		expect(appearance.tintBackgrounds).toBe(true);
+		const theme = await getInstanceTheme(ctx);
+		expect(theme.tintBackgrounds).toBe(true);
+		expect(theme.colors).toEqual(resolveTheme("#d9480f").colors);
+		expect(ctx.warnings).toEqual([]);
+	});
+
+	it("a space saved before it existed keeps its accent and logo and inherits the tint", async () => {
+		const w = await world();
+		await updateInstanceAppearance(w.ctx, w.admin, { tintBackgrounds: false });
+		await w.ctx.db
+			.update(workspaces)
+			.set({
+				appearance: JSON.stringify({
+					accent: "#aa3355",
+					logoLightId: "own-1",
+					logoDarkId: null,
+				}),
+			})
+			.where(eq(workspaces.id, w.wsA.id));
+		expect(await getWorkspaceAppearance(w.ctx, w.admin, w.wsA.id)).toEqual({
+			accent: "#aa3355",
+			logoLightId: "own-1",
+			logoDarkId: null,
+			tintBackgrounds: null,
+		});
+		const theme = await getWorkspaceTheme(w.ctx, w.admin, w.wsA.id);
+		expect(theme).toMatchObject({
+			accent: "#aa3355",
+			tintBackgrounds: false,
+			logo: { light: "/brand/own-1" },
+		});
+		expect(theme.colors).toEqual(
+			resolveTheme("#aa3355", { tint: false }).colors,
+		);
+		expect(w.ctx.warnings).toEqual([]);
+	});
+
+	it("the installation turns it off for every space that inherits; a space may choose its own", async () => {
+		const w = await world();
+		const off = await updateInstanceAppearance(w.ctx, w.admin, {
+			accent: "#d9480f",
+			tintBackgrounds: false,
+		});
+		expect(off.tintBackgrounds).toBe(false);
+		expect(off.colors).toEqual(resolveTheme("#d9480f", { tint: false }).colors);
+		const inherited = await getWorkspaceTheme(w.ctx, w.admin, w.wsA.id);
+		expect(inherited.tintBackgrounds).toBe(false);
+		expect(inherited.colors).toEqual(off.colors);
+
+		const own = await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			tintBackgrounds: true,
+		});
+		expect(own).toMatchObject({ accent: "#d9480f", tintBackgrounds: true });
+		expect(own.colors).toEqual(resolveTheme("#d9480f").colors);
+		// The other space still follows the installation.
+		expect(
+			(await getWorkspaceTheme(w.ctx, as(w.carla.id), w.wsB.id))
+				.tintBackgrounds,
+		).toBe(false);
+		// null inherits again.
+		const back = await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			tintBackgrounds: null,
+		});
+		expect(back.tintBackgrounds).toBe(false);
+		expect(back.colors).toEqual(off.colors);
+	});
+
+	it("saving only the tint keeps everything else, raises the version and announces it", async () => {
+		const w = await world();
+		await updateInstanceAppearance(w.ctx, w.admin, {
+			name: "Taller",
+			accent: "#2f6bd8",
+			weekStartsOn: 0,
+		});
+		const fields: string[] = [];
+		w.ctx.hooks.adminEvents = [
+			async ({ event }) => {
+				if (event.kind === "appearance.changed")
+					fields.push(String(event.data.fields));
+			},
+		];
+		w.ctx.published.length = 0;
+		const theme = await updateInstanceAppearance(w.ctx, w.admin, {
+			tintBackgrounds: false,
+		});
+		expect(theme).toMatchObject({
+			version: 2,
+			name: "Taller",
+			accent: "#2f6bd8",
+			weekStartsOn: 0,
+			tintBackgrounds: false,
+		});
+		expect(await getInstanceAppearance(w.ctx)).toMatchObject({
+			name: "Taller",
+			accent: "#2f6bd8",
+			weekStartsOn: 0,
+			tintBackgrounds: false,
+		});
+		expect(fields).toEqual(["tintBackgrounds"]);
+		expect(w.ctx.published.map((p) => p.event.type)).toEqual([
+			"theme",
+			"theme",
+		]);
+		// Saving the accent afterwards does not turn it back on.
+		await updateInstanceAppearance(w.ctx, w.admin, { accent: "#aa3355" });
+		expect((await getInstanceAppearance(w.ctx)).tintBackgrounds).toBe(false);
+	});
+
+	it("a space's tint takes only a yes, a no or null", async () => {
+		const w = await world();
+		expect(
+			(
+				await rejection(
+					updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+						tintBackgrounds: "no" as unknown as boolean,
+					}),
+				)
+			)?.code,
+		).toBe("validation");
 	});
 });

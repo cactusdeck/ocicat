@@ -40,6 +40,24 @@ describe("applyWorkspaceTheme", () => {
 		later.remove();
 	});
 
+	it("paints a space's neutrals too: warm with its accent, plain grays with the tint off", () => {
+		applyWorkspaceTheme(makeTheme({ accent: "#d9480f", workspaceId: "w1" }));
+		const warm = resolveTheme("#d9480f").colors;
+		expect(painted()?.textContent).toContain(
+			`--surface:${warm.light.surface};`,
+		);
+		applyWorkspaceTheme(
+			makeTheme({
+				accent: "#d9480f",
+				workspaceId: "w1",
+				tintBackgrounds: false,
+			}),
+		);
+		const gray = resolveTheme("#d9480f", { tint: false }).colors;
+		expect(painted()?.textContent).toBe(themeToCss(gray));
+		expect(gray.light.surface).not.toBe(warm.light.surface);
+	});
+
 	it("takes it away with null", () => {
 		applyWorkspaceTheme(makeTheme({ accent: violet }));
 		applyWorkspaceTheme(null);

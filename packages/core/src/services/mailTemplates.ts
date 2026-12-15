@@ -1,4 +1,4 @@
-import { BASE_TOKENS, type Locale } from "@ocicat/shared";
+import { BASE_TOKENS, type BaseTokens, type Locale } from "@ocicat/shared";
 import type { Ctx } from "../ctx";
 import { getInstanceTheme } from "./appearance";
 import { escapeHtml } from "./mail";
@@ -26,10 +26,17 @@ export type MailBrand = {
 	/** The light accent, already corrected for contrast, and the text that goes on it. */
 	accent: string;
 	accentText: string;
+	/** The light neutrals of the installation's theme (tinted or gray); today's defaults when absent. */
+	neutrals?: MailNeutrals;
 	publicUrl: string;
 	/** In place of "Sent with Ocicat"; `null` = none, `undefined` = that line. */
 	footer: string | null | undefined;
 };
+
+export type MailNeutrals = Pick<
+	BaseTokens,
+	"bg" | "surface" | "border" | "text" | "text2"
+>;
 
 export type MailListItem = { text: string; url?: string; meta?: string };
 
@@ -103,7 +110,8 @@ const WORDS = {
 	},
 } satisfies Record<Locale, Record<string, string>>;
 
-const C = BASE_TOKENS.light;
+const neutralsOf = (brand: MailBrand): MailNeutrals =>
+	brand.neutrals ?? BASE_TOKENS.light;
 const FONT =
 	"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
@@ -115,6 +123,7 @@ const esc = escapeHtml;
 const lines = (s: string) => esc(s).replace(/\r?\n/g, "<br>");
 
 function blockHtml(block: MailBlock, brand: MailBrand): string {
+	const C = neutralsOf(brand);
 	switch (block.kind) {
 		case "heading":
 			return `<h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;font-weight:600;color:${C.text};">${lines(block.text)}</h1>`;
@@ -167,6 +176,7 @@ export function renderMail(
 	footer: { unsubscribeUrl?: string } = {},
 ): { text: string; html: string } {
 	const words = WORDS[locale];
+	const C = neutralsOf(brand);
 	const unsubscribe = linkable(footer.unsubscribeUrl)
 		? footer.unsubscribeUrl
 		: null;
@@ -264,6 +274,13 @@ export async function loadMailBrand(
 			theme.logo.light === null ? null : `${ctx.publicUrl}${theme.logo.light}`,
 		accent: light.accent,
 		accentText: light.accentContrast,
+		neutrals: {
+			bg: light.bg,
+			surface: light.surface,
+			border: light.border,
+			text: light.text,
+			text2: light.text2,
+		},
 		publicUrl: ctx.publicUrl,
 		footer: brandFooter(ctx, locale),
 	};

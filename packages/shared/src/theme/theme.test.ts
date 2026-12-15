@@ -7,10 +7,14 @@ import {
 	CONTROL_CONTRAST,
 	contrastRatio,
 	DEFAULT_ACCENT,
+	FULL_TINT_CHROMA,
 	fromOklch,
+	hexToRgb,
+	NEUTRAL_KEYS,
 	PALETTE,
 	relativeLuminance,
 	resolveAccent,
+	resolveNeutrals,
 	resolveTheme,
 	TEXT_CONTRAST,
 	type ThemeMode,
@@ -279,5 +283,157 @@ describe("themeVars", () => {
 			"--color-red-soft",
 			colors.light.palette.red.soft,
 		]);
+	});
+});
+
+/** Every readability pair of apps/web/src/styles/tokens.test.ts on one mode's colors. */
+function unreadable(t: ReturnType<typeof resolveTheme>["colors"]["light"]) {
+	const out: string[] = [];
+	const need = (name: string, a: string, b: string, min: number) => {
+		const r = contrastRatio(a, b);
+		if (r < min) out.push(`${name} ${r.toFixed(3)} < ${min}`);
+	};
+	for (const fg of ["text", "text2"] as const)
+		for (const bg of ["bg", "bgElevated", "surface", "surface2"] as const)
+			need(`${fg}/${bg}`, t[fg], t[bg], TEXT_CONTRAST);
+	for (const bg of ["bg", "surface"] as const)
+		need(`borderControl/${bg}`, t.borderControl, t[bg], CONTROL_CONTRAST);
+	for (const bg of ["bg", "bgElevated", "surface", "dangerSoft"] as const)
+		need(`danger/${bg}`, t.danger, t[bg], TEXT_CONTRAST);
+	for (const bg of ["bg", "surface", "accentSoft"] as const)
+		need(`accent/${bg}`, t.accent, t[bg], TEXT_CONTRAST);
+	for (const k of ["accent", "accentHover", "accentActive"] as const)
+		need(`accentContrast/${k}`, t.accentContrast, t[k], TEXT_CONTRAST);
+	for (const k of ["accentHover", "accentActive", "focus"] as const)
+		need(`${k}/bg`, t[k], t.bg, CONTROL_CONTRAST);
+	for (const [name, { color, soft }] of Object.entries(t.palette))
+		for (const [bg, hex] of [
+			["bg", t.bg],
+			["surface", t.surface],
+			["soft", soft],
+		] as const)
+			need(`${name}/${bg}`, color, hex, CONTROL_CONTRAST);
+	return out;
+}
+
+const rgbOf = (css: string): number[] =>
+	css.startsWith("#")
+		? hexToRgb(css)
+		: (css.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+
+describe("background tint", () => {
+	it("the default accent keeps today's neutrals exactly, overlay included", () => {
+		for (const mode of MODES) {
+			expect(resolveNeutrals(DEFAULT_ACCENT, mode)).toEqual(BASE_TOKENS[mode]);
+			expect(resolveNeutrals("#1A7F55", mode, true)).toEqual(BASE_TOKENS[mode]);
+		}
+		expect(resolveTheme(DEFAULT_ACCENT, { tint: true })).toEqual(
+			resolveTheme(DEFAULT_ACCENT),
+		);
+		expect(resolveTheme(DEFAULT_ACCENT).colors.light.overlay).toBe(
+			"rgb(15 20 18 / 0.4)",
+		);
+	});
+
+	it("turned off, the neutrals are plain grays of the same lightness, whatever the accent", () => {
+		for (const accent of [DEFAULT_ACCENT, "#d9480f", "#2f6bd8", "#8444d0"])
+			for (const mode of MODES) {
+				const colors = resolveTheme(accent, { tint: false }).colors[mode];
+				for (const key of [...NEUTRAL_KEYS, "overlay"] as const) {
+					const [r, g, b] = rgbOf(colors[key]);
+					expect(r, `${accent} ${mode} ${key}`).toBe(g);
+					expect(g, `${accent} ${mode} ${key}`).toBe(b);
+				}
+				for (const key of NEUTRAL_KEYS)
+					expect(
+						Math.abs(
+							toOklch(colors[key]).l - toOklch(BASE_TOKENS[mode][key]).l,
+						),
+						`${mode} ${key}`,
+					).toBeLessThan(0.006);
+				// Only the grays change: danger and the palette keep their colors.
+				expect(colors.danger).toBe(BASE_TOKENS[mode].danger);
+				expect(colors.palette).toEqual(PALETTE[mode]);
+			}
+	});
+
+	it("an orange accent gives warm neutrals: the accent's hue, today's lightness and chroma", () => {
+		const accentHue = toOklch("#d9480f").h;
+		const turn = accentHue - toOklch(DEFAULT_ACCENT).h;
+		for (const mode of MODES) {
+			const colors = resolveTheme("#d9480f").colors[mode];
+			for (const key of NEUTRAL_KEYS) {
+				const before = toOklch(BASE_TOKENS[mode][key]);
+				const after = toOklch(colors[key]);
+				expect(Math.abs(after.l - before.l), `${mode} ${key}`).toBeLessThan(
+					0.006,
+				);
+				expect(Math.abs(after.c - before.c), `${mode} ${key}`).toBeLessThan(
+					0.004,
+				);
+				// White has no hue; every other neutral turns by as much as the accent is from the default's,
+				// give or take what 8-bit rounding does to so little chroma (most at the darkest grays).
+				if (before.c > 0.004)
+					expect(
+						hueDistance(after.h, before.h + turn),
+						`${mode} ${key}`,
+					).toBeLessThanOrEqual(15);
+			}
+			const [r, , b] = rgbOf(colors.surface2);
+			expect(r).toBeGreaterThan(b ?? 0);
+		}
+		const [r, , b] = rgbOf(resolveTheme("#d9480f").colors.light.overlay);
+		expect(r).toBeGreaterThan(b ?? 0);
+	});
+
+	it("a gray accent has no hue to give: its neutrals are the plain grays", () => {
+		for (const mode of MODES)
+			expect(resolveNeutrals("#808080", mode, true)).toEqual(
+				resolveNeutrals("#808080", mode, false),
+			);
+		// A grayish accent tints in proportion to its chroma.
+		const slate = fromOklch({ l: 0.5, c: FULL_TINT_CHROMA / 2, h: 250 });
+		const half = toOklch(resolveNeutrals(slate, "light").text2).c;
+		const full = toOklch(resolveNeutrals("#2f6bd8", "light").text2).c;
+		expect(half).toBeGreaterThan(0.004);
+		expect(half).toBeLessThan(full * 0.75);
+	});
+
+	it("the accent is checked against and mixed with the tinted backgrounds", () => {
+		const theme = resolveTheme("#2f6bd8", { tint: false }).colors.dark;
+		expect(theme.bg).not.toBe(BASE_TOKENS.dark.bg);
+		expect(theme.accentSoft).toBe(
+			resolveAccent("#2f6bd8", "dark", theme).tokens.accentSoft,
+		);
+		expect(theme.accentSoft).not.toBe(
+			resolveAccent("#2f6bd8", "dark").tokens.accentSoft,
+		);
+	});
+
+	it("sweeps 36 hues x 3 chroma x 3 lightness, tinted and not: every readability pair holds in both modes", () => {
+		let n = 0;
+		for (let h = 0; h < 360; h += 10)
+			for (const c of [0.03, 0.1, 0.25])
+				for (const l of [0.4, 0.6, 0.8])
+					for (const tint of [true, false]) {
+						const input = fromOklch({ l, c, h });
+						const { colors } = resolveTheme(input, { tint });
+						for (const mode of MODES) {
+							expect(
+								unreadable(colors[mode]),
+								`${input} tint=${tint} ${mode}`,
+							).toEqual([]);
+							for (const key of NEUTRAL_KEYS)
+								expect(colors[mode][key]).toMatch(/^#[0-9a-f]{6}$/);
+							n++;
+						}
+					}
+		expect(n).toBe(36 * 3 * 3 * 2 * 2);
+	});
+
+	it("rejects a malformed color", () => {
+		expect(() => resolveNeutrals("orange", "light")).toThrow(
+			"ocicat-theme-engine",
+		);
 	});
 });

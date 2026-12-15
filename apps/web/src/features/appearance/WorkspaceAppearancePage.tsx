@@ -45,6 +45,7 @@ export default function WorkspaceAppearancePage() {
 				inherited: {
 					name: instance.data.name,
 					accent: theme.accent,
+					tintBackgrounds: theme.tintBackgrounds,
 					logo: theme.logo,
 					priorities: theme.priorities,
 				},

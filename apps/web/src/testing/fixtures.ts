@@ -107,23 +107,33 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 	};
 }
 
-/** What the server publishes for an accent: the resolved colors and the rest of the appearance. */
-export function makeTheme(over: Partial<ThemeDTO> = {}): ThemeDTO {
+/**
+ * What the server publishes for an accent: the resolved colors and the rest of the appearance. The
+ * colors always follow `accent` and `tintBackgrounds` (any given are left out), so a theme spread
+ * into a new one with another accent never keeps the old colors.
+ */
+export function makeTheme({
+	colors: _colors,
+	adjusted: _adjusted,
+	...over
+}: Partial<ThemeDTO> = {}): ThemeDTO {
 	const accent = over.accent ?? DEFAULT_ACCENT;
-	const { colors, adjusted } = resolveTheme(accent);
+	const tintBackgrounds = over.tintBackgrounds ?? true;
+	const { colors, adjusted } = resolveTheme(accent, { tint: tintBackgrounds });
 	return {
 		version: 0,
 		workspaceId: null,
 		name: "Acme HQ",
 		accent,
-		colors,
-		adjusted,
 		logo: { light: null, dark: null },
 		favicon: null,
 		loginImage: null,
 		priorities: DEFAULT_PRIORITY_APPEARANCE,
 		weekStartsOn: 1,
 		...over,
+		tintBackgrounds,
+		colors,
+		adjusted,
 	};
 }
 

@@ -68,6 +68,11 @@ export const InstanceAppearance = z.object({
 	 * existed reads it as null on the server.
 	 */
 	loginImageId: AssetId,
+	/**
+	 * The backgrounds, borders and gray text take the accent's hue (true, the default) or are plain
+	 * grays. Required here for the same reason as loginImageId; stored before it existed reads true.
+	 */
+	tintBackgrounds: z.boolean(),
 	priorities: PrioritiesAppearance,
 	weekStartsOn: WeekStartSchema,
 });
@@ -87,6 +92,8 @@ export const WorkspaceAppearance = z.object({
 	accent: HexColor.nullable(),
 	logoLightId: AssetId,
 	logoDarkId: AssetId,
+	/** Whether the neutrals take the accent's hue; null = the installation's choice. */
+	tintBackgrounds: z.boolean().nullable(),
 });
 export type WorkspaceAppearance = z.infer<typeof WorkspaceAppearance>;
 
@@ -186,6 +193,8 @@ export const ThemeDTO = z.object({
 	 * Absent from an older installation's document: none.
 	 */
 	loginImage: z.string().nullable().default(null),
+	/** Whether the neutrals of `colors` take the accent's hue (the space's choice, else the installation's). Absent from an older document: they did. */
+	tintBackgrounds: z.boolean().default(true),
 	priorities: PrioritiesAppearance,
 	weekStartsOn: WeekStartSchema,
 });

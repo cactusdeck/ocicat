@@ -1,4 +1,5 @@
 import {
+	BASE_TOKENS,
 	DEFAULT_ACCENT,
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
@@ -52,6 +53,28 @@ describe("renderMail", () => {
 		);
 		expect(html).toMatch(/background(-color)?:\s*#ffeb3b/);
 		expect(html).toMatch(/[^-]color:\s*#1c1c1c/);
+	});
+
+	it("paints the page with the theme's light neutrals, today's without them", () => {
+		const plain = renderMail(brand, "es", [{ kind: "paragraph", text: "Hi" }]);
+		expect(plain.html).toContain(
+			`background-color:${BASE_TOKENS.light.surface};`,
+		);
+		expect(plain.html).toContain(`color:${BASE_TOKENS.light.text};`);
+		const neutrals = {
+			bg: "#fffefe",
+			surface: "#f9f7f6",
+			border: "#e6e0dd",
+			text: "#251a15",
+			text2: "#6b5c56",
+		};
+		const { html } = renderMail({ ...brand, neutrals }, "es", [
+			{ kind: "heading", text: "Hi" },
+			{ kind: "list", items: [{ text: "a", meta: "b" }] },
+		]);
+		for (const hex of Object.values(neutrals)) expect(html).toContain(hex);
+		for (const key of ["surface", "border", "text", "text2"] as const)
+			expect(html).not.toContain(BASE_TOKENS.light[key]);
 	});
 
 	it("shows the installation's logo by its public URL, or its name without one", () => {
@@ -144,6 +167,13 @@ describe("loadMailBrand", () => {
 			logoUrl: null,
 			accent: light.accent,
 			accentText: light.accentContrast,
+			neutrals: {
+				bg: light.bg,
+				surface: light.surface,
+				border: light.border,
+				text: light.text,
+				text2: light.text2,
+			},
 			publicUrl: "https://ocicat.test",
 			footer: undefined,
 		});
@@ -168,10 +198,39 @@ describe("loadMailBrand", () => {
 		]);
 		const b = await loadMailBrand(ctx, "es");
 		const light = resolveTheme("#ffeb3b").colors.light;
+		expect(b.neutrals?.surface).toBe(light.surface);
+		expect(b.neutrals?.text2).toBe(light.text2);
 		expect(b.instanceName).toBe("Acme");
 		expect(b.logoUrl).toBe(`https://ocicat.test/brand/${logo}`);
 		expect(b.accent).toBe(light.accent);
 		expect(b.accentText).toBe(light.accentContrast);
+	});
+});
+
+describe("loadMailBrand and the background tint", () => {
+	it("takes plain grays when the installation turned the tint off", async () => {
+		const ctx = await createTestCtx();
+		await ctx.db.insert(instanceSettings).values({
+			key: "appearance",
+			value: JSON.stringify({
+				accent: "#d9480f",
+				logoLightId: null,
+				logoDarkId: null,
+				faviconId: null,
+				tintBackgrounds: false,
+				priorities: DEFAULT_PRIORITY_APPEARANCE,
+				weekStartsOn: 1,
+			}),
+		});
+		const b = await loadMailBrand(ctx, "en");
+		const light = resolveTheme("#d9480f", { tint: false }).colors.light;
+		expect(b.neutrals).toEqual({
+			bg: light.bg,
+			surface: light.surface,
+			border: light.border,
+			text: light.text,
+			text2: light.text2,
+		});
 	});
 });
 

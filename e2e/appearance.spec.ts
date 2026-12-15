@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
-import { resolveAccent } from "../packages/shared/src/theme";
+import { resolveAccent, resolveTheme } from "../packages/shared/src/theme";
 import { DEFAULT_PRIORITY_APPEARANCE } from "../packages/shared/src/theme/priorities";
 import {
 	ADMIN,
@@ -48,6 +48,15 @@ const accentOf = (page: Page) =>
 			.trim(),
 	);
 
+/** The page's `--surface` as [r, g, b]. */
+const surfaceOf = (page: Page) =>
+	page.evaluate(() => {
+		const hex = getComputedStyle(document.documentElement)
+			.getPropertyValue("--surface")
+			.trim();
+		return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+	});
+
 interface PublicTheme {
 	version: number;
 	logo: { light: string | null; dark: string | null };
@@ -79,12 +88,14 @@ async function restoreDefaults(
 			logoLightId: null,
 			logoDarkId: null,
 			loginImageId: null,
+			tintBackgrounds: true,
 			priorities: DEFAULT_PRIORITY_APPEARANCE,
 		});
 		await admin.patch(`/workspaces/${slug}/appearance`, {
 			accent: null,
 			logoLightId: null,
 			logoDarkId: null,
+			tintBackgrounds: null,
 		});
 	} finally {
 		await admin.dispose();
@@ -418,6 +429,73 @@ test("a space may have its own accent, and goes back to the installation's", asy
 			page.getByText(t("common.saved"), { exact: true }).last(),
 		).toBeVisible();
 		await expect.poll(() => accentOf(page)).toBe(installation);
+	} finally {
+		try {
+			await restoreDefaults(playwright, String(testInfo.project.use.baseURL));
+		} finally {
+			await ada.context.close();
+		}
+	}
+});
+
+test("an orange accent warms the backgrounds; turning the tint off leaves plain grays", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { theme, t } = setup(testInfo);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const page = ada.page;
+	const save = async () => {
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }).last(),
+		).toBeVisible();
+	};
+	try {
+		await page.goto("/admin/appearance");
+		const tint = page.getByRole("checkbox", { name: t("appearance.tint") });
+		await expect(tint).toBeChecked();
+		await page
+			.getByLabel(t("appearance.accent"), { exact: true })
+			.fill("#d9480f");
+		await save();
+		const warm = resolveTheme("#d9480f").colors[theme].surface;
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					getComputedStyle(document.documentElement)
+						.getPropertyValue("--surface")
+						.trim(),
+				),
+			)
+			.toBe(warm);
+		const [r, g, b] = await surfaceOf(page);
+		expect(r).toBeGreaterThan(b ?? 0);
+		expect(r).toBeGreaterThanOrEqual(g ?? 0);
+
+		await tint.uncheck();
+		await save();
+		const gray = resolveTheme("#d9480f", { tint: false }).colors[theme].surface;
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					getComputedStyle(document.documentElement)
+						.getPropertyValue("--surface")
+						.trim(),
+				),
+			)
+			.toBe(gray);
+		const [gr, gg, gb] = await surfaceOf(page);
+		expect(gr).toBe(gg);
+		expect(gg).toBe(gb);
+		await expectNoSeriousViolations(page);
+
+		// A reload keeps it: the box stays off and the grays are painted from the first frame.
+		await page.reload();
+		await expect(
+			page.getByRole("checkbox", { name: t("appearance.tint") }),
+		).not.toBeChecked();
+		expect(await surfaceOf(page)).toEqual([gr, gg, gb]);
 	} finally {
 		try {
 			await restoreDefaults(playwright, String(testInfo.project.use.baseURL));

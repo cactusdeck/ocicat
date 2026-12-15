@@ -10,8 +10,8 @@ vi.mock("@ocicat/shared", async (original) => {
 	const shared = await original<typeof import("@ocicat/shared")>();
 	return {
 		...shared,
-		resolveTheme: (accent: string) => {
-			const { colors } = shared.resolveTheme(accent);
+		resolveTheme: (accent: string, options?: { tint?: boolean }) => {
+			const { colors } = shared.resolveTheme(accent, options);
 			const dark = { ...colors.dark, accent: "#3dd68c" };
 			return {
 				colors: { ...colors, dark },

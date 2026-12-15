@@ -1819,6 +1819,10 @@ const en: Record<keyof typeof es, string> = {
 	"appearance.accent.inherited": "Uses the installation's",
 	"appearance.accent.hint":
 		"If the color is hard to read on the background we fix it and show you.",
+	"appearance.tint": "Tint backgrounds with the accent",
+	"appearance.tint.hint":
+		"Backgrounds, borders and gray text take a soft shade of the accent. Turn it off for neutral grays.",
+	"appearance.tint.inherited": "It now follows the installation's choice.",
 	"appearance.adjusted.light":
 		"We adjusted your color in light mode so it reads well",
 	"appearance.adjusted.dark":

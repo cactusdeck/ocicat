@@ -1,8 +1,10 @@
 import { fromOklch, hexToRgb, normalizeHex, rgbToHex, toOklch } from "./color";
 import { CONTROL_CONTRAST, contrastRatio, TEXT_CONTRAST } from "./contrast";
+import { resolveNeutrals } from "./neutrals";
 import {
 	type AccentTokens,
 	BASE_TOKENS,
+	type BaseTokens,
 	DEFAULT_ACCENT,
 	DEFAULT_ACCENT_TOKENS,
 	PALETTE,
@@ -25,9 +27,13 @@ function mix(accent: string, bg: string, t: number): string {
 	);
 }
 
+/** The backgrounds an accent is checked against and mixed with. */
+type Grounds = Pick<BaseTokens, "bg" | "surface">;
+
 /** Tokens for one accent whose "accent" is `accent` (lightness `l` of hue `h`, chroma `c`). */
 function build(
 	mode: ThemeMode,
+	grounds: Grounds,
 	accent: string,
 	l: number,
 	c: number,
@@ -49,13 +55,12 @@ function build(
 		accentHover,
 		accentActive,
 		accentContrast: worst(WHITE) >= worst(dark) ? WHITE : dark,
-		accentSoft: mix(accent, BASE_TOKENS[mode].bg, SOFT_MIX[mode]),
+		accentSoft: mix(accent, grounds.bg, SOFT_MIX[mode]),
 		focus: accent,
 	};
 }
 
-function holds(t: AccentTokens, mode: ThemeMode): boolean {
-	const { bg, surface } = BASE_TOKENS[mode];
+function holds(t: AccentTokens, { bg, surface }: Grounds): boolean {
 	return (
 		contrastRatio(t.accent, bg) >= TEXT_CONTRAST &&
 		contrastRatio(t.accent, surface) >= TEXT_CONTRAST &&
@@ -74,14 +79,21 @@ function holds(t: AccentTokens, mode: ThemeMode): boolean {
  * OKLCH lightness; dark starts from the same hue at L >= 0.72 and raises it,
  * until every contrast rule holds. `adjusted` is true when light's accent is
  * not the one entered, or when dark had to move from its starting point.
+ * `grounds` are the mode's backgrounds (today's by default; `resolveTheme` passes the tinted ones).
  */
 export function resolveAccent(
 	hex: string,
 	mode: ThemeMode,
+	grounds: Grounds = BASE_TOKENS[mode],
 ): { tokens: AccentTokens; adjusted: boolean } {
 	const input = normalizeHex(hex);
 	if (!input) throw new Error(`ocicat-theme-engine: invalid color "${hex}"`);
-	if (input === DEFAULT_ACCENT)
+	const base = BASE_TOKENS[mode];
+	if (
+		input === DEFAULT_ACCENT &&
+		grounds.bg === base.bg &&
+		grounds.surface === base.surface
+	)
 		return { tokens: { ...DEFAULT_ACCENT_TOKENS[mode] }, adjusted: false };
 
 	const o = toOklch(input);
@@ -92,9 +104,9 @@ export function resolveAccent(
 		const l = Math.min(1, Math.max(0, start + dir * steps * STEP));
 		const accent =
 			steps === 0 && start === o.l ? input : fromOklch({ l, c: o.c, h: o.h });
-		const tokens = build(mode, accent, l, o.c, o.h);
+		const tokens = build(mode, grounds, accent, l, o.c, o.h);
 		const atEnd = l === 0 || l === 1;
-		if (holds(tokens, mode) || atEnd) {
+		if (holds(tokens, grounds) || atEnd) {
 			const adjusted = mode === "light" ? accent !== input : steps > 0;
 			return { tokens, adjusted };
 		}
@@ -102,18 +114,31 @@ export function resolveAccent(
 	}
 }
 
+export interface ThemeOptions {
+	/** The neutrals take the accent's hue (default); false = plain grays. */
+	tint?: boolean;
+}
+
 /** Every color of the interface for one accent, plus whether each mode had to correct it. */
-export function resolveTheme(accent: string): {
+export function resolveTheme(
+	accent: string,
+	{ tint = true }: ThemeOptions = {},
+): {
 	colors: ThemeColors;
 	adjusted: Record<ThemeMode, boolean>;
 } {
-	const light = resolveAccent(accent, "light");
-	const dark = resolveAccent(accent, "dark");
+	const mode = (m: ThemeMode) => {
+		const neutrals = resolveNeutrals(accent, m, tint);
+		const r = resolveAccent(accent, m, neutrals);
+		return {
+			colors: { ...neutrals, ...r.tokens, palette: PALETTE[m] },
+			adjusted: r.adjusted,
+		};
+	};
+	const light = mode("light");
+	const dark = mode("dark");
 	return {
-		colors: {
-			light: { ...BASE_TOKENS.light, ...light.tokens, palette: PALETTE.light },
-			dark: { ...BASE_TOKENS.dark, ...dark.tokens, palette: PALETTE.dark },
-		},
+		colors: { light: light.colors, dark: dark.colors },
 		adjusted: { light: light.adjusted, dark: dark.adjusted },
 	};
 }

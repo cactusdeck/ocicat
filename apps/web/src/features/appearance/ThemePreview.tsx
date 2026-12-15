@@ -16,6 +16,8 @@ const MODES = ["light", "dark"] as const;
 export interface ThemePreviewProps {
 	/** A valid `#rrggbb`: the form keeps the last one that was. */
 	accent: string;
+	/** Whether the neutrals take the accent's hue (the form's effective choice). */
+	tint?: boolean;
 	name: string;
 	/** `/brand/<id>` paths (or null for the Ocicat tile). */
 	logo: { light: string | null; dark: string | null };
@@ -29,13 +31,14 @@ export interface ThemePreviewProps {
  */
 export function ThemePreview({
 	accent,
+	tint = true,
 	name,
 	logo,
 	priorities,
 }: ThemePreviewProps) {
 	const t = useT();
 	const headingId = useId();
-	const theme = useMemo(() => resolveTheme(accent), [accent]);
+	const theme = useMemo(() => resolveTheme(accent, { tint }), [accent, tint]);
 	const adjusted = MODES.filter((mode) => theme.adjusted[mode]);
 	return (
 		<section className={styles.preview} aria-labelledby={headingId}>

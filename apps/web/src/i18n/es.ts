@@ -1833,6 +1833,10 @@ const es = {
 	"appearance.accent.inherited": "Usa el de la instalación",
 	"appearance.accent.hint":
 		"Si el color no se lee bien sobre el fondo, lo corregimos y te lo mostramos.",
+	"appearance.tint": "Teñir los fondos con el color de acento",
+	"appearance.tint.hint":
+		"Los fondos, bordes y textos grises toman un matiz suave del acento. Apágalo para usar grises neutros.",
+	"appearance.tint.inherited": "Ahora usa lo que eligió la instalación.",
 	"appearance.adjusted.light":
 		"Ajustamos tu color en el modo claro para que se lea bien",
 	"appearance.adjusted.dark":

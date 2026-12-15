@@ -23,6 +23,7 @@ const NO_WORKSPACE_APPEARANCE: WorkspaceAppearance = {
 	accent: null,
 	logoLightId: null,
 	logoDarkId: null,
+	tintBackgrounds: null,
 };
 
 export interface AppearanceHandlerHelpers {
@@ -58,6 +59,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 		logoDarkId: idOf(db.theme.logo.dark),
 		faviconId: idOf(db.theme.favicon),
 		loginImageId: idOf(db.theme.loginImage),
+		tintBackgrounds: db.theme.tintBackgrounds,
 		priorities: db.theme.priorities,
 		weekStartsOn: db.theme.weekStartsOn,
 	});
@@ -72,7 +74,8 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 			const inherits =
 				own.accent === null &&
 				own.logoLightId === null &&
-				own.logoDarkId === null;
+				own.logoDarkId === null &&
+				own.tintBackgrounds === null;
 			if (inherits) {
 				delete db.workspaceThemes[wsId];
 				continue;
@@ -81,6 +84,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				...db.theme,
 				workspaceId: wsId,
 				accent: own.accent ?? db.theme.accent,
+				tintBackgrounds: own.tintBackgrounds ?? db.theme.tintBackgrounds,
 				// Logos go as a pair, like `buildTheme` on the server.
 				logo:
 					own.logoLightId === null && own.logoDarkId === null
@@ -284,6 +288,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 					patch.loginImageId === undefined
 						? db.theme.loginImage
 						: pathOf(patch.loginImageId),
+				tintBackgrounds: patch.tintBackgrounds ?? db.theme.tintBackgrounds,
 				priorities: patch.priorities ?? db.theme.priorities,
 				weekStartsOn: patch.weekStartsOn ?? db.theme.weekStartsOn,
 			});

@@ -1,4 +1,4 @@
-import { PALETTE, resolveAccent } from "@ocicat/shared";
+import { PALETTE, resolveAccent, resolveTheme } from "@ocicat/shared";
 import {
 	act,
 	fireEvent,
@@ -49,6 +49,12 @@ const paneAccent = (mode: "light" | "dark") =>
 	pane(mode).style.getPropertyValue("--accent");
 
 const accentBox = () => screen.findByLabelText("Color de acento");
+const tintBox = () =>
+	screen.getByRole("checkbox", {
+		name: "Teñir los fondos con el color de acento",
+	});
+const paneVar = (mode: "light" | "dark", name: string) =>
+	pane(mode).style.getPropertyValue(name);
 const writes = (db: {
 	calls: { method: string; path: string; body: unknown }[];
 }) => db.calls.filter((c) => c.method !== "GET");
@@ -176,6 +182,76 @@ describe("the live preview", () => {
 		await user.type(name, "My workshop");
 		expect(within(pane("light")).getByText("My workshop")).toBeInTheDocument();
 		expect(within(pane("dark")).getByText("My workshop")).toBeInTheDocument();
+	});
+});
+
+describe("the background tint", () => {
+	it("is on by default, explained, and the preview follows it without saving", async () => {
+		const { user, db } = await open();
+		const box = tintBox();
+		expect(box).toBeChecked();
+		expect(box).toHaveAccessibleDescription(
+			/Los fondos, bordes y textos grises toman un matiz suave del acento/,
+		);
+		await user.clear(await accentBox());
+		await user.type(await accentBox(), "#d9480f");
+		const warm = resolveTheme("#d9480f").colors;
+		expect(paneVar("light", "--surface")).toBe(warm.light.surface);
+		expect(paneVar("dark", "--bg")).toBe(warm.dark.bg);
+		await user.click(box);
+		expect(box).not.toBeChecked();
+		const gray = resolveTheme("#d9480f", { tint: false }).colors;
+		expect(paneVar("light", "--surface")).toBe(gray.light.surface);
+		expect(paneVar("dark", "--bg")).toBe(gray.dark.bg);
+		expect(paneVar("light", "--surface")).not.toBe(warm.light.surface);
+		expect(writes(db)).toEqual([]);
+	});
+
+	it("saving it sends only the tint, and the published theme follows", async () => {
+		const { user, db } = await open();
+		await user.click(tintBox());
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(writes(db).at(-1)?.body).toEqual({ tintBackgrounds: false }),
+		);
+		expect(await screen.findByText("Guardado")).toBeInTheDocument();
+		expect(db.theme.tintBackgrounds).toBe(false);
+		expect(db.theme.colors).toEqual(
+			resolveTheme(db.theme.accent, { tint: false }).colors,
+		);
+		expect(tintBox()).not.toBeChecked();
+		expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+	});
+
+	it("a space shows the installation's choice while it inherits, and may choose its own", async () => {
+		const { user, db } = await renderApp("/w/acme/settings/appearance", {
+			db: {
+				...adminDb(),
+				workspaces: [makeWorkspace()],
+				theme: makeTheme({ accent: "#d9480f", tintBackgrounds: false }),
+			},
+		});
+		await accentBox();
+		const box = tintBox();
+		expect(box).not.toBeChecked();
+		expect(box).toHaveAccessibleDescription(
+			/Ahora usa lo que eligió la instalación/,
+		);
+		expect(paneVar("light", "--surface")).toBe(
+			resolveTheme("#d9480f", { tint: false }).colors.light.surface,
+		);
+		await user.click(box);
+		expect(box).toBeChecked();
+		expect(box).not.toHaveAccessibleDescription(/Ahora usa/);
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(writes(db).at(-1)?.body).toEqual({ tintBackgrounds: true }),
+		);
+		await waitFor(() =>
+			expect(db.workspaceThemes.w1?.colors).toEqual(
+				resolveTheme("#d9480f").colors,
+			),
+		);
 	});
 });
 
@@ -380,13 +456,19 @@ describe("a space's appearance", () => {
 		workspaces: [makeWorkspace()],
 		theme: makeTheme({ accent: "#2f6bd8" }),
 		workspaceAppearance: {
-			w1: { accent: "#aa3344", logoLightId: "own", logoDarkId: null },
+			w1: {
+				accent: "#aa3344",
+				logoLightId: "own",
+				logoDarkId: null,
+				tintBackgrounds: false,
+			},
 		},
 		brandAssets: { own: { workspaceId: "w1" } },
 		workspaceThemes: {
 			w1: makeTheme({
 				workspaceId: "w1",
 				accent: "#aa3344",
+				tintBackgrounds: false,
 				logo: { light: "/brand/own", dark: null },
 			}),
 		},
@@ -412,12 +494,13 @@ describe("a space's appearance", () => {
 			expect(writes(db).at(-1)).toMatchObject({
 				method: "PATCH",
 				path: "/workspaces/w1/appearance",
-				body: { accent: null, logoLightId: null },
+				body: { accent: null, logoLightId: null, tintBackgrounds: null },
 			}),
 		);
 		expect(writes(db).at(-1)?.body).toEqual({
 			accent: null,
 			logoLightId: null,
+			tintBackgrounds: null,
 		});
 		expect(db.workspaceThemes.w1).toBeUndefined();
 	});
@@ -534,6 +617,11 @@ describe("in English", () => {
 		});
 		expect(await screen.findByLabelText("Accent color")).toBeInTheDocument();
 		expect(screen.getByText("Light mode")).toBeInTheDocument();
+		expect(
+			screen.getByRole("checkbox", {
+				name: "Tint backgrounds with the accent",
+			}),
+		).toHaveAccessibleDescription(/Turn it off for neutral grays/);
 	});
 });
 
@@ -582,7 +670,12 @@ describe("round 1", () => {
 			db: {
 				...adminDb(),
 				workspaceAppearance: {
-					w1: { accent: "#aa3344", logoLightId: null, logoDarkId: null },
+					w1: {
+						accent: "#aa3344",
+						logoLightId: null,
+						logoDarkId: null,
+						tintBackgrounds: null,
+					},
 				},
 			},
 		});

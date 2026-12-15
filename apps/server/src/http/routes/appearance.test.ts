@@ -1,8 +1,9 @@
-import type {
-	BrandAssetDTO,
-	InstanceAppearance,
-	ThemeDTO,
-	WorkspaceAppearance,
+import {
+	type BrandAssetDTO,
+	type InstanceAppearance,
+	resolveTheme,
+	type ThemeDTO,
+	type WorkspaceAppearance,
 } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
@@ -56,6 +57,31 @@ describe("instance appearance (/admin/appearance)", () => {
 		expect(patch.body.theme.accent).toBe("#0a7a3c");
 		expect(patch.body.theme.logo.light).toBe(asset.url);
 		expect(patch.body.theme.version).toBe(read.body.theme.version + 1);
+	});
+
+	it("turns the background tint off and on; the theme's grays follow", async () => {
+		const { ana } = await boot();
+		const read = await ana.get<Pair<InstanceAppearance>>("/admin/appearance");
+		expect(read.body.appearance.tintBackgrounds).toBe(true);
+		expect(read.body.theme.tintBackgrounds).toBe(true);
+		const off = await ana.patch<Pair<InstanceAppearance>>("/admin/appearance", {
+			accent: "#d9480f",
+			tintBackgrounds: false,
+		});
+		expect(off.status).toBe(200);
+		expect(off.body.appearance.tintBackgrounds).toBe(false);
+		expect(off.body.theme.tintBackgrounds).toBe(false);
+		expect(off.body.theme.colors).toEqual(
+			resolveTheme("#d9480f", { tint: false }).colors,
+		);
+		const on = await ana.patch<Pair<InstanceAppearance>>("/admin/appearance", {
+			tintBackgrounds: true,
+		});
+		expect(on.body.appearance.accent).toBe("#d9480f");
+		expect(on.body.theme.colors).toEqual(resolveTheme("#d9480f").colors);
+		expect(
+			(await ana.patch("/admin/appearance", { tintBackgrounds: "yes" })).status,
+		).toBe(422);
 	});
 
 	it("a workspace admin who is not an instance admin gets 403 on every instance route", async () => {
@@ -241,6 +267,7 @@ describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 			accent: null,
 			logoLightId: null,
 			logoDarkId: null,
+			tintBackgrounds: null,
 		});
 		const up = await putBytes(
 			t,
@@ -258,6 +285,15 @@ describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 		expect(patch.body.appearance.accent).toBe("#aa3355");
 		expect(patch.body.theme.workspaceId).toBe(ws.id);
 		expect(patch.body.theme.logo.dark).toBe(asset.url);
+		const tint = await c.patch<Pair<WorkspaceAppearance>>(
+			`/workspaces/${ws.id}/appearance`,
+			{ tintBackgrounds: false },
+		);
+		expect(tint.body.appearance).toMatchObject({
+			accent: "#aa3355",
+			tintBackgrounds: false,
+		});
+		expect(tint.body.theme.tintBackgrounds).toBe(false);
 		// The slug names the workspace too.
 		const bySlug = await c.get<Pair<unknown> | WorkspaceAppearance>(
 			`/workspaces/${ws.slug}/appearance`,

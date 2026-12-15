@@ -2,7 +2,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { brandAssets } from "@ocicat/core";
-import { type BrandAssetDTO, OcicatJson, type ThemeDTO } from "@ocicat/shared";
+import {
+	type BrandAssetDTO,
+	OcicatJson,
+	resolveTheme,
+	type ThemeDTO,
+	themeToCss,
+} from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "../testing";
@@ -173,6 +179,24 @@ describe("GET /theme.css", () => {
 		expect(changed.status).toBe(200);
 		expect(changed.text).not.toBe(res.text);
 		expect(changed.res.headers.get("etag")).not.toBe(etag);
+	});
+
+	it("follows the background tint: plain grays when it is off", async () => {
+		const { anon, ana } = await boot();
+		await ana.patch("/admin/appearance", { accent: "#d9480f" });
+		const tinted = (await anon.get("/theme.css")).text;
+		const warm = resolveTheme("#d9480f").colors.light.surface;
+		expect(tinted).toContain(`--surface:${warm};`);
+		await ana.patch("/admin/appearance", { tintBackgrounds: false });
+		const plain = (await anon.get("/theme.css")).text;
+		expect(plain).toBe(
+			themeToCss(resolveTheme("#d9480f", { tint: false }).colors),
+		);
+		const surface = plain.match(
+			/--surface:#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2});/,
+		);
+		expect(surface?.[1]).toBe(surface?.[2]);
+		expect(surface?.[2]).toBe(surface?.[3]);
 	});
 
 	it("does not carry a workspace accent", async () => {

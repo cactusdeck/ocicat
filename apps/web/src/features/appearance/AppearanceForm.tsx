@@ -9,13 +9,14 @@ import {
 	type WeekStart,
 	type WorkspaceAppearance,
 } from "@ocicat/shared";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import {
 	useUpdateInstanceAppearance,
 	useUpdateWorkspaceAppearance,
 } from "../../api/appearance";
 import { useT } from "../../i18n";
 import { Button, Field, Input, Select, useToast } from "../../ui";
+import { CheckRow } from "../common/CheckRow";
 import { FormError } from "../common/FormError";
 import { SectionHeader } from "../common/SectionHeader";
 import { useFormErrors } from "../common/useFormErrors";
@@ -36,6 +37,8 @@ interface Draft {
 	logoDarkId: string | null;
 	faviconId: string | null;
 	loginImageId: string | null;
+	/** null = a space inherits the installation's choice. */
+	tintBackgrounds: boolean | null;
 	priorities: PrioritiesAppearance;
 	weekStartsOn: WeekStart;
 }
@@ -50,6 +53,7 @@ export type AppearanceScope =
 			inherited: {
 				name: string;
 				accent: string;
+				tintBackgrounds: boolean;
 				logo: { light: string | null; dark: string | null };
 				priorities: PrioritiesAppearance;
 			};
@@ -62,6 +66,7 @@ const FIELDS = [
 	"logoDarkId",
 	"faviconId",
 	"loginImageId",
+	"tintBackgrounds",
 	"priorities",
 	"weekStartsOn",
 	"file",
@@ -79,6 +84,7 @@ function draftOf(scope: AppearanceScope): Draft {
 		logoDarkId: scope.saved.logoDarkId,
 		faviconId: null,
 		loginImageId: null,
+		tintBackgrounds: scope.saved.tintBackgrounds,
 		priorities: scope.inherited.priorities,
 		weekStartsOn: 1,
 	};
@@ -102,6 +108,8 @@ function changes(
 		patch.logoLightId = draft.logoLightId;
 	if (draft.logoDarkId !== saved.logoDarkId)
 		patch.logoDarkId = draft.logoDarkId;
+	if (draft.tintBackgrounds !== saved.tintBackgrounds)
+		patch.tintBackgrounds = draft.tintBackgrounds;
 	if (scope.kind === "instance") {
 		const s = saved as InstanceAppearance;
 		if (draft.name !== s.name) patch.name = draft.name;
@@ -138,6 +146,10 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 	const inheritedAccent =
 		scope.kind === "workspace" ? scope.inherited.accent : null;
 	const effectiveAccent = draft.accent ?? inheritedAccent ?? "";
+	const effectiveTint =
+		draft.tintBackgrounds ??
+		(scope.kind === "workspace" ? scope.inherited.tintBackgrounds : true);
+	const tintHintId = useId();
 	const inheritedLogo =
 		scope.kind === "workspace" ? scope.inherited.logo : null;
 	const set = (over: Partial<Draft>) => setDraft((d) => ({ ...d, ...over }));
@@ -224,6 +236,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 			/>
 			<ThemePreview
 				accent={effectiveAccent}
+				tint={effectiveTint}
 				name={previewName}
 				logo={previewLogo}
 				priorities={draft.priorities}
@@ -262,6 +275,30 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 					}
 					onTextChange={setAccentText}
 				/>
+				<div className={styles.tint}>
+					<CheckRow
+						checked={effectiveTint}
+						onChange={(tintBackgrounds) => set({ tintBackgrounds })}
+						describedBy={
+							form.fieldErrors.tintBackgrounds
+								? `${tintHintId} ${tintHintId}-error`
+								: tintHintId
+						}
+					>
+						{t("appearance.tint")}
+					</CheckRow>
+					<p id={tintHintId} className={styles.tintHint}>
+						{t("appearance.tint.hint")}
+						{draft.tintBackgrounds === null
+							? ` ${t("appearance.tint.inherited")}`
+							: null}
+					</p>
+					{form.fieldErrors.tintBackgrounds ? (
+						<p id={`${tintHintId}-error`} className={styles.tintError}>
+							{form.fieldErrors.tintBackgrounds}
+						</p>
+					) : null}
+				</div>
 				<LogoField
 					key={`light-${epoch}`}
 					label={t("appearance.logoLight")}
@@ -336,6 +373,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 						<Button
 							disabled={
 								draft.accent === null &&
+								draft.tintBackgrounds === null &&
 								draft.logoLightId === null &&
 								draft.logoDarkId === null
 							}
@@ -343,6 +381,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 								set({
 									accent: null,
 									accentText: "",
+									tintBackgrounds: null,
 									logoLightId: null,
 									logoDarkId: null,
 								});

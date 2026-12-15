@@ -32,12 +32,16 @@ import { parseInput } from "./validate";
 
 /**
  * Everything but the name, which lives in its own `instance_name` setting. The
- * sign-in image came later: a value stored before it reads as none. The default
- * lives only on this reading side; the update input has none, or a partial
- * save would fill it in and remove the image.
+ * sign-in image and the background tint came later: a value stored before them
+ * reads as no image and tinted backgrounds (what it looked like). The defaults
+ * live only on this reading side; the update input has none, or a partial save
+ * would fill them in and undo what was chosen.
  */
 const StoredInstanceAppearance = InstanceAppearance.omit({ name: true }).extend(
-	{ loginImageId: InstanceAppearance.shape.loginImageId.default(null) },
+	{
+		loginImageId: InstanceAppearance.shape.loginImageId.default(null),
+		tintBackgrounds: InstanceAppearance.shape.tintBackgrounds.default(true),
+	},
 );
 type StoredInstanceAppearance = ReturnType<
 	typeof StoredInstanceAppearance.parse
@@ -49,14 +53,21 @@ const DEFAULTS: StoredInstanceAppearance = {
 	logoDarkId: null,
 	faviconId: null,
 	loginImageId: null,
+	tintBackgrounds: true,
 	priorities: DEFAULT_PRIORITY_APPEARANCE,
 	weekStartsOn: 1,
 };
+
+/** A space's appearance stored before the background tint existed inherits it. */
+const StoredWorkspaceAppearance = WorkspaceAppearance.extend({
+	tintBackgrounds: WorkspaceAppearance.shape.tintBackgrounds.default(null),
+});
 
 const NO_WORKSPACE_APPEARANCE: WorkspaceAppearance = {
 	accent: null,
 	logoLightId: null,
 	logoDarkId: null,
+	tintBackgrounds: null,
 };
 
 async function readSettings(db: DbOrTx) {
@@ -122,7 +133,7 @@ function workspaceFrom(
 		"workspace appearance",
 		raw,
 		(v) => {
-			const r = WorkspaceAppearance.safeParse(v);
+			const r = StoredWorkspaceAppearance.safeParse(v);
 			return r.success ? r.data : null;
 		},
 		NO_WORKSPACE_APPEARANCE,
@@ -157,7 +168,10 @@ function buildTheme(
 	own: WorkspaceAppearance | null,
 ): ThemeDTO {
 	const accent = own?.accent ?? base.accent;
-	const { colors, adjusted } = resolveTheme(accent);
+	const tintBackgrounds = own?.tintBackgrounds ?? base.tintBackgrounds;
+	const { colors, adjusted } = resolveTheme(accent, {
+		tint: tintBackgrounds,
+	});
 	// The logos go as a pair: a space with either logo of its own shows its own pair (the client
 	// falls back to its light logo in dark mode), never the installation's other logo.
 	const logos =
@@ -176,6 +190,7 @@ function buildTheme(
 		favicon: brandPath(base.faviconId),
 		// Always the installation's: a space has no sign-in screen of its own.
 		loginImage: brandPath(base.loginImageId),
+		tintBackgrounds,
 		priorities: base.priorities,
 		weekStartsOn: base.weekStartsOn,
 	};
