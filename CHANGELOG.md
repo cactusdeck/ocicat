@@ -189,6 +189,19 @@ only add columns. After updating:
   account cannot take every slot. An upload past its share gets "Too many uploads in progress"
   (429) and can be retried a few seconds later.
 
+### Changed
+
+- Profile: a content width for each person, in Settings > Profile. Pages keep a 960 px column
+  (1120 px for a task) by default; with Full width they use all the space next to the sidebar.
+  It adds one column to the profile (`users.content_width`).
+- Appearance: the tint of the backgrounds now follows the accent color, and an option turns the
+  tint off. Before, the backgrounds kept a fixed green hue whatever the accent.
+- Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
+  page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
+  do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;
+  the MCP delete switch no longer touches the workspace form's Save button; and the What's new
+  and Source code links in Administration use the accent color.
+
 ## 1.0.0 — 2026-12-14
 
 First release of Ocicat: work boards you host yourself, usable by people and by
