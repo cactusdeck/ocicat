@@ -230,6 +230,27 @@ describe("POST /oauth/register", () => {
 		expect(t.limits.register.size()).toBe(before);
 	});
 
+	it("a registration refused by the address limit gives the network its count back", async () => {
+		const t = await makeTestApp();
+		const body = { client_name: "X", redirect_uris: [REDIRECT] };
+		const from = (ip: string) => t.client({ origin: null, ip });
+		for (let i = 0; i < 20; i++)
+			expect(
+				(await from("198.51.100.60").post("/oauth/register", body)).status,
+			).toBe(201);
+		for (let i = 0; i < 40; i++)
+			expect(
+				(await from("198.51.100.60").post("/oauth/register", body)).status,
+			).toBe(429);
+		// The network has used 20 of its 60: two more addresses register 20 each.
+		for (const ip of ["198.51.100.61", "198.51.100.62"])
+			for (let i = 0; i < 20; i++)
+				expect((await from(ip).post("/oauth/register", body)).status).toBe(201);
+		expect(
+			(await from("198.51.100.63").post("/oauth/register", body)).status,
+		).toBe(429);
+	});
+
 	it("allows 60 registrations per network (IPv6 /48, IPv4 /24) per hour", async () => {
 		const t = await makeTestApp();
 		const body = { client_name: "X", redirect_uris: [REDIRECT] };
