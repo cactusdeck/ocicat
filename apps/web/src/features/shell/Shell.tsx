@@ -190,6 +190,8 @@ export default function Shell() {
 			: "/settings/profile";
 	const onSettings =
 		pathname.includes("/settings/") || pathname === "/settings/profile";
+	// Every tab of Administration (Pro adds its own) keeps the item marked, not only the first one.
+	const onAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
 	return (
 		<ShellContext.Provider value={value}>
@@ -297,14 +299,15 @@ export default function Shell() {
 									</span>
 								</Link>
 								{value.me.user.isInstanceAdmin ? (
-									<NavLink
+									<Link
 										to="/admin/people"
 										className={styles.link}
 										title={t("shell.nav.admin")}
+										aria-current={onAdmin ? "page" : undefined}
 									>
 										<UsersIcon />
 										<span className={styles.label}>{t("shell.nav.admin")}</span>
-									</NavLink>
+									</Link>
 								) : null}
 							</nav>
 							<ProjectNav />

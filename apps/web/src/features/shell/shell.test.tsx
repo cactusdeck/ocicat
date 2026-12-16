@@ -1,5 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { makeMember, makeUser } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 
 describe("shell", () => {
@@ -20,6 +21,21 @@ describe("shell", () => {
 		).toBeInTheDocument();
 		expect(document.title).toBe("Inicio · Acme · Ocicat");
 		await expectNoA11yViolations();
+	});
+
+	it("keeps Administración marked on every tab of Administration", async () => {
+		const ana = makeUser({ isInstanceAdmin: true });
+		const db = { users: [ana], members: { w1: [makeMember(ana, "admin")] } };
+		for (const tab of ["people", "appearance", "mail"]) {
+			await renderApp(`/admin/${tab}`, { db });
+			const nav = await screen.findByRole("navigation", { name: "Principal" });
+			await waitFor(() =>
+				expect(
+					within(nav).getByRole("link", { name: "Administración" }),
+				).toHaveAttribute("aria-current", "page"),
+			);
+			cleanup();
+		}
 	});
 
 	it("titles settings pages '<Page> · <Workspace> · Ocicat'", async () => {
