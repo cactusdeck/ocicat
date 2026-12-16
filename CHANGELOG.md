@@ -158,7 +158,11 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   makes room for the new one, instead of every new client being refused until the daily
   cleanup. Registrations are also limited per network (60 an hour per IPv4 /24 or IPv6 /48),
   besides the 20 an hour per address; a registration refused by the per-address limit does not
-  count toward its network's 60.
+  count toward its network's 60. The hour protects a sign-in that starts up to 50 minutes after
+  its registration. Its cost: about 1,000 registrations an hour (from 17 or more networks) are
+  enough to keep every client younger than an hour, and while that lasts new registrations are
+  refused, where about 3,000 an hour were needed with the earlier 20 minutes. Clients that are
+  already signed in are not affected.
 - File uploads (attachments, board backgrounds, imports, logos and the module): of the 4 uploads
   the installation reads at once, one person may now hold 2 and one workspace 3, so a single
   account cannot take every slot. An upload past its share gets "Too many uploads in progress"
