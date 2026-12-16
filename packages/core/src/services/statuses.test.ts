@@ -90,14 +90,14 @@ describe("createStatus / listStatuses", () => {
 		const { ctx, ana, project, byName } = await setupProject();
 		const names = async () =>
 			(await listStatuses(ctx, as(ana.id), project.id)).map((s) => s.name);
-		// Between En curso and En revisión.
+		// Between the two statuses in progress.
 		await createStatus(ctx, as(ana.id), project.id, {
 			name: "Bloqueado",
 			category: "started",
 			color: "red",
 			afterStatusId: byName("En curso").id,
 		});
-		// Before Por hacer, the first status of the board.
+		// Before the first status of the board.
 		await createStatus(ctx, as(ana.id), project.id, {
 			name: "Ideas",
 			category: "unstarted",
@@ -106,7 +106,7 @@ describe("createStatus / listStatuses", () => {
 		});
 		// Right after the last status of its group (the edge towards Done).
 		await createStatus(ctx, as(ana.id), project.id, {
-			name: "Por publicar",
+			name: "Ready to ship",
 			category: "started",
 			color: "blue",
 			afterStatusId: byName("En revisión").id,
@@ -117,7 +117,7 @@ describe("createStatus / listStatuses", () => {
 			"En curso",
 			"Bloqueado",
 			"En revisión",
-			"Por publicar",
+			"Ready to ship",
 			"Hecho",
 			"Cancelado",
 		]);
@@ -126,17 +126,17 @@ describe("createStatus / listStatuses", () => {
 	it("rejects an afterStatusId that would split or leave the category's group", async () => {
 		const { ctx, ana, project, byName, rejection } = await setupProject();
 		const tries = [
-			// A started status between Hecho and Cancelado: away from its group.
+			// A started status between the done and the canceled ones: away from its group.
 			{ category: "started", afterStatusId: byName("Hecho").id },
-			// A done status first, before Por hacer.
+			// A done status first, before the not started one.
 			{ category: "done", afterStatusId: null },
-			// A canceled status between En curso and En revisión: inside another group.
+			// A canceled status between the two in progress: inside another group.
 			{ category: "canceled", afterStatusId: byName("En curso").id },
 		] as const;
 		for (const [i, t] of tries.entries()) {
 			const e = await rejection(
 				createStatus(ctx, as(ana.id), project.id, {
-					name: `Fuera ${i}`,
+					name: `Outside ${i}`,
 					color: "blue",
 					...t,
 				}),
@@ -155,7 +155,7 @@ describe("createStatus / listStatuses", () => {
 		});
 		const e = await rejection(
 			createStatus(ctx, as(ana.id), project.id, {
-				name: "Ajeno",
+				name: "Foreign",
 				category: "started",
 				color: "blue",
 				afterStatusId: expectDefined(others[1], "other").id,
