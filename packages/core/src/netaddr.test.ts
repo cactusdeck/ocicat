@@ -33,6 +33,13 @@ const TABLE: Row[] = [
 	["255.255.255.255", "blocked"],
 	["240.0.0.1", "blocked"],
 	["192.0.0.192", "blocked"],
+	// routable but internal cloud platform endpoints
+	["168.63.129.16", "blocked"], // Azure platform (WireServer)
+	["168.63.129.15", "public"],
+	["168.63.129.17", "public"],
+	["::ffff:168.63.129.16", "blocked"],
+	["64:ff9b::a83f:8110", "blocked"],
+	["2a00:1234::a83f:8110", "blocked"],
 	// legacy IPv4 spellings (decimal, octal, hex, short forms)
 	["2130706433", "private"],
 	["0x7f000001", "private"],

@@ -115,6 +115,7 @@ function classifyV4(b: number[]): AddressClass {
 	if (a >= 224) return "blocked"; // multicast, reserved and broadcast
 	if (a === 169 && c === 254) return "blocked"; // link-local, cloud metadata
 	if (a === 100 && c === 100 && d === 100 && b[3] === 200) return "blocked"; // Alibaba metadata
+	if (a === 168 && c === 63 && d === 129 && b[3] === 16) return "blocked"; // Azure platform (WireServer)
 	if (a === 192 && c === 0 && d === 0) return "blocked"; // IETF protocol assignments
 	if (a === 198 && (c === 18 || c === 19)) return "blocked"; // benchmarking, 198.18.0.0/15
 	// Documentation: TEST-NET-1, TEST-NET-2, TEST-NET-3

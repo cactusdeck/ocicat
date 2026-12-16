@@ -67,6 +67,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   link-local or cloud metadata address is refused. Addresses in the local-use NAT64 range
   `64:ff9b:1::/48` are always refused. Public IPv6 hosts are not affected unless their address
   happens to have that shape with a private or internal IPv4 address in it.
+- Webhook addresses: `168.63.129.16`, the address through which Azure virtual machines reach
+  their platform services, is now refused like the other cloud metadata addresses, with or
+  without the **Local network** mark.
 
 ## 1.0.0 — 2026-12-14
 
