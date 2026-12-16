@@ -42,6 +42,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   someone did not get the mail, create the invitation again (it replaces the previous one).
   Administrators who want to be sure can revoke and send again the email invitations still
   pending from before this version.
+- A live connection (`/api/v1/realtime`) opened with a token now stays bound to the token
+  secret it opened with: when an MCP client refreshes its sign-in, which replaces that secret,
+  connections opened with the old secret close within a minute. Clients reconnect with their
+  current token, as they already do after a restart.
 
 ## 1.0.0 — 2026-12-14
 

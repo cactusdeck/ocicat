@@ -588,6 +588,19 @@ describe("tokenStillValid (for open connections)", () => {
 		expect(await tokenStillValid(ctx, "nope")).toBe(false);
 	});
 
+	it("with a hash, only while the token's secret is still that one (a rotation ends it)", async () => {
+		const { ctx, make } = await setup();
+		const t = await make();
+		const hash = await ctx.sha256(t.token);
+		expect(await tokenStillValid(ctx, t.id, undefined, hash)).toBe(true);
+		await ctx.db
+			.update(apiTokens)
+			.set({ hash: "0".repeat(64) })
+			.where(eq(apiTokens.id, t.id));
+		expect(await tokenStillValid(ctx, t.id)).toBe(true);
+		expect(await tokenStillValid(ctx, t.id, undefined, hash)).toBe(false);
+	});
+
 	it("false for a person removed from the workspace", async () => {
 		const { ctx, ana, make } = await setup();
 		const t = await make();

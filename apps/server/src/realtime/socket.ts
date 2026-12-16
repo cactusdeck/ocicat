@@ -49,7 +49,12 @@ export function bearerAuthenticator(
 		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "api" });
 		if (found?.actor.kind !== "user" || !found.actor.token) return null;
 		limits.token.hit(found.actor.token.id);
-		return { userId: found.actor.userId, token: found.actor.token };
+		return {
+			userId: found.actor.userId,
+			token: found.actor.token,
+			// Bound to this secret: a rotated token closes the connection.
+			tokenHash: await ctx.sha256(raw),
+		};
 	};
 }
 

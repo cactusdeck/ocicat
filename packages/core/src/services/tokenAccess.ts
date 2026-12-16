@@ -1,3 +1,4 @@
+import { tokensEqual } from "@ocicat/shared";
 import { and, eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { apiTokens, memberships, oauthClients, users } from "../db/schema";
@@ -65,17 +66,21 @@ export function isLive(record: TokenRecord, now: number): boolean {
 /**
  * Fresh and uncached: whether the token still opens the door right now. Open
  * connections (MCP, live channel) ask this again from time to time; pass
- * `userId` to also require that the token belongs to that person.
+ * `userId` to also require that the token belongs to that person, and
+ * `hash` (of the secret a connection opened with) to require that the secret
+ * is still the same: an OAuth refresh rotates it on the same token.
  */
 export async function tokenStillValid(
 	ctx: Ctx,
 	tokenId: string,
 	userId?: string,
+	hash?: string,
 ): Promise<boolean> {
 	const record = await loadTokenById(ctx.db, tokenId);
 	return (
 		record !== null &&
 		(userId === undefined || record.token.userId === userId) &&
+		(hash === undefined || tokensEqual(record.token.hash, hash)) &&
 		isLive(record, ctx.now())
 	);
 }

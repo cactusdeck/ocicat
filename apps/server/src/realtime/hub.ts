@@ -61,10 +61,20 @@ export const CLOSE = {
 const MAX_PENDING_JOBS = 1000;
 const MESSAGE_WINDOW_MS = 10_000;
 
-/** A cookie session (`sessionId`) or a Bearer token (`token`, no session): exactly one. */
+/**
+ * A cookie session (`sessionId`) or a Bearer token (`token`, no session):
+ * exactly one. A token connection keeps the hash of the secret it opened
+ * with: once the secret changes (an OAuth refresh rotates it on the same
+ * token), the connection goes.
+ */
 export type Identity =
 	| { userId: string; sessionId: string; token?: undefined }
-	| { userId: string; sessionId?: undefined; token: ActorToken };
+	| {
+			userId: string;
+			sessionId?: undefined;
+			token: ActorToken;
+			tokenHash: string;
+	  };
 
 export interface HubOptions {
 	/** Clock (default `ctx.now`). */
@@ -125,6 +135,8 @@ interface Conn {
 	sessionId: string | null;
 	/** Set for a token connection: what it may read is narrowed by it. */
 	token: ActorToken | undefined;
+	/** The hash of the token secret the connection opened with. */
+	tokenHash: string | undefined;
 	link: Link;
 	/** What the person asked to watch (set on arrival; the job that checks it follows). */
 	wantWorkspace: string | null;
@@ -314,7 +326,12 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 	/** Why a connection that failed its check has to go: its token, its session or its access. */
 	const lostBecause = async (conn: Conn): Promise<ByeReason> => {
 		if (conn.token)
-			return (await tokenStillValid(ctx, conn.token.id, conn.userId))
+			return (await tokenStillValid(
+				ctx,
+				conn.token.id,
+				conn.userId,
+				conn.tokenHash,
+			))
 				? "access"
 				: "token";
 		return conn.sessionId !== null &&
@@ -325,7 +342,13 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 
 	/** The connection's own check against what it may watch: a token is judged with its scope, never as its person. */
 	const allowedIn = (conn: Conn, workspaceId: string): Promise<boolean> =>
-		audience.stillAllowed(conn.userId, workspaceId, conn.sessionId, conn.token);
+		audience.stillAllowed(
+			conn.userId,
+			workspaceId,
+			conn.sessionId,
+			conn.token,
+			conn.tokenHash,
+		);
 
 	/** Whether the connection may stay; if not, says bye (token, session or access) and closes. */
 	const stillAllowed = async (conn: Conn): Promise<boolean> => {
@@ -580,6 +603,7 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 				userId: identity.userId,
 				sessionId: identity.sessionId ?? null,
 				token: identity.token,
+				tokenHash: identity.token ? identity.tokenHash : undefined,
 				link,
 				wantWorkspace: null,
 				workspaceId: null,

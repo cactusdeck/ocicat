@@ -315,13 +315,15 @@ export interface Audience {
 	 * of an existing workspace). A connection made with a token passes `token`
 	 * (and no session): then the token must still be live (not revoked, not
 	 * expired, its person enabled and in the workspace) and belong to this
-	 * workspace, instead of a session.
+	 * workspace, instead of a session; with `tokenHash` its secret must also
+	 * still be the one the connection opened with.
 	 */
 	stillAllowed(
 		userId: string,
 		workspaceId: string,
 		sessionId: string | null,
 		token?: ActorToken,
+		tokenHash?: string,
 	): Promise<boolean>;
 }
 
@@ -533,11 +535,12 @@ export function createAudience(
 				? { scope, workspaceId, projectId }
 				: null;
 		},
-		async stillAllowed(userId, workspaceId, sessionId, token) {
+		async stillAllowed(userId, workspaceId, sessionId, token, tokenHash) {
 			if (token) {
 				// A token connection has no session: the token itself must still be live.
 				if (token.workspaceId !== workspaceId) return false;
-				if (!(await tokenStillValid(ctx, token.id, userId))) return false;
+				if (!(await tokenStillValid(ctx, token.id, userId, tokenHash)))
+					return false;
 			} else if (
 				sessionId === null ||
 				!(await sessionValid(ctx, sessionId, userId))

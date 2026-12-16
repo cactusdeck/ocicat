@@ -152,6 +152,27 @@ describe("live connection with a Bearer token", () => {
 		expect(s.byes()).toEqual(["token"]);
 	});
 
+	it("a connection is bound to the secret it opened with: once the token's secret changes (an OAuth refresh rotates it in place), revalidation closes it", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const s = await connectToken(r, tok.token);
+		r.rt.hub.revalidate();
+		// Still the same secret: the connection stays.
+		await flipTask(r, r.open.id, (await openTask(r)).id);
+		await waitUntil(() => s.eventsOf("task").length > 0);
+		// Same row, new secret and a later expiry, as a refresh leaves it.
+		await r.t.ctx.db
+			.update(apiTokens)
+			.set({
+				hash: "0".repeat(64),
+				expiresAt: r.t.ctx.now() + 60 * 60_000,
+			})
+			.where(eq(apiTokens.id, tok.id));
+		r.rt.hub.revalidate();
+		await s.closed();
+		expect(s.byes()).toEqual(["token"]);
+	});
+
 	it("deactivating the person, taking them out of the workspace or expiring the token closes it on revalidation", async () => {
 		const r = await bootRealtime();
 		const expiring = await mintToken(r.bea.client, r.ws.id, {
