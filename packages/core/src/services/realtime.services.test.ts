@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import { projects, taskLabels, tasks, users } from "../db/schema";
 import {
+	invitationLink,
 	seedLabel,
 	seedMembership,
 	seedTask,
@@ -780,7 +781,7 @@ describe("people, teams, invitations and admin announce access changes", () => {
 			teamIds: [team.id],
 		});
 		expect(w.ctx.published).toEqual([]);
-		const token = inv.url.split("/invite/")[1] ?? "";
+		const token = invitationLink(w.ctx, inv).split("/invite/")[1] ?? "";
 		w.ctx.published.splice(0);
 		const res = await acceptInvitation(w.ctx, null, token, {
 			name: `${SECRET} Newcomer`,
@@ -806,13 +807,14 @@ describe("people, teams, invitations and admin announce access changes", () => {
 	it("accepting an invitation with a session, and a provider sign-up, announce the new member; a plain provider login does not", async () => {
 		const w = await world();
 		const mk = async (email: string) =>
-			(
+			invitationLink(
+				w.ctx,
 				await createInvitation(w.ctx, w.actor, w.ws.id, {
 					email,
 					role: "member",
 					teamIds: [],
-				})
-			).url.split("/invite/")[1] ?? "";
+				}),
+			).split("/invite/")[1] ?? "";
 		const carlos = await seedMemberless(w, "carlos@ocicat.test");
 		w.ctx.published.splice(0);
 		await acceptInvitation(

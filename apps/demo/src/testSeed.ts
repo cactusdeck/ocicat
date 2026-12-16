@@ -40,10 +40,17 @@ export async function makeTestSeed(): Promise<TestSeed> {
 		role: "member",
 		teamIds: [],
 	});
+	// A mailed invitation never hands its link back: it is in the mail.
+	const link =
+		url ??
+		ctx.sent
+			.find((m) => m.to === BRUNO.email)
+			?.text.match(/\/invite\/\S+/)?.[0] ??
+		"";
 	const accepted = await acceptInvitation(
 		ctx,
 		null,
-		url.split("/").pop() ?? "",
+		link.split("/").pop() ?? "",
 		{
 			name: BRUNO.name,
 			password: "a demo password",

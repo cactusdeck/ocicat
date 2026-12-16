@@ -211,7 +211,7 @@ const en: Record<keyof typeof es, string> = {
 	"invitations.noMail":
 		"This {app} has no email set up: share the link yourself.",
 	"invitations.mailed":
-		"We emailed the link to {email}. You can also share it yourself.",
+		"We emailed the link to {email}. Only that address receives it.",
 	"invitations.another": "Invite someone else",
 	"workspace.title": "Workspace",
 	"workspace.description": "The name and address of this workspace.",

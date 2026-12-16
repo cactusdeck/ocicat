@@ -529,6 +529,27 @@ export async function seedInvitation(
 	return { ...row, token };
 }
 
+/**
+ * The link of a new invitation (`createInvitation`'s answer): the one handed
+ * back, or else, since a mailed invitation never hands it back, the one in
+ * the newest mail to its address among `sent`.
+ */
+export function invitationLink(
+	ctx: { sent: readonly { to: string; text: string }[] },
+	res: { url: string | null; invitation: { email: string | null } },
+): string {
+	return (
+		res.url ??
+		expectDefined(
+			[...ctx.sent]
+				.reverse()
+				.find((m) => m.to === res.invitation.email)
+				?.text.match(/https:\/\/\S+\/invite\/\S+/)?.[0],
+			"mailed invitation link",
+		)
+	);
+}
+
 /** Waits until `count` mails reached the test mailer (password-reset mail is sent in the background). */
 export async function waitForMail(
 	ctx: { sent: readonly unknown[] },

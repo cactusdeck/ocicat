@@ -355,7 +355,10 @@ function InviteDialog({
 							? t("invitations.createdFor", { email: sentTo })
 							: t("invitations.createdLink")}
 					</p>
-					<CopyLink url={result.url} label={t("invitations.linkLabel")} />
+					{/* A mailed invitation's link reaches only the address it was sent to. */}
+					{result.url !== null ? (
+						<CopyLink url={result.url} label={t("invitations.linkLabel")} />
+					) : null}
 					{sentTo && !result.emailed ? (
 						<Notice>
 							{t("invitations.noMail")}

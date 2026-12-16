@@ -2002,7 +2002,11 @@ export function handlersFor(db: FakeDb) {
 				return HttpResponse.json(
 					{
 						invitation,
-						url: `http://localhost/invite/tok-${invitation.id}`,
+						// Like the server: a mailed invitation's link is not handed back.
+						url:
+							b.email && db.emailed
+								? null
+								: `http://localhost/invite/tok-${invitation.id}`,
 						emailed: Boolean(b.email) && db.emailed,
 					},
 					{ status: 201 },

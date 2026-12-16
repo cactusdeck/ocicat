@@ -513,11 +513,11 @@ export function useCreateInvitation(ws: string) {
 	return useMutation({
 		mutationFn: async (input: CreateInvitationInput) =>
 			checked(
-				await api<{ invitation: InvitationDTO; url: string; emailed: boolean }>(
-					"POST",
-					`/workspaces/${encodeURIComponent(ws)}/invitations`,
-					input,
-				),
+				await api<{
+					invitation: InvitationDTO;
+					url: string | null;
+					emailed: boolean;
+				}>("POST", `/workspaces/${encodeURIComponent(ws)}/invitations`, input),
 				(s) => ({
 					parse: (value) => {
 						const v = value as {
@@ -526,7 +526,11 @@ export function useCreateInvitation(ws: string) {
 							emailed?: unknown;
 						};
 						s.InvitationDTO.parse(v.invitation);
-						if (typeof v.url !== "string" || typeof v.emailed !== "boolean") {
+						// The link comes back exactly when nobody was mailed.
+						if (
+							typeof v.emailed !== "boolean" ||
+							(v.emailed ? v.url !== null : typeof v.url !== "string")
+						) {
 							fail("invitation");
 						}
 					},

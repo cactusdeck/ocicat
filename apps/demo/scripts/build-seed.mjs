@@ -296,6 +296,8 @@ async function seedOne(language, T, base, now) {
 		email: PEOPLE.bruno.email,
 		role: "member",
 	});
+	// The demo server has no mail: the link comes back (a mailed one would not).
+	if (!invited.url) throw new Error("the invitation was mailed: no link");
 	const bruno = client(base);
 	await bruno.post(
 		`/invitations/by-token/${invited.url.split("/").pop()}/accept`,

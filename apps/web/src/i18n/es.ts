@@ -218,7 +218,7 @@ const es = {
 	"invitations.noMail":
 		"Este {app} no tiene correo configurado: comparte tú el enlace.",
 	"invitations.mailed":
-		"Le enviamos el enlace a {email}. También puedes compartirlo tú.",
+		"Le enviamos el enlace a {email}. Solo llega a esa dirección.",
 	"invitations.another": "Invitar a otra persona",
 	"workspace.title": "Espacio",
 	"workspace.description": "El nombre y la dirección de este espacio.",

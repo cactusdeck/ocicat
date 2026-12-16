@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProviderClient, ProviderIdentity } from "../../oauth/providers";
 import { TEST_PUBLIC_URL } from "../../testing";
 import {
+	type CreatedInvitation,
+	invitationToken,
 	makeTestApp,
 	SETUP_BODY,
 	TEST_SESSION_COOKIE,
@@ -377,12 +379,12 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			workspaces: { workspace: { slug: string } }[];
 		}>("/auth/me");
 		const slug = ws.body.workspaces[0]?.workspace.slug;
-		const inv = await owner.post<{ url: string }>(
+		const inv = await owner.post<CreatedInvitation>(
 			`/workspaces/${slug}/invitations`,
 			{ email: "newcomer@example.com", role: "member", teamIds: [] },
 		);
 		expect(inv.status).toBe(201);
-		const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+		const token = invitationToken(t.ctx, inv.body);
 
 		const { c, state } = await begin(t, `?invite=${token}`);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
@@ -407,11 +409,11 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			workspaces: { workspace: { slug: string } }[];
 		}>("/auth/me");
 		const slug = ws.body.workspaces[0]?.workspace.slug;
-		const inv = await owner.post<{ url: string }>(
+		const inv = await owner.post<CreatedInvitation>(
 			`/workspaces/${slug}/invitations`,
 			{ role: "member", teamIds: [] },
 		);
-		const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+		const token = invitationToken(t.ctx, inv.body);
 		const { c, state } = await begin(t, `?invite=${token}&locale=en`);
 		await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		const me = await c.get<{ user: { locale: string } }>("/auth/me");
@@ -434,11 +436,11 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			workspaces: { workspace: { slug: string } }[];
 		}>("/auth/me");
 		const slug = ws.body.workspaces[0]?.workspace.slug;
-		const inv = await owner.post<{ url: string }>(
+		const inv = await owner.post<CreatedInvitation>(
 			`/workspaces/${slug}/invitations`,
 			{ role: "member", teamIds: [] },
 		);
-		const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+		const token = invitationToken(t.ctx, inv.body);
 		const { c, state } = await begin(t, `?invite=${token}&locale=fr`);
 		await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		const me = await c.get<{ user: { locale: string } }>("/auth/me");
@@ -508,11 +510,11 @@ describe("GET /auth/oauth/:provider/callback", () => {
 				workspaces: { workspace: { slug: string } }[];
 			}>("/auth/me");
 			const slug = ws.body.workspaces[0]?.workspace.slug;
-			const inv = await ana.post<{ url: string }>(
+			const inv = await ana.post<CreatedInvitation>(
 				`/workspaces/${slug}/invitations`,
 				{ email: EVA.email, role: "member", teamIds: [] },
 			);
-			const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+			const token = invitationToken(t.ctx, inv.body);
 			const joined = await begin(t, `?invite=${token}`);
 			await joined.c.get(`${CALLBACK}?code=abc&state=${joined.state}`);
 			const evaMe = await joined.c.get<{ user: { email: string } }>("/auth/me");
@@ -582,7 +584,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 				workspaces: { workspace: { slug: string } }[];
 			}>("/auth/me");
 			const slug = me.body.workspaces[0]?.workspace.slug;
-			const inv = await owner.post<{ url: string }>(
+			const inv = await owner.post<CreatedInvitation>(
 				`/workspaces/${slug}/invitations`,
 				{
 					role: "member",
@@ -590,7 +592,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 					...body,
 				},
 			);
-			return inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+			return invitationToken(t.ctx, inv.body);
 		}
 
 		it("an existing account is sent to the invite page, never joined by the link alone", async () => {

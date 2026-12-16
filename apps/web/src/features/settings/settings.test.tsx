@@ -275,10 +275,19 @@ describe("invitations", () => {
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear invitación" }),
 		);
-		await within(dialog).findByDisplayValue(/\/invite\/tok-/);
+		expect(
+			await within(dialog).findByText(
+				"Le enviamos el enlace a nora@example.com. Solo llega a esa dirección.",
+			),
+		).toBeInTheDocument();
 		expect(
 			within(dialog).queryByText(/no tiene correo configurado/),
 		).not.toBeInTheDocument();
+		// Only the mail carries the link: nothing to copy here.
+		expect(
+			within(dialog).queryByRole("textbox", { name: "Enlace de invitación" }),
+		).not.toBeInTheDocument();
+		expect(within(dialog).queryByText(/\/invite\//)).not.toBeInTheDocument();
 	});
 
 	it("creates an open link with a role and teams, never admin", async () => {

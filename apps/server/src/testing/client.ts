@@ -212,6 +212,30 @@ const offline: WebhookPost = async () => {
 	throw new Error("no network in tests");
 };
 
+/** What creating an invitation answers, as far as tests need it. */
+export type CreatedInvitation = {
+	url: string | null;
+	invitation: { email: string | null };
+};
+
+/**
+ * The token of a new invitation: from the link handed back, or else (a
+ * mailed invitation never hands it back) from the newest mail to its address.
+ */
+export function invitationToken(
+	ctx: { sent: readonly { to: string; text: string }[] },
+	created: CreatedInvitation,
+): string {
+	const url =
+		created.url ??
+		[...ctx.sent]
+			.reverse()
+			.find((m) => m.to === created.invitation.email)
+			?.text.match(/https:\/\/\S+\/invite\/\S+/)?.[0];
+	if (!url) throw new Error("no invitation link came back or was mailed");
+	return url.slice(url.lastIndexOf("/") + 1);
+}
+
 /** A full app on a fresh test database, with a controllable rate-limit clock. */
 export async function makeTestApp(
 	configOverrides: Partial<Config> = {},
@@ -292,12 +316,16 @@ export async function makeTestApp(
 		client,
 		async addMember({ workspace, inviterId, email, name, role, ip }) {
 			const inviter = { kind: "user", userId: inviterId, via: "web" } as const;
-			const { url } = await createInvitation(ctx, inviter, workspace, {
-				email,
-				role: role ?? "member",
-				teamIds: [],
+			const { url: handedBack } = await createInvitation(
+				ctx,
+				inviter,
+				workspace,
+				{ email, role: role ?? "member", teamIds: [] },
+			);
+			const token = invitationToken(ctx, {
+				url: handedBack,
+				invitation: { email: email.toLowerCase() },
 			});
-			const token = url.slice(url.lastIndexOf("/") + 1);
 			const accepted = await acceptInvitation(ctx, null, token, {
 				name: name ?? email.split("@")[0] ?? "Person",
 				password: SETUP_BODY.password,

@@ -3,7 +3,9 @@ import { buildCtx } from "../ctx";
 import { openDatabase } from "../db";
 import { testConfig } from "../testing";
 import {
+	type CreatedInvitation,
 	createClient,
+	invitationToken,
 	makeTestApp,
 	SETUP_BODY,
 	TEST_SESSION_COOKIE,
@@ -23,11 +25,11 @@ describe("accounts journey over HTTP", () => {
 		const me = await ana.get<{ user: { email: string } }>("/auth/me");
 		expect(me.body.user.email).toBe(SETUP_BODY.email);
 
-		const invite = await ana.post<{ url: string }>(
+		const invite = await ana.post<CreatedInvitation>(
 			`/workspaces/${setup.body.workspace.slug}/invitations`,
 			{ role: "member" },
 		);
-		const token = invite.body.url.slice(invite.body.url.lastIndexOf("/") + 1);
+		const token = invitationToken(t.ctx, invite.body);
 
 		const bea = t.client({ ip: "198.51.100.2" });
 		const accepted = await bea.post(`/invitations/by-token/${token}/accept`, {
@@ -45,13 +47,11 @@ describe("accounts journey over HTTP", () => {
 			["bea@example.com", "member"],
 		]);
 		// An email invitation is single-use (open links stay valid until revoked).
-		const named = await ana.post<{ url: string }>(
+		const named = await ana.post<CreatedInvitation>(
 			`/workspaces/${setup.body.workspace.slug}/invitations`,
 			{ email: "carla@example.com", role: "member" },
 		);
-		const namedToken = named.body.url.slice(
-			named.body.url.lastIndexOf("/") + 1,
-		);
+		const namedToken = invitationToken(t.ctx, named.body);
 		const carla = t.client({ ip: "198.51.100.3" });
 		expect(
 			(
@@ -104,12 +104,12 @@ describe("accounts journey over HTTP", () => {
 		keep(await ana.get("/workspaces"));
 		keep(await ana.get(`/workspaces/${slug}`));
 		const invite = keep(
-			await ana.post<{ url: string }>(`/workspaces/${slug}/invitations`, {
+			await ana.post<CreatedInvitation>(`/workspaces/${slug}/invitations`, {
 				role: "member",
 			}),
 		);
 		keep(await ana.get(`/workspaces/${slug}/invitations`));
-		const token = invite.body.url.slice(invite.body.url.lastIndexOf("/") + 1);
+		const token = invitationToken(t.ctx, invite.body);
 		keep(await t.client().get(`/invitations/by-token/${token}`));
 		const bea = t.client({ ip: "198.51.100.2" });
 		const accepted = keep(

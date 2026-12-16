@@ -232,10 +232,12 @@ export async function ensurePerson(
 			data: { email: person.email, password: PASSWORD },
 		});
 		if (!login.ok()) {
-			const { url } = await admin.post<{ url: string }>(
+			const { url } = await admin.post<{ url: string | null }>(
 				`/workspaces/${workspaceSlug}/invitations`,
 				{ email: person.email, role },
 			);
+			// The link comes back only when no mail went out (mail not set up yet).
+			if (!url) throw new Error("ensurePerson: the invitation was mailed");
 			const token = url.split("/").pop();
 			await own.post(`/invitations/by-token/${token}/accept`, {
 				name: person.name,

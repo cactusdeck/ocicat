@@ -74,6 +74,7 @@ const loginRequired = () =>
 /**
  * Accepting proves the address only when the token reached it by mail
  * (`emailed_at`); a link the admin handed over could have reached anyone.
+ * `createInvitation` never hands the link of a mailed invitation back.
  */
 const provesEmail = (inv: InvitationRow): boolean =>
 	inv.email !== null && inv.emailedAt !== null;
@@ -180,12 +181,22 @@ function invitationMessage(
 	};
 }
 
+/**
+ * Creates an invitation and mails it when it has an address and mail works.
+ * `url` (it carries the token) comes back only when nobody was mailed: the
+ * link of a mailed invitation reaches the address alone, which is what lets
+ * accepting it prove the address.
+ */
 export async function createInvitation(
 	ctx: Ctx,
 	actor: Actor,
 	wsRef: string,
 	input: CreateInvitationInput,
-): Promise<{ invitation: InvitationDTO; url: string; emailed: boolean }> {
+): Promise<{
+	invitation: InvitationDTO;
+	url: string | null;
+	emailed: boolean;
+}> {
 	const data = parseInput(CreateInvitationInputSchema, input);
 	const token = ctx.randomToken();
 	const tokenHash = await ctx.sha256(token);
@@ -328,7 +339,11 @@ export async function createInvitation(
 			ctx.log.warn("The sending of an invitation could not be recorded"),
 		);
 	}
-	return { invitation: toInvitationDTO(row), url, emailed };
+	return {
+		invitation: toInvitationDTO(row),
+		url: emailed ? null : url,
+		emailed,
+	};
 }
 
 export async function listInvitations(

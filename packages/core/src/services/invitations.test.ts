@@ -12,6 +12,7 @@ import {
 } from "../db/schema";
 import {
 	expectDefined,
+	invitationLink,
 	seedInvitation,
 	seedMembership,
 	seedSetup,
@@ -35,6 +36,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const PW = "a long enough password";
 const tokenFrom = (url: string) =>
 	expectDefined(url.split("/invite/")[1], "invite token");
+const linkOf = invitationLink;
 const userActor = (userId: string): Actor => ({
 	kind: "user",
 	userId,
@@ -69,7 +71,7 @@ describe("createInvitation", () => {
 			teamIds: [],
 		});
 		expect(res.emailed).toBe(true);
-		expect(res.url).toMatch(/^https:\/\/ocicat\.test\/invite\/.+/);
+		expect(res.url).toBeNull();
 		expect(res.invitation.email).toBe("ana2@team.com");
 		expect(res.invitation.expiresAt).toBe(ctx.now() + 7 * DAY);
 		await Promise.resolve();
@@ -77,8 +79,9 @@ describe("createInvitation", () => {
 		const mail = expectDefined(ctx.sent[0]);
 		expect(mail.to).toBe("ana2@team.com");
 		expect(mail.subject).toBe("Ana te invitó a Team Acme en Ocicat");
-		expect(mail.text).toContain(res.url);
-		expect(mail.html).toContain(res.url);
+		const link = linkOf(ctx, res);
+		expect(link).toMatch(/^https:\/\/ocicat\.test\/invite\/.+/);
+		expect(mail.html).toContain(link);
 	});
 
 	it("the mail is the installation's branded layout, with the link as its button", async () => {
@@ -95,10 +98,11 @@ describe("createInvitation", () => {
 		});
 		const mail = expectDefined(ctx.sent[0]);
 		expect(mail.html).toContain("Acme &lt;HQ&gt;");
-		expect(mail.html).toContain(`href="${res.url}"`);
+		const link = linkOf(ctx, res);
+		expect(mail.html).toContain(`href="${link}"`);
 		expect(mail.html).toContain("Enviado con Ocicat");
 		expect(mail.text).toContain("Enviado con Ocicat");
-		expect(mail.text.match(/https:\/\/\S+/)?.[0]).toBe(res.url);
+		expect(mail.text.match(/https:\/\/\S+/)?.[0]).toBe(link);
 	});
 
 	it("stores only the token hash", async () => {
@@ -109,8 +113,8 @@ describe("createInvitation", () => {
 			teamIds: [],
 		});
 		const [row] = await ctx.db.select().from(invitations);
-		expect(row?.tokenHash).toBe(await ctx.sha256(tokenFrom(res.url)));
-		expect(JSON.stringify(row)).not.toContain(tokenFrom(res.url));
+		expect(row?.tokenHash).toBe(await ctx.sha256(tokenFrom(linkOf(ctx, res))));
+		expect(JSON.stringify(row)).not.toContain(tokenFrom(linkOf(ctx, res)));
 	});
 
 	it("uses English when the inviter's locale is en", async () => {
@@ -130,6 +134,36 @@ describe("createInvitation", () => {
 		expect(expectDefined(ctx.sent[0]).subject).toBe(
 			"Luz invited you to Casa on Ocicat",
 		);
+	});
+
+	it("never hands the link of a mailed invitation back to whoever invites: only the mail has it", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const res = await createInvitation(ctx, admin, ws.id, {
+			email: "x@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		expect(res.emailed).toBe(true);
+		expect(res.url).toBeNull();
+		expect(JSON.stringify(res)).not.toContain("/invite/");
+		expect(expectDefined(ctx.sent[0]).text).toMatch(
+			/https:\/\/ocicat\.test\/invite\/\S+/,
+		);
+	});
+
+	it("hands the link back when the mail did not go out or there is no address", async () => {
+		const ctx = await createTestCtx({ mailer: null });
+		const { admin, ws } = await setupAdmin(ctx);
+		for (const email of ["x@y.co", undefined]) {
+			const res = await createInvitation(ctx, admin, ws.id, {
+				...(email ? { email } : {}),
+				role: "member",
+				teamIds: [],
+			});
+			expect(res.emailed).toBe(false);
+			expect(res.url).toMatch(/^https:\/\/ocicat\.test\/invite\/.+/);
+		}
 	});
 
 	it("without a mailer: emailed false", async () => {
@@ -224,7 +258,7 @@ describe("createInvitation", () => {
 			await vi.advanceTimersByTimeAsync(10_001);
 			const res = await p;
 			expect(res.emailed).toBe(false);
-			await previewInvitation(ctx, tokenFrom(res.url));
+			await previewInvitation(ctx, tokenFrom(linkOf(ctx, res)));
 		} finally {
 			vi.useRealTimers();
 		}
@@ -283,11 +317,12 @@ describe("createInvitation", () => {
 		const { admin, ws } = await setupAdmin(ctx);
 		const input = { email: "new@y.co", role: "member" as const, teamIds: [] };
 		const first = await createInvitation(ctx, admin, ws.id, input);
+		const firstLink = linkOf(ctx, first);
 		const second = await createInvitation(ctx, admin, ws.id, input);
 		const list = await listInvitations(ctx, admin, ws.id);
 		expect(list.map((i) => i.id)).toEqual([second.invitation.id]);
-		await expectError(previewInvitation(ctx, tokenFrom(first.url)), "expired");
-		await previewInvitation(ctx, tokenFrom(second.url));
+		await expectError(previewInvitation(ctx, tokenFrom(firstLink)), "expired");
+		await previewInvitation(ctx, tokenFrom(linkOf(ctx, second)));
 	});
 
 	it("unknown workspace is not_found", async () => {
@@ -324,7 +359,7 @@ describe("listInvitations / revokeInvitation", () => {
 		expect((await listInvitations(ctx, admin, ws.id)).map((i) => i.id)).toEqual(
 			[b.invitation.id, a.invitation.id],
 		);
-		await acceptInvitation(ctx, null, tokenFrom(a.url), {
+		await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, a)), {
 			name: "A",
 			password: PW,
 		});
@@ -342,7 +377,7 @@ describe("listInvitations / revokeInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		await acceptInvitation(ctx, null, tokenFrom(o.url), {
+		await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, o)), {
 			email: "q@y.co",
 			name: "Q",
 			password: PW,
@@ -405,7 +440,9 @@ describe("previewInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		expect(await previewInvitation(ctx, tokenFrom(withAcct.url))).toEqual({
+		expect(
+			await previewInvitation(ctx, tokenFrom(linkOf(ctx, withAcct))),
+		).toEqual({
 			workspaceName: "Team Acme",
 			inviterName: "Ana",
 			email: u.email,
@@ -416,7 +453,9 @@ describe("previewInvitation", () => {
 			role: "guest",
 			teamIds: [],
 		});
-		expect(await previewInvitation(ctx, tokenFrom(open.url))).toMatchObject({
+		expect(
+			await previewInvitation(ctx, tokenFrom(linkOf(ctx, open))),
+		).toMatchObject({
 			email: null,
 			role: "guest",
 			accountExists: false,
@@ -450,25 +489,31 @@ describe("previewInvitation", () => {
 		const used = await mk("u@y.co");
 		const live = await mk("l@y.co");
 		await revokeInvitation(ctx, admin, rev.invitation.id);
-		await acceptInvitation(ctx, null, tokenFrom(used.url), {
+		await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, used)), {
 			name: "U",
 			password: PW,
 		});
 		// Before any time passes: revoked and used are already dead, live is not.
 		for (const r of [rev, used]) {
-			await expectError(previewInvitation(ctx, tokenFrom(r.url)), "expired");
 			await expectError(
-				acceptInvitation(ctx, null, tokenFrom(r.url), acceptInput),
+				previewInvitation(ctx, tokenFrom(linkOf(ctx, r))),
+				"expired",
+			);
+			await expectError(
+				acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, r)), acceptInput),
 				"expired",
 			);
 		}
-		await previewInvitation(ctx, tokenFrom(old.url));
-		await previewInvitation(ctx, tokenFrom(live.url));
+		await previewInvitation(ctx, tokenFrom(linkOf(ctx, old)));
+		await previewInvitation(ctx, tokenFrom(linkOf(ctx, live)));
 		ctx.advance(8 * DAY);
 		for (const r of [old, live]) {
-			await expectError(previewInvitation(ctx, tokenFrom(r.url)), "expired");
 			await expectError(
-				acceptInvitation(ctx, null, tokenFrom(r.url), acceptInput),
+				previewInvitation(ctx, tokenFrom(linkOf(ctx, r))),
+				"expired",
+			);
+			await expectError(
+				acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, r)), acceptInput),
 				"expired",
 			);
 		}
@@ -498,9 +543,9 @@ describe("invitations die with their creator's invite right", () => {
 	it("still admin: preview, list and accept work", async () => {
 		const { ctx, admin, ws, mk } = await withCreatorAdmin();
 		const inv = await mk();
-		await previewInvitation(ctx, tokenFrom(inv.url));
+		await previewInvitation(ctx, tokenFrom(linkOf(ctx, inv)));
 		expect(await listInvitations(ctx, admin, ws.id)).toHaveLength(1);
-		await acceptInvitation(ctx, null, tokenFrom(inv.url), accept);
+		await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), accept);
 	});
 
 	const cases: [
@@ -523,11 +568,11 @@ describe("invitations die with their creator's invite right", () => {
 			await act(c);
 			for (const inv of [byEmail, open]) {
 				await expectError(
-					previewInvitation(c.ctx, tokenFrom(inv.url)),
+					previewInvitation(c.ctx, tokenFrom(linkOf(c.ctx, inv))),
 					"expired",
 				);
 				await expectError(
-					acceptInvitation(c.ctx, null, tokenFrom(inv.url), accept),
+					acceptInvitation(c.ctx, null, tokenFrom(linkOf(c.ctx, inv)), accept),
 					"expired",
 				);
 			}
@@ -549,7 +594,7 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [team.id],
 		});
-		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+		const res = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 			name: "New",
 			password: PW,
 		});
@@ -591,7 +636,7 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+		const res = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 			name: "Ana",
 			password: PW,
 		});
@@ -606,7 +651,7 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const t = tokenFrom(inv.url);
+		const t = tokenFrom(linkOf(ctx, inv));
 		expect(
 			(
 				await expectError(
@@ -645,7 +690,7 @@ describe("acceptInvitation", () => {
 			teamIds: [],
 		});
 		const e = await expectError(
-			acceptInvitation(ctx, null, tokenFrom(inv.url), {
+			acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 				name: "B",
 				password: PW,
 			}),
@@ -667,7 +712,7 @@ describe("acceptInvitation", () => {
 		const res = await acceptInvitation(
 			ctx,
 			userActor(bob.id),
-			tokenFrom(inv.url),
+			tokenFrom(linkOf(ctx, inv)),
 			{},
 		);
 		expect(res.sessionToken).toBeUndefined();
@@ -692,7 +737,7 @@ describe("acceptInvitation", () => {
 		expect(row?.acceptedBy).toBe(bob.id);
 		expect(row?.acceptedAt).toBe(ctx.now());
 		await expectError(
-			acceptInvitation(ctx, userActor(bob.id), tokenFrom(inv.url), {}),
+			acceptInvitation(ctx, userActor(bob.id), tokenFrom(linkOf(ctx, inv)), {}),
 			"expired",
 		);
 	});
@@ -712,7 +757,7 @@ describe("acceptInvitation", () => {
 		const res = await acceptInvitation(
 			ctx,
 			userActor(bob.id),
-			tokenFrom(inv.url),
+			tokenFrom(linkOf(ctx, inv)),
 			{},
 		);
 		expect(res.user.emailVerified).toBe(true);
@@ -729,7 +774,7 @@ describe("acceptInvitation", () => {
 			teamIds: [],
 		});
 		expect(inv.emailed).toBe(false);
-		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+		const res = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 			name: "New",
 			password: PW,
 		});
@@ -745,7 +790,7 @@ describe("acceptInvitation", () => {
 			teamIds: [],
 		});
 		expect(inv.emailed).toBe(true);
-		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+		const res = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 			name: "New",
 			password: PW,
 		});
@@ -769,7 +814,7 @@ describe("acceptInvitation", () => {
 		});
 		const [row] = await ctx.db.select().from(invitations);
 		expect(row?.emailedAt).toBeNull();
-		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+		const res = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 			name: "New",
 			password: PW,
 		});
@@ -791,7 +836,7 @@ describe("acceptInvitation", () => {
 		const res = await acceptInvitation(
 			ctx,
 			userActor(bob.id),
-			tokenFrom(inv.url),
+			tokenFrom(linkOf(ctx, inv)),
 			{},
 		);
 		expect(res.user.emailVerified).toBe(false);
@@ -813,7 +858,7 @@ describe("acceptInvitation", () => {
 		const res = await acceptInvitation(
 			ctx,
 			userActor(bob.id),
-			tokenFrom(inv.url),
+			tokenFrom(linkOf(ctx, inv)),
 			{},
 		);
 		expect(res.user.emailVerified).toBe(false);
@@ -830,18 +875,23 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const en = await acceptInvitation(ctx, null, tokenFrom(open.url), {
+		const en = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, open)), {
 			email: "a@y.co",
 			name: "A",
 			password: PW,
 			locale: "en",
 		});
 		expect(en.user.locale).toBe("en");
-		const none = await acceptInvitation(ctx, null, tokenFrom(open.url), {
-			email: "b@y.co",
-			name: "B",
-			password: PW,
-		});
+		const none = await acceptInvitation(
+			ctx,
+			null,
+			tokenFrom(linkOf(ctx, open)),
+			{
+				email: "b@y.co",
+				name: "B",
+				password: PW,
+			},
+		);
 		expect(none.user.locale).toBe("en");
 	});
 
@@ -855,7 +905,7 @@ describe("acceptInvitation", () => {
 			teamIds: [],
 		});
 		const e = await expectError(
-			acceptInvitation(ctx, userActor(eve.id), tokenFrom(inv.url), {}),
+			acceptInvitation(ctx, userActor(eve.id), tokenFrom(linkOf(ctx, inv)), {}),
 			"forbidden",
 		);
 		expect((e as unknown as OcicatError).text.es).toBe(
@@ -867,7 +917,7 @@ describe("acceptInvitation", () => {
 				.from(memberships)
 				.where(eq(memberships.userId, eve.id)),
 		).toHaveLength(0);
-		await previewInvitation(ctx, tokenFrom(inv.url)); // still valid
+		await previewInvitation(ctx, tokenFrom(linkOf(ctx, inv))); // still valid
 	});
 
 	it("an agent cannot accept an invitation", async () => {
@@ -880,7 +930,12 @@ describe("acceptInvitation", () => {
 		});
 		// An agent has no session: answered like a missing one.
 		await expectError(
-			acceptInvitation(ctx, userActor(bot.id), tokenFrom(open.url), {}),
+			acceptInvitation(
+				ctx,
+				userActor(bot.id),
+				tokenFrom(linkOf(ctx, open)),
+				{},
+			),
 			"unauthenticated",
 		);
 	});
@@ -901,7 +956,7 @@ describe("acceptInvitation", () => {
 		const res = await acceptInvitation(
 			ctx,
 			userActor(bob.id),
-			tokenFrom(open.url),
+			tokenFrom(linkOf(ctx, open)),
 			{},
 		);
 		expect(res.workspace.id).toBe(ws.id);
@@ -919,7 +974,7 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const t = tokenFrom(open.url);
+		const t = tokenFrom(linkOf(ctx, open));
 		expect(
 			(
 				await expectError(
@@ -964,7 +1019,12 @@ describe("acceptInvitation", () => {
 			role: "guest",
 			teamIds: [],
 		});
-		await acceptInvitation(ctx, userActor(eve.id), tokenFrom(open.url), {});
+		await acceptInvitation(
+			ctx,
+			userActor(eve.id),
+			tokenFrom(linkOf(ctx, open)),
+			{},
+		);
 		const [m] = await ctx.db
 			.select()
 			.from(memberships)
@@ -983,7 +1043,7 @@ describe("acceptInvitation", () => {
 			teamIds: [keep.id, gone.id],
 		});
 		await deleteTeam(ctx, admin, gone.id);
-		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+		const res = await acceptInvitation(ctx, null, tokenFrom(linkOf(ctx, inv)), {
 			name: "N",
 			password: PW,
 		});
@@ -1026,7 +1086,7 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const t = tokenFrom(inv.url);
+		const t = tokenFrom(linkOf(ctx, inv));
 		const results = await Promise.allSettled([
 			acceptInvitation(ctx, null, t, { name: "R", password: PW }),
 			acceptInvitation(ctx, null, t, { name: "R", password: PW }),
@@ -1055,7 +1115,7 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const t = tokenFrom(open.url);
+		const t = tokenFrom(linkOf(ctx, open));
 		const results = await Promise.allSettled([
 			acceptInvitation(ctx, null, t, {
 				email: "same@y.co",
@@ -1092,10 +1152,15 @@ describe("acceptInvitation", () => {
 			verify: ctx.hasher.verify,
 		};
 		await expectError(
-			acceptInvitation({ ...ctx, hasher: slow }, null, tokenFrom(inv.url), {
-				name: "N",
-				password: PW,
-			}),
+			acceptInvitation(
+				{ ...ctx, hasher: slow },
+				null,
+				tokenFrom(linkOf(ctx, inv)),
+				{
+					name: "N",
+					password: PW,
+				},
+			),
 			"expired",
 		);
 		expect(

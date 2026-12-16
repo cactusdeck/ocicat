@@ -35,6 +35,13 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   they created. Links created before this version by an administrator no longer work: create a
   new one if needed (mailed links are not affected). The database gains a column
   (`password_resets.created_by`), added by the automatic migration.
+- An invitation sent by email no longer shows its link to the person who created it: the link
+  reaches only the invited address, so accepting it keeps proving that address. The API answer
+  of `POST /api/v1/workspaces/:ws/invitations` now has `"url": null` when `emailed` is `true`;
+  the link still comes back when the mail could not be sent or for an invitation by link. If
+  someone did not get the mail, create the invitation again (it replaces the previous one).
+  Administrators who want to be sure can revoke and send again the email invitations still
+  pending from before this version.
 
 ## 1.0.0 — 2026-12-14
 

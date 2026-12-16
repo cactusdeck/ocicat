@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { makeTestApp, SETUP_BODY } from "../../testing/client";
 
 type InvitationBody = { id: string; email: string | null; role: string };
-type Created = { invitation: InvitationBody; url: string; emailed: boolean };
+type Created = {
+	invitation: InvitationBody;
+	url: string | null;
+	emailed: boolean;
+};
 type ErrorBody = {
 	error: {
 		code: string;
@@ -10,7 +14,19 @@ type ErrorBody = {
 	};
 };
 
-const tokenOf = (url: string) => url.slice(url.lastIndexOf("/") + 1);
+const tokenOf = (url: string | null) => {
+	if (url === null) throw new Error("no invitation link came back");
+	return url.slice(url.lastIndexOf("/") + 1);
+};
+/** The link in the newest mail to `to`. */
+const mailedLink = (
+	sent: readonly { to: string; text: string }[],
+	to: string,
+) =>
+	[...sent]
+		.reverse()
+		.find((m) => m.to === to)
+		?.text.match(/https:\/\/\S+\/invite\/\S+/)?.[0] ?? null;
 
 async function boot() {
 	const t = await makeTestApp();
@@ -29,8 +45,8 @@ async function boot() {
 }
 
 describe("POST and GET /workspaces/:ws/invitations", () => {
-	it("creates an invitation (201 with url and emailed) and lists it", async () => {
-		const { ana, ws } = await boot();
+	it("creates an invitation (201, emailed, its link only in the mail) and lists it", async () => {
+		const { t, ana, ws } = await boot();
 		const res = await ana.post<Created>(`/workspaces/${ws.slug}/invitations`, {
 			email: "newcomer@example.com",
 			role: "member",
@@ -40,11 +56,12 @@ describe("POST and GET /workspaces/:ws/invitations", () => {
 			email: "newcomer@example.com",
 			role: "member",
 		});
-		expect(res.body.url).toMatch(/^https:\/\/ocicat\.test\/invite\//);
 		expect(res.body.emailed).toBe(true);
-		expect(JSON.stringify(res.body.invitation)).not.toContain(
-			tokenOf(res.body.url),
-		);
+		// The link reaches the address alone: whoever invites never sees it.
+		expect(res.body.url).toBeNull();
+		const link = mailedLink(t.ctx.sent, "newcomer@example.com");
+		expect(link).toMatch(/^https:\/\/ocicat\.test\/invite\//);
+		expect(res.text).not.toContain(tokenOf(link));
 		const list = await ana.get<InvitationBody[]>(
 			`/workspaces/${ws.slug}/invitations`,
 		);
@@ -108,6 +125,8 @@ describe("DELETE /invitations/:id", () => {
 describe("invitations by token", () => {
 	it("previews without a session", async () => {
 		const { t, ana, ws } = await boot();
+		// No mail this time: the link comes back to be shared by hand.
+		t.ctx.mailer = null;
 		const created = await ana.post<Created>(
 			`/workspaces/${ws.slug}/invitations`,
 			{
