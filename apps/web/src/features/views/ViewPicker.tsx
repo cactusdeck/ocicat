@@ -220,7 +220,10 @@ export function ViewPicker({
 				: t(project ? "views.share.project" : "views.share.workspace"),
 			onSelect: () => void toggleShared(current),
 		});
-	if (current && canEdit)
+	// The owner may always delete their view, as the server allows, also when
+	// they may no longer edit it (shared where they lost the right to share,
+	// or in an archived project).
+	if (current && (current.mine || canEdit))
 		actions.push({
 			id: "delete",
 			label: t("views.delete"),

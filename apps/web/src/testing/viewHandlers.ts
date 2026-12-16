@@ -44,7 +44,13 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		groupBy: projectId === null ? "project" : "status",
 	});
 
-	const toDto = (row: FakeView, manage: boolean): ViewDTO => {
+	const toDto = (
+		row: FakeView,
+		manage: boolean,
+		/** Whether the person may share in the view's scope (`canShare`). */
+		share: boolean,
+		project: ProjectDTO | null,
+	): ViewDTO => {
 		const parsed = ViewConfig.safeParse(row.config);
 		const mine = row.ownerId !== null && row.ownerId === userId();
 		return {
@@ -56,7 +62,11 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			shared: row.shared,
 			config: parsed.success ? parsed.data : defaultConfig(row.projectId),
 			mine,
-			canEdit: mine || (row.shared && manage),
+			// An archived project's views are frozen; a shared view is its owner's
+			// to edit only while they may still share there.
+			canEdit:
+				(project?.archivedAt ?? null) === null &&
+				(row.shared ? manage || (mine && share) : mine),
 			broken: !parsed.success,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
@@ -149,6 +159,7 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			const bad = h.failure("GET", `/workspaces/${scope.workspace.id}/views`);
 			if (bad) return bad;
 			const manage = canManageShared(scope.workspace.id, scope.project);
+			const share = canShare(scope.workspace.id, scope.project);
 			return HttpResponse.json(
 				inScope(scope.workspace.id, projectId)
 					.filter((v) => v.shared || v.ownerId === user)
@@ -158,7 +169,7 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 							a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
 							a.id.localeCompare(b.id),
 					)
-					.map((v) => toDto(v, manage)),
+					.map((v) => toDto(v, manage, share, scope.project)),
 			);
 		}),
 
@@ -195,7 +206,9 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				updatedAt: now,
 			};
 			db.views.push(row);
-			return HttpResponse.json(toDto(row, true), { status: 201 });
+			return HttpResponse.json(toDto(row, true, true, scope.project), {
+				status: 201,
+			});
 		}),
 
 		http.patch(`${BASE}/views/:id`, async ({ request, params }) => {
@@ -222,8 +235,11 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			const sharing = data.shared === true && !row.shared;
 			const unsharing = data.shared === false && row.shared;
 			if (unsharing && !isOwner) return noPermission();
-			if (sharing && !canShare(row.workspaceId, scope.project))
-				return noPermission();
+			const share = canShare(row.workspaceId, scope.project);
+			if (sharing && !share) return noPermission();
+			// A view that stays shared: its owner edits it only while they may still
+			// share in its scope (un-sharing it stays theirs); managers always do.
+			if (row.shared && !unsharing && !manage && !share) return noPermission();
 			if (scope.project && scope.project.archivedAt !== null)
 				return archivedError();
 			if (sharing) {
@@ -243,7 +259,7 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			row.shared = data.shared ?? row.shared;
 			if (data.config) row.config = data.config;
 			row.updatedAt = Date.now();
-			return HttpResponse.json(toDto(row, manage));
+			return HttpResponse.json(toDto(row, manage, share, scope.project));
 		}),
 
 		http.delete(`${BASE}/views/:id`, async ({ request, params }) => {

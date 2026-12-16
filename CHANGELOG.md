@@ -112,7 +112,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - Shared views: their owner can rename or change one only while they may still share in its
   project or workspace (as when sharing it). Someone made a guest, or who lost the right to
   change the project, can still un-share their view or delete it, and edit it once it is
-  personal; whoever manages the project or workspace can still edit it.
+  personal; whoever manages the project or workspace can still edit it. The view menu now
+  offers **Delete** to a view's owner in that case, and in an archived project, as the server
+  already allowed.
 - Rate limits no longer forget a counter that is still running when many other addresses or
   accounts are being counted at once. Once a limit holds 50,000 counters, the counters of
   attempts (sign-in, password reset, invitations, tokens and similar) refuse a new address

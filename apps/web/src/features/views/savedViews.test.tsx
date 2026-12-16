@@ -473,6 +473,36 @@ describe("saved views: who may do what", () => {
 		).not.toBeInTheDocument();
 	});
 
+	it("an owner who may no longer share keeps 'Eliminar' and 'Dejar de compartir', without 'Guardar' or 'Renombrar…'", async () => {
+		const own = saved({ shared: true, ownerId: "u2", name: "Beto's" });
+		const { db, user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
+			db: { tasks: TASKS, views: [own], ...asGuest },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Limpiar filtros" }),
+		);
+		await screen.findByText("Cambios sin guardar");
+		expect(
+			screen.queryByRole("button", { name: "Guardar" }),
+		).not.toBeInTheDocument();
+		const menu = await openMenu(user, "Beto's");
+		expect(
+			within(menu).queryByRole("menuitem", { name: "Renombrar…" }),
+		).not.toBeInTheDocument();
+		expect(
+			within(menu).getByRole("menuitem", { name: "Dejar de compartir" }),
+		).toBeInTheDocument();
+		await user.click(within(menu).getByRole("menuitem", { name: "Eliminar" }));
+		const dialog = await screen.findByRole("dialog", {
+			name: "Eliminar la vista «Beto's»",
+		});
+		await user.click(within(dialog).getByRole("button", { name: "Eliminar" }));
+		await waitFor(() =>
+			expect(calls(db, "DELETE", "/views/v1")).toHaveLength(1),
+		);
+		expect(db.views).toHaveLength(0);
+	});
+
 	it("someone else's personal view is not offered and does not open", async () => {
 		const mine = saved({ id: "v9", ownerId: "u2", name: "From Beto" });
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
