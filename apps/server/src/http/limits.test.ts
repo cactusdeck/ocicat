@@ -13,9 +13,18 @@ describe("createLimits", () => {
 		// Many networks hold their share of accounts...
 		for (let n = 0; n < 50; n++)
 			for (let i = 0; i < 1000; i++) count(`n${n}-${i}`, `net${n}`);
-		// ...the account's counter is spent from one more network...
+		// ...the account's counter is spent from one more network (in fewer than
+		// 30 hits if another account shares its slot by chance)...
 		now += 1;
-		for (let i = 0; i < 30; i++) count("victim", "z");
+		let spent = 0;
+		for (; spent <= 30; spent++)
+			try {
+				count("victim", "z");
+			} catch {
+				break;
+			}
+		expect(spent).toBeGreaterThan(0);
+		expect(spent).toBeLessThanOrEqual(30);
 		expect(() => count("victim", "z")).toThrow(OcicatError);
 		// ...and that network counts other accounts until it holds the most.
 		for (let i = 0; i < 1000; i++)

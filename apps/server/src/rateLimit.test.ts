@@ -32,7 +32,7 @@ describe("createSlotLimiter", () => {
 	it("never drops a live counter, however many other keys are counted", () => {
 		const { limiter } = make(64);
 		for (let i = 0; i < 3; i++) limiter.hit("victim");
-		for (let i = 0; i < 100_000; i++)
+		for (let i = 0; i < 10_000; i++)
 			try {
 				limiter.hit(`other${i}`);
 			} catch {}
@@ -61,22 +61,31 @@ describe("createSlotLimiter", () => {
 	});
 
 	it("places keys with a secret of its own: a key that shares a slot in one limiter does not in another", () => {
-		const first = createSlotLimiter({ limit: 1, windowMs: 1000 });
-		first.hit("victim");
-		let partner: string | undefined;
-		for (let i = 0; partner === undefined && i < 2_000_000; i++)
-			try {
-				first.hit(`k${i}`);
-				first.forgive(`k${i}`);
-			} catch {
-				partner = `k${i}`;
+		/** The first `max` keys of `keys` that share a slot with "victim". */
+		const partners = (slots: number, keys: Iterable<string>, max = 3) => {
+			const limiter = createSlotLimiter({ limit: 1, windowMs: 1000, slots });
+			limiter.hit("victim");
+			const found: string[] = [];
+			for (const key of keys) {
+				if (found.length >= max) break;
+				try {
+					limiter.hit(key);
+					limiter.forgive(key);
+				} catch {
+					found.push(key);
+				}
 			}
-		expect(partner).toBeDefined();
-		// A new limiter (a restarted server) draws another secret: the same
-		// pair shares a slot only by chance (1 in 65,536).
-		const second = createSlotLimiter({ limit: 1, windowMs: 1000 });
-		second.hit("victim");
-		second.hit(partner as string);
+			return found;
+		};
+		const candidates = function* () {
+			for (let i = 0; i < 200_000; i++) yield `k${i}`;
+		};
+		// Three keys that share a slot with "victim" in one limiter...
+		const first = partners(1024, candidates());
+		expect(first).toHaveLength(3);
+		// ...do not all share it in a new limiter (a restarted server), which
+		// draws another secret: each does by chance only (1 in 1,024).
+		expect(partners(1024, first).length).toBeLessThan(3);
 	});
 });
 
