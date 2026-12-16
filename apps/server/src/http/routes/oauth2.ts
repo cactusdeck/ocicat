@@ -19,6 +19,7 @@ import type { RouteDeps } from "../app";
 import { readBytes, readJson } from "../body";
 import { clientIp } from "../clientIp";
 import { languageOf } from "../errors";
+import { networkOf } from "../limits";
 import { type AppEnv, requireActor, sessionMiddleware } from "../session";
 import { resourceUrl } from "../wellKnown";
 
@@ -147,7 +148,9 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 
 	routes.post("/oauth/register", (c) =>
 		oauthResponse(c, async () => {
-			limits.register.hit(clientIp(c, config.trustProxy));
+			const ip = clientIp(c, config.trustProxy);
+			limits.register.hit(ip);
+			limits.registerNetwork.hit(networkOf(ip));
 			let body: unknown;
 			try {
 				body = await readJson(c);

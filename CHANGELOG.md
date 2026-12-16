@@ -118,6 +118,11 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - Live updates (`/api/v1/realtime`): a connection that presents a token that does not work now
   counts toward the same per-address limit of failed tokens as the REST API and `/mcp` (60 a
   minute). Past it, the connection is refused with 429.
+- MCP client registration (`/oauth/register`): once the installation holds its 1,000 clients,
+  the oldest client that never completed a sign-in and registered more than 20 minutes ago now
+  makes room for the new one, instead of every new client being refused until the daily
+  cleanup. Registrations are also limited per network (60 an hour per IPv4 /24 or IPv6 /48),
+  besides the 20 an hour per address.
 
 ## 1.0.0 — 2026-12-14
 

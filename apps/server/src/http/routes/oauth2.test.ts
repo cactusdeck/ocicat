@@ -212,6 +212,31 @@ describe("POST /oauth/register", () => {
 		t.clock.now += 60 * 60 * 1000 + 1;
 		expect((await anon.post("/oauth/register", body)).status).toBe(201);
 	});
+
+	it("allows 60 registrations per network (IPv6 /48, IPv4 /24) per hour", async () => {
+		const t = await makeTestApp();
+		const body = { client_name: "X", redirect_uris: [REDIRECT] };
+		const from = (ip: string) => t.client({ origin: null, ip });
+		for (const net of ["2001:db8:7:", "198.51.100."]) {
+			const at = (n: number) =>
+				net.includes(":") ? `${net}${n}::1` : `${net}${n}`;
+			for (let a = 1; a <= 3; a++)
+				for (let i = 0; i < 20; i++)
+					expect((await from(at(a)).post("/oauth/register", body)).status).toBe(
+						201,
+					);
+			const over = await from(at(4)).post("/oauth/register", body);
+			expect(over.status).toBe(429);
+			expect(over.res.headers.get("retry-after")).not.toBeNull();
+		}
+		// Another network is not affected.
+		expect(
+			(await from("2001:db8:8:1::1").post("/oauth/register", body)).status,
+		).toBe(201);
+		expect(
+			(await from("203.0.113.9").post("/oauth/register", body)).status,
+		).toBe(201);
+	});
 });
 
 describe("GET /oauth/authorize", () => {

@@ -41,6 +41,11 @@ export type Limits = {
 	upload: RateLimiter;
 	/** Dynamic client registrations per IP: 20 an hour. */
 	register: RateLimiter;
+	/**
+	 * Dynamic client registrations per network (`networkOf`): 60 an hour, so a
+	 * block of addresses cannot fill the installation's clients.
+	 */
+	registerNetwork: RateLimiter;
 	/** Requests per token id (Bearer): 600 a minute. */
 	token: RateLimiter;
 	/** Bearer requests answered 401 per IP: 60 a minute (cookie 401s never count). */
@@ -118,6 +123,11 @@ export function createLimits(now?: () => number): Limits {
 			windowMs: 60 * 60 * 1000,
 			...(now ? { now } : {}),
 		}),
+		registerNetwork: createRateLimiter({
+			limit: 60,
+			windowMs: 60 * 60 * 1000,
+			...(now ? { now } : {}),
+		}),
 		token: createRateLimiter({
 			limit: 600,
 			windowMs: 60 * 1000,
@@ -141,4 +151,19 @@ export function createLimits(now?: () => number): Limits {
 			...(now ? { now } : {}),
 		}),
 	};
+}
+
+/**
+ * The network around a `clientIp` key: the /24 of an IPv4 address, the /48 of
+ * an IPv6 /64 (what one site is usually given). Anything else stays as is.
+ */
+export function networkOf(ip: string): string {
+	const v4 = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/.exec(ip);
+	if (v4) return `${v4[1]}.0/24`;
+	const v6 =
+		/^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):[0-9a-f]{1,4}::\/64$/.exec(
+			ip,
+		);
+	if (v6) return `${v6[1]}::/48`;
+	return ip;
 }

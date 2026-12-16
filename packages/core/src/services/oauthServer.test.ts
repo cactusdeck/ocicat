@@ -198,6 +198,47 @@ describe("registerClient", () => {
 		expect(e?.code).toBe("server_error");
 		expect(e?.status).toBe(503);
 	});
+
+	it("at the cap, makes room by dropping the oldest client never used for 20 minutes", async () => {
+		const ctx = await createTestCtx();
+		const old = ctx.now() - 20 * 60_000 - 1;
+		for (let i = 0; i < 1000; i++)
+			await makeOauthClient(ctx, { id: `c${i}`, createdAt: old + i });
+		const made = await registerClient(ctx, {
+			client_name: "X",
+			redirect_uris: [REDIRECT],
+		});
+		const ids = (
+			await ctx.db.select({ id: oauthClients.id }).from(oauthClients)
+		).map((r) => r.id);
+		expect(ids).toHaveLength(1000);
+		expect(ids).not.toContain("c0");
+		expect(ids).toContain("c1");
+		expect(ids).toContain(made.client_id);
+	});
+
+	it("at the cap, never drops a client that was used or is younger than 20 minutes", async () => {
+		const ctx = await createTestCtx();
+		const old = ctx.now() - 20 * 60_000 - 1;
+		for (let i = 0; i < 500; i++)
+			await makeOauthClient(ctx, {
+				id: `used${i}`,
+				createdAt: old - 1000,
+				lastUsedAt: old,
+			});
+		for (let i = 0; i < 500; i++)
+			await makeOauthClient(ctx, {
+				id: `new${i}`,
+				createdAt: ctx.now() - 20 * 60_000 + 1,
+			});
+		const e = await oauthError(
+			registerClient(ctx, { client_name: "X", redirect_uris: [REDIRECT] }),
+		);
+		expect(e?.code).toBe("server_error");
+		expect(
+			await ctx.db.select({ id: oauthClients.id }).from(oauthClients),
+		).toHaveLength(1000);
+	});
 });
 
 describe("authorization request and consent", () => {

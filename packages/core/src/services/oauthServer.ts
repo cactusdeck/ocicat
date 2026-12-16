@@ -58,6 +58,12 @@ const CLIENT_UNUSED_MS = 30 * DAY_MS;
 /** A registered client nobody ever used is dropped after a day (codes live 60 s, requests 10 min). */
 const CLIENT_NEVER_USED_MS = DAY_MS;
 /**
+ * At the cap, a client that never got a code this long after registering makes
+ * room for a new one: twice the life of an authorization request, so a client
+ * that registered and went on to sign in is never dropped in the middle.
+ */
+const CLIENT_EVICTABLE_MS = 2 * OAUTH_REQUEST_TTL_MS;
+/**
  * A retry of the refresh token rotated a moment ago is a lost answer, not a
  * theft: within this window it gets a fresh pair instead of revoking the family.
  */
@@ -151,7 +157,12 @@ export async function checkClientRedirect(
 
 // -- registration ------------------------------------------------------------
 
-/** RFC 7591 dynamic registration of a public client. At most OAUTH_MAX_CLIENTS exist. */
+/**
+ * RFC 7591 dynamic registration of a public client. At most OAUTH_MAX_CLIENTS
+ * exist: at the cap, the oldest client that never got a code and registered
+ * more than CLIENT_EVICTABLE_MS ago gives way, so registrations nobody follows
+ * up cannot hold the cap; with none such, the registration is refused.
+ */
 export async function registerClient(
 	ctx: Ctx,
 	input: unknown,
@@ -177,11 +188,30 @@ export async function registerClient(
 	const createdAt = ctx.now();
 	await runTx(ctx, async (tx) => {
 		const [n] = await tx.select({ n: count() }).from(oauthClients);
-		if ((n?.n ?? 0) >= OAUTH_MAX_CLIENTS)
-			throw new OAuthError(
-				"server_error",
-				"Too many clients are registered; try again later",
-			);
+		if ((n?.n ?? 0) >= OAUTH_MAX_CLIENTS) {
+			// Never used means it never got a code, so no code or token points at it.
+			const [stale] = await tx
+				.select({ id: oauthClients.id })
+				.from(oauthClients)
+				.where(
+					and(
+						isNull(oauthClients.lastUsedAt),
+						lt(oauthClients.createdAt, createdAt - CLIENT_EVICTABLE_MS),
+					),
+				)
+				.orderBy(asc(oauthClients.createdAt))
+				.limit(1);
+			if (!stale)
+				throw new OAuthError(
+					"server_error",
+					"Too many clients are registered; try again later",
+				);
+			await tx
+				.delete(oauthClients)
+				.where(
+					and(eq(oauthClients.id, stale.id), isNull(oauthClients.lastUsedAt)),
+				);
+		}
 		await tx.insert(oauthClients).values({
 			id,
 			name: data.client_name,
