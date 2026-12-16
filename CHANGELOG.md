@@ -61,6 +61,12 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - The limit of 50 active tokens per person now counts an MCP client sign-in for as long as it can
   be refreshed when a personal token is created, as it already did when a sign-in was created.
   Someone at the limit revokes a token or a sign-in before creating another.
+- Webhook addresses: an IPv6 address shaped like one a NAT64 gateway translates to an IPv4
+  address (RFC 6052, with any prefix length) is now judged by that IPv4 address too, so one
+  that leads to a private address needs the **Local network** mark and one that leads to a
+  link-local or cloud metadata address is refused. Addresses in the local-use NAT64 range
+  `64:ff9b:1::/48` are always refused. Public IPv6 hosts are not affected unless their address
+  happens to have that shape with a private or internal IPv4 address in it.
 
 ## 1.0.0 — 2026-12-14
 

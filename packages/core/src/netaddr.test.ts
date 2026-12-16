@@ -90,12 +90,36 @@ const TABLE: Row[] = [
 	["2001::1", "blocked"],
 	["2001:0:4136:e378:8000:63bf:3fff:fdd2", "blocked"],
 	["2001:1::1", "public"],
-	// local-use NAT64 (64:ff9b:1::/48): classified by the IPv4 in the last 4 bytes
-	["64:ff9b:1::a00:5", "private"],
+	// local-use NAT64 (64:ff9b:1::/48): its layout is the operator's choice, so never allowed
+	["64:ff9b:1::a00:5", "blocked"],
 	["64:ff9b:1::a9fe:a9fe", "blocked"],
-	["64:ff9b:1::808:808", "public"],
-	["64:ff9b:1:ffff::7f00:1", "private"],
+	["64:ff9b:1::808:808", "blocked"],
+	["64:ff9b:1:ffff::7f00:1", "blocked"],
+	["64:ff9b:1:a00:0:500::", "blocked"],
 	["64:ff9b:2::808:808", "public"],
+	// An operator's own NAT64 prefix (RFC 6052, /32 to /96) carrying an internal IPv4
+	["2a00:1234::a9fe:a9fe", "blocked"], // /96, 169.254.169.254
+	["2a00:1234::c0a8:101", "private"], // /96, 192.168.1.1
+	["2a00:1234:5678:9abc:7f:0:100:0", "private"], // /64, 127.0.0.1
+	["2a00:1234:5678:9aac:10:1::", "private"], // /56, 172.16.0.1
+	["2a00:1234:5678:a00:0:500::", "private"], // /48, 10.0.0.5
+	["2a00:1234:56a9:fea9:fe::", "blocked"], // /40, 169.254.169.254
+	["2a00:1234:a9fe:a9fe::", "blocked"], // /32, 169.254.169.254
+	["2a00:1234:5678:6440:0:100::", "private"], // /48, 100.64.0.1 (CGNAT)
+	["fd00:1::a9fe:a9fe", "blocked"], // a unique-local prefix reaching metadata
+	["fd00:1::a00:1", "private"],
+	// ... while ordinary public IPv6 hosts stay public
+	["2a00:1234::808:808", "public"], // embeds a public IPv4
+	["2a00:1234::1", "public"],
+	["2a00:1234::1111", "public"],
+	["2a00:1234:5678:9abc::1", "public"],
+	["2a00:1234:5678:9abc::", "public"],
+	["2a00:1234:5678:9abc:1:2:3:4", "public"],
+	["2a00:1234:5678:9abc:21e:c2ff:fe00:1234", "public"], // EUI-64 host part
+	["2a00:1234:5678:9abc:c0a8:101:0:0", "public"], // bits 64-71 not zero: not RFC 6052
+	["2a03:2880:f12f:83:face:b00c:0:25de", "public"],
+	["2a00:1450:4001:82a::200e", "public"],
+	["2620:1ec:c11::200", "public"],
 	// SIIT IPv4-translated (::ffff:0:0:0/96)
 	["::ffff:0:a00:5", "blocked"],
 	["::ffff:0:808:808", "blocked"],

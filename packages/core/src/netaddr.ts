@@ -7,7 +7,10 @@
  *   allowed when the admin marks the webhook as "local network".
  * - `blocked`: never allowed (link-local and cloud metadata, multicast,
  *   broadcast, unspecified, reserved, benchmarking, documentation, Teredo,
- *   SIIT, site-local, or text that is not an address).
+ *   SIIT, local-use NAT64, site-local, or text that is not an address).
+ *
+ * An IPv6 address that could carry an internal IPv4 the way a NAT64 prefix
+ * does (RFC 6052) is classified as that IPv4 when it is stricter.
  */
 export type AddressClass = "public" | "private" | "blocked";
 
@@ -129,6 +132,46 @@ function classifyV4(b: number[]): AddressClass {
 const same = (b: number[], prefix: number[]): boolean =>
 	prefix.every((v, i) => b[i] === v);
 
+/**
+ * Where an RFC 6052 prefix of each length (32 to 96 bits) carries the IPv4
+ * address: byte 8 (bits 64-71) is skipped and must be zero, and the bytes
+ * after the IPv4 are the zero suffix.
+ */
+const RFC6052_LAYOUTS: { v4: number[]; zero: number[] }[] = [
+	{ v4: [4, 5, 6, 7], zero: [8, 9, 10, 11, 12, 13, 14, 15] }, // /32
+	{ v4: [5, 6, 7, 9], zero: [8, 10, 11, 12, 13, 14, 15] }, // /40
+	{ v4: [6, 7, 9, 10], zero: [8, 11, 12, 13, 14, 15] }, // /48
+	{ v4: [7, 9, 10, 11], zero: [8, 12, 13, 14, 15] }, // /56
+	{ v4: [9, 10, 11, 12], zero: [8, 13, 14, 15] }, // /64
+	{ v4: [12, 13, 14, 15], zero: [8] }, // /96
+];
+
+const RANK: Record<AddressClass, number> = {
+	public: 0,
+	private: 1,
+	blocked: 2,
+};
+
+/**
+ * The strictest class of an IPv4 address that `b` could carry for a NAT64
+ * gateway with a prefix of its operator's own (RFC 6052), or `public` when
+ * none of the layouts carries an internal one. Embedded addresses in 0.0.0.0/8
+ * and 224.0.0.0/3 are ignored: they are what short host parts (`::1`,
+ * `::1111`) read as, and a gateway does not reach a host through them.
+ */
+function embeddedV4Class(b: number[]): AddressClass {
+	let worst: AddressClass = "public";
+	for (const { v4, zero } of RFC6052_LAYOUTS) {
+		if (!zero.every((i) => b[i] === 0)) continue;
+		const inner = v4.map((i) => b[i] as number);
+		const first = inner[0] as number;
+		if (first === 0 || first >= 224) continue;
+		const c = classifyV4(inner);
+		if (RANK[c] > RANK[worst]) worst = c;
+	}
+	return worst;
+}
+
 function classifyV6(b: number[]): AddressClass {
 	const zeros = (from: number, to: number) =>
 		b.slice(from, to).every((x) => x === 0);
@@ -143,9 +186,8 @@ function classifyV6(b: number[]): AddressClass {
 		return "blocked";
 	if (same(b, [0x00, 0x64, 0xff, 0x9b]) && zeros(4, 12))
 		return classifyV4(b.slice(12));
-	// Local-use NAT64 (64:ff9b:1::/48): the IPv4 it reaches is in the last 4 bytes
-	if (same(b, [0x00, 0x64, 0xff, 0x9b, 0x00, 0x01]))
-		return classifyV4(b.slice(12));
+	// Local-use NAT64 (64:ff9b:1::/48): where it puts the IPv4 is up to each network
+	if (same(b, [0x00, 0x64, 0xff, 0x9b, 0x00, 0x01])) return "blocked";
 	if (b[0] === 0x20 && b[1] === 0x02) return classifyV4(b.slice(2, 6)); // 6to4
 	// Teredo (2001::/32) tunnels to an obfuscated IPv4
 	if (same(b, [0x20, 0x01, 0x00, 0x00])) return "blocked";
@@ -161,8 +203,12 @@ function classifyV6(b: number[]): AddressClass {
 		b[15] === 0x54
 	)
 		return "blocked";
-	if (((b[0] as number) & 0xfe) === 0xfc) return "private"; // fc00::/7
-	return "public";
+	const own: AddressClass =
+		((b[0] as number) & 0xfe) === 0xfc ? "private" : "public"; // fc00::/7
+	// A NAT64 gateway with its operator's own prefix may turn this address
+	// into an internal IPv4: the stricter of the two wins.
+	const embedded = embeddedV4Class(b);
+	return RANK[embedded] > RANK[own] ? embedded : own;
 }
 
 /** Where may a connection to this address go? Text that is not an address is `blocked`. */
