@@ -8,7 +8,8 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 
 - `ocicat-mcp` (the stdio bridge): the sign-in page that the server names is opened only when
   its address is `https` (or `http` on this machine, or on the address you accepted with
-  `--allow-http`), and the browser is started without going through a command shell. Any other
+  `--allow-http`), and the browser is started without going through a command shell (on
+  Windows, with `rundll32.exe` from the system folder, never one found on `PATH`). Any other
   address is refused and the bridge asks for `OCICAT_TOKEN` instead. Update `ocicat-mcp` to the
   latest version, in particular on Windows.
 - `ocicat-mcp`: a stored sign-in now belongs to one exact `/mcp` address (scheme, host, port and

@@ -89,12 +89,19 @@ describe("opening the sign-in page", () => {
 
 	it("starts the opener with an argument vector, never through a shell", () => {
 		const url = "https://ocicat.example.com/x|y^z%PATH%&a=1";
-		expect(browserCommand(url, "darwin")).toEqual(["open", [url]]);
-		expect(browserCommand(url, "linux")).toEqual(["xdg-open", [url]]);
-		expect(browserCommand(url, "win32")).toEqual([
-			"rundll32",
+		expect(browserCommand(url, "darwin", {})).toEqual(["open", [url]]);
+		expect(browserCommand(url, "linux", {})).toEqual(["xdg-open", [url]]);
+		expect(browserCommand(url, "win32", {})).toEqual([
+			"C:\\Windows\\System32\\rundll32.exe",
 			["url.dll,FileProtocolHandler", url],
 		]);
+	});
+
+	it("starts rundll32 on Windows from the system folder, never from PATH or the working folder", () => {
+		const url = "https://ocicat.example.com/a";
+		expect(
+			browserCommand(url, "win32", { SystemRoot: "D:\\WINNT", PATH: "." })[0],
+		).toBe("D:\\WINNT\\System32\\rundll32.exe");
 	});
 
 	it("signIn opens an https page and refuses any other one without starting anything", async () => {

@@ -97,19 +97,31 @@ export function authorizationHref(url: URL, httpOrigin?: string): string {
 	return url.href;
 }
 
-/** The opener and its arguments: an argument vector, never a command line for a shell. */
+/**
+ * The opener and its arguments: an argument vector, never a command line for a shell. On
+ * Windows, rundll32 is named by its full path in the system folder, so a program of that name
+ * in the working folder or on PATH is never the one started.
+ */
 export function browserCommand(
 	url: string,
 	platform: string,
+	env: Record<string, string | undefined>,
 ): [string, string[]] {
 	if (platform === "darwin") return ["open", [url]];
 	if (platform === "win32")
-		return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+		return [
+			`${env.SystemRoot ?? "C:\\Windows"}\\System32\\rundll32.exe`,
+			["url.dll,FileProtocolHandler", url],
+		];
 	return ["xdg-open", [url]];
 }
 
-function openBrowser(url: string, platform: string): void {
-	const [cmd, args] = browserCommand(url, platform);
+function openBrowser(
+	url: string,
+	platform: string,
+	env: Record<string, string | undefined>,
+): void {
+	const [cmd, args] = browserCommand(url, platform, env);
 	const child = spawn(cmd, args, { stdio: "ignore", detached: true });
 	child.on("error", () => {}); // The address is also printed to stderr.
 	child.unref();
@@ -422,7 +434,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		this.log(
 			`Opening your browser to sign in to Ocicat. If nothing opens, visit:\n${href}`,
 		);
-		openBrowser(href, this.platform);
+		openBrowser(href, this.platform, this.env);
 		return this.code;
 	}
 
