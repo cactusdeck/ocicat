@@ -7,6 +7,7 @@ import { can } from "../policy";
 import {
 	makeApiToken,
 	makeOauthClient,
+	makeOauthRefresh,
 	seedMembership,
 	seedProject,
 	seedUser,
@@ -233,6 +234,28 @@ describe("createToken", () => {
 			expiresAt: ctx.now() - 1,
 		});
 		await make({ name: "49" });
+		await make({ name: "50" });
+		const e = await rejection(make({ name: "51" }));
+		expect(e?.code).toBe("conflict");
+	});
+});
+
+describe("the cap counts OAuth authorizations as long as they can be refreshed", () => {
+	it("an authorization whose access token expired but whose refresh token lives still counts", async () => {
+		const { ctx, ws, ana, make } = await setup();
+		const client = await makeOauthClient(ctx);
+		for (let i = 0; i < 49; i++) {
+			const grant = await makeApiToken(ctx, {
+				userId: ana.id,
+				workspaceId: ws.id,
+				kind: "oauth",
+				clientId: client.id,
+				expiresAt: ctx.now() + 60 * 60_000,
+			});
+			await makeOauthRefresh(ctx, { tokenId: grant.id });
+		}
+		// The access tokens expire after an hour; the refresh tokens live 30 days.
+		ctx.advance(2 * 60 * 60_000);
 		await make({ name: "50" });
 		const e = await rejection(make({ name: "51" }));
 		expect(e?.code).toBe("conflict");

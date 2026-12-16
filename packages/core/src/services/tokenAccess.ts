@@ -1,7 +1,13 @@
 import { tokensEqual } from "@ocicat/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, type SQL } from "drizzle-orm";
 import type { Ctx } from "../ctx";
-import { apiTokens, memberships, oauthClients, users } from "../db/schema";
+import {
+	apiTokens,
+	memberships,
+	oauthClients,
+	oauthRefresh,
+	users,
+} from "../db/schema";
 import type { DbOrTx } from "../db/types";
 
 /** A token row with what decides whether it still opens a door. */
@@ -50,6 +56,31 @@ export async function loadTokenById(
 ): Promise<TokenRecord | null> {
 	const [row] = await recordQuery(db).where(eq(apiTokens.id, id)).limit(1);
 	return row ?? null;
+}
+
+/**
+ * The `api_tokens` rows that count against a person's token cap at `now`:
+ * not revoked and either unexpired or, for an OAuth authorization, holding a
+ * refresh token that can still renew it (its access token lives an hour, the
+ * authorization as long as its refresh token).
+ */
+export function countsAgainstCap(db: DbOrTx, now: number): SQL {
+	return and(
+		isNull(apiTokens.revokedAt),
+		or(
+			isNull(apiTokens.expiresAt),
+			gt(apiTokens.expiresAt, now),
+			inArray(
+				apiTokens.id,
+				db
+					.select({ id: oauthRefresh.tokenId })
+					.from(oauthRefresh)
+					.where(
+						and(isNull(oauthRefresh.usedAt), gt(oauthRefresh.expiresAt, now)),
+					),
+			),
+		),
+	) as SQL;
 }
 
 /** Not revoked, not expired at `now`, person enabled and still in the workspace. */

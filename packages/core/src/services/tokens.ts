@@ -14,7 +14,7 @@ import {
 	tokensEqual,
 	unauthenticated,
 } from "@ocicat/shared";
-import { and, count, desc, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, count, desc, eq, isNull, lte, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import { apiTokens, memberships, oauthClients } from "../db/schema";
@@ -25,6 +25,7 @@ import { recordAdminEvent } from "./adminEvents";
 import { readableProjectIds } from "./projects";
 import { announceAccessOf } from "./realtime";
 import {
+	countsAgainstCap,
 	isLive,
 	loadTokenById,
 	loadTokenByPrefix,
@@ -203,8 +204,8 @@ export async function issueToken(
 					.where(
 						and(
 							eq(apiTokens.userId, owner.userId),
-							isNull(apiTokens.revokedAt),
-							or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)),
+							// OAuth authorizations count while they can be refreshed.
+							countsAgainstCap(tx, now),
 						),
 					);
 				if ((active?.n ?? 0) >= MAX_TOKENS_PER_USER)

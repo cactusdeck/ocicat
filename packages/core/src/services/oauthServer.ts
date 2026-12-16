@@ -48,7 +48,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { listProjects, readableProjectIds } from "./projects";
 import { announceAccessOf } from "./realtime";
-import { loadTokenByPrefix } from "./tokenAccess";
+import { countsAgainstCap, loadTokenByPrefix } from "./tokenAccess";
 import { material, requireSession } from "./tokens";
 import { parseInput } from "./validate";
 
@@ -657,24 +657,8 @@ export async function exchangeAuthorizationCode(
 					.where(
 						and(
 							eq(apiTokens.userId, code.userId),
-							isNull(apiTokens.revokedAt),
-							or(
-								isNull(apiTokens.expiresAt),
-								gt(apiTokens.expiresAt, now),
-								// An authorization lives as long as its refresh token.
-								inArray(
-									apiTokens.id,
-									tx
-										.select({ id: oauthRefresh.tokenId })
-										.from(oauthRefresh)
-										.where(
-											and(
-												isNull(oauthRefresh.usedAt),
-												gt(oauthRefresh.expiresAt, now),
-											),
-										),
-								),
-							),
+							// An authorization lives as long as its refresh token.
+							countsAgainstCap(tx, now),
 						),
 					);
 				if ((active?.n ?? 0) >= MAX_TOKENS_PER_USER)

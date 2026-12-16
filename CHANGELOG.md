@@ -46,6 +46,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   secret it opened with: when an MCP client refreshes its sign-in, which replaces that secret,
   connections opened with the old secret close within a minute. Clients reconnect with their
   current token, as they already do after a restart.
+- The limit of 50 active tokens per person now counts an MCP client sign-in for as long as it can
+  be refreshed when a personal token is created, as it already did when a sign-in was created.
+  Someone at the limit revokes a token or a sign-in before creating another.
 
 ## 1.0.0 — 2026-12-14
 
