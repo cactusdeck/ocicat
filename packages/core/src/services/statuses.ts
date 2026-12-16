@@ -182,7 +182,11 @@ export async function createStatus(
 			tx,
 		);
 		const existing = await tx
-			.select({ position: statuses.position, category: statuses.category })
+			.select({
+				id: statuses.id,
+				position: statuses.position,
+				category: statuses.category,
+			})
 			.from(statuses)
 			.where(eq(statuses.projectId, project.id))
 			.orderBy(asc(statuses.position));
@@ -202,7 +206,10 @@ export async function createStatus(
 			name: data.name,
 			category: data.category,
 			color: data.color,
-			position: positionInCategory(existing, data.category),
+			position:
+				data.afterStatusId === undefined
+					? positionInCategory(existing, data.category)
+					: positionAfter(existing, data.afterStatusId, data.category),
 			createdAt: ctx.now(),
 		} satisfies typeof statuses.$inferInsert;
 		await tx.insert(statuses).values(row);
@@ -284,6 +291,46 @@ function positionInCategory(
 		existing[index]?.position ?? null,
 		existing[index + 1]?.position ?? null,
 	);
+}
+
+/**
+ * Where a new status of `category` goes when it is placed right after `afterStatusId` (first with
+ * null). The place must keep the categories in groups: next to a status of its own category (or,
+ * for a category with none, not inside another group); anywhere else is a validation error.
+ */
+function positionAfter(
+	existing: { id: string; position: string; category: string }[],
+	afterStatusId: string | null,
+	category: StatusCategory,
+): string {
+	const index =
+		afterStatusId === null
+			? -1
+			: existing.findIndex((s) => s.id === afterStatusId);
+	if (index < 0 && afterStatusId !== null)
+		throw new OcicatError(
+			"validation",
+			{
+				es: "El estado de referencia no pertenece a este proyecto",
+				en: "The reference status does not belong to this project",
+			},
+			{ field: "afterStatusId" },
+		);
+	const before = existing[index];
+	const after = existing[index + 1];
+	const fits = existing.some((s) => s.category === category)
+		? before?.category === category || after?.category === category
+		: !(before && after && before.category === after.category);
+	if (!fits)
+		throw new OcicatError(
+			"validation",
+			{
+				es: "Un estado nuevo va junto a los de su categoría: elige un sitio dentro de su grupo",
+				en: "A new status goes next to the others of its category: choose a place inside its group",
+			},
+			{ field: "afterStatusId" },
+		);
+	return generateKeyBetween(before?.position ?? null, after?.position ?? null);
 }
 
 export async function moveStatus(

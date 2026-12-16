@@ -17,6 +17,12 @@ export const CreateStatusInput = z.object({
 	name: StatusName,
 	category: StatusCategory,
 	color: ColorName,
+	/**
+	 * Where the new status goes: right after this status of the project, or first with `null`. It
+	 * must land next to its own category, so the categories stay in groups. Left out, it goes at the
+	 * end of its category.
+	 */
+	afterStatusId: z.string().nullable().optional(),
 });
 export type CreateStatusInput = z.infer<typeof CreateStatusInput>;
 

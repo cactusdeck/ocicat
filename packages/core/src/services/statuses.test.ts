@@ -86,6 +86,85 @@ describe("createStatus / listStatuses", () => {
 		expect(ids.indexOf(started.id)).toBe(categories.lastIndexOf("started"));
 	});
 
+	it("places the status right after afterStatusId, or first with null", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const names = async () =>
+			(await listStatuses(ctx, as(ana.id), project.id)).map((s) => s.name);
+		// Between En curso and En revisión.
+		await createStatus(ctx, as(ana.id), project.id, {
+			name: "Bloqueado",
+			category: "started",
+			color: "red",
+			afterStatusId: byName("En curso").id,
+		});
+		// Before Por hacer, the first status of the board.
+		await createStatus(ctx, as(ana.id), project.id, {
+			name: "Ideas",
+			category: "unstarted",
+			color: "gray",
+			afterStatusId: null,
+		});
+		// Right after the last status of its group (the edge towards Done).
+		await createStatus(ctx, as(ana.id), project.id, {
+			name: "Por publicar",
+			category: "started",
+			color: "blue",
+			afterStatusId: byName("En revisión").id,
+		});
+		expect(await names()).toEqual([
+			"Ideas",
+			"Por hacer",
+			"En curso",
+			"Bloqueado",
+			"En revisión",
+			"Por publicar",
+			"Hecho",
+			"Cancelado",
+		]);
+	});
+
+	it("rejects an afterStatusId that would split or leave the category's group", async () => {
+		const { ctx, ana, project, byName, rejection } = await setupProject();
+		const tries = [
+			// A started status between Hecho and Cancelado: away from its group.
+			{ category: "started", afterStatusId: byName("Hecho").id },
+			// A done status first, before Por hacer.
+			{ category: "done", afterStatusId: null },
+			// A canceled status between En curso and En revisión: inside another group.
+			{ category: "canceled", afterStatusId: byName("En curso").id },
+		] as const;
+		for (const [i, t] of tries.entries()) {
+			const e = await rejection(
+				createStatus(ctx, as(ana.id), project.id, {
+					name: `Fuera ${i}`,
+					color: "blue",
+					...t,
+				}),
+			);
+			expect(e?.code).toBe("validation");
+			expect(e?.details?.field).toBe("afterStatusId");
+		}
+		expect(await listStatuses(ctx, as(ana.id), project.id)).toHaveLength(5);
+	});
+
+	it("rejects an afterStatusId of another project", async () => {
+		const { ctx, ana, ws, project, rejection } = await setupProject();
+		const { statuses: others } = await seedProject(ctx, {
+			workspaceId: ws,
+			key: "OTR",
+		});
+		const e = await rejection(
+			createStatus(ctx, as(ana.id), project.id, {
+				name: "Ajeno",
+				category: "started",
+				color: "blue",
+				afterStatusId: expectDefined(others[1], "other").id,
+			}),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("afterStatusId");
+	});
+
 	it("rejects a repeated name ignoring case, with field name", async () => {
 		const { ctx, ana, project, rejection } = await setupProject();
 		const e = await rejection(

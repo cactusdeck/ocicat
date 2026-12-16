@@ -1401,7 +1401,7 @@ export function handlersFor(db: FakeDb) {
 			const b = (await rec("POST", request)) as Pick<
 				StatusDTO,
 				"name" | "category" | "color"
-			>;
+			> & { afterStatusId?: string | null };
 			if (!me()) return unauth();
 			const found = manageable(params.id);
 			if ("reply" in found) return found.reply;
@@ -1419,28 +1419,52 @@ export function handlersFor(db: FakeDb) {
 					field: "name",
 				});
 			}
+			const sorted = [...existing].sort((x, y) =>
+				x.position < y.position ? -1 : 1,
+			);
+			// Like the server: right after `afterStatusId` (first with null), next to its own category.
+			let at = -1;
+			if (b.afterStatusId !== undefined) {
+				at =
+					b.afterStatusId === null
+						? -1
+						: sorted.findIndex((x) => x.id === b.afterStatusId);
+				if (at < 0 && b.afterStatusId !== null)
+					return err(
+						422,
+						"validation",
+						"El estado de referencia no pertenece a este proyecto",
+						{ field: "afterStatusId" },
+					);
+				const near = [sorted[at], sorted[at + 1]];
+				const fits = sorted.some((x) => x.category === b.category)
+					? near.some((x) => x?.category === b.category)
+					: near[0]?.category !== near[1]?.category || !near[0];
+				if (!fits)
+					return err(
+						422,
+						"validation",
+						"Un estado nuevo va junto a los de su categoría: elige un sitio dentro de su grupo",
+						{ field: "afterStatusId" },
+					);
+			} else {
+				// Like the server: at the end of its own category, not after Done and Canceled.
+				const rank = (c: string) =>
+					["unstarted", "started", "done", "canceled"].indexOf(c);
+				sorted.forEach((x, i) => {
+					if (rank(x.category) <= rank(b.category)) at = i;
+				});
+			}
 			const status: StatusDTO = {
 				id: id("s"),
 				projectId: found.project.id,
 				name,
 				category: b.category,
 				color: b.color,
-				// Like the server: at the end of its own category, not after Done and Canceled.
-				position: (() => {
-					const sorted = [...existing].sort((x, y) =>
-						x.position < y.position ? -1 : 1,
-					);
-					const rank = (c: string) =>
-						["unstarted", "started", "done", "canceled"].indexOf(c);
-					let at = -1;
-					sorted.forEach((x, i) => {
-						if (rank(x.category) <= rank(b.category)) at = i;
-					});
-					return generateKeyBetween(
-						sorted[at]?.position ?? null,
-						sorted[at + 1]?.position ?? null,
-					);
-				})(),
+				position: generateKeyBetween(
+					sorted[at]?.position ?? null,
+					sorted[at + 1]?.position ?? null,
+				),
 				taskCount: 0,
 				wipLimit: null,
 			};
