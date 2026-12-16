@@ -87,6 +87,23 @@ describe("live connection with a Bearer token", () => {
 		expect(r.rt.hub.size()).toBe(0);
 	});
 
+	it("a failed token counts in the address's 60 a minute, shared with the REST API (429 past it)", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		// The socket test client connects from 127.0.0.1.
+		const rest = r.t.client({ origin: null, ip: "127.0.0.1" });
+		const bad = bearer("ocicat_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+		for (let i = 0; i < 59; i++)
+			expect((await rest.get("/workspaces", bad)).status).toBe(401);
+		expect(await refused(r.wsUrl, { bearer: "nope", origin: null })).toBe(401);
+		expect(await refused(r.wsUrl, { bearer: "nope", origin: null })).toBe(429);
+		expect((await rest.get("/workspaces", bad)).status).toBe(429);
+		r.t.clock.now += 61_000;
+		const s = await connectToken(r, tok.token, { watch: false });
+		s.ws.terminate();
+		expect(await refused(r.wsUrl, { bearer: "nope", origin: null })).toBe(401);
+	});
+
 	it("a token limited to OPN gets no event of another project", async () => {
 		const r = await bootRealtime();
 		const web = await r.ana.post<{ id: string }>(

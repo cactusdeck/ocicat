@@ -115,6 +115,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - MCP: besides 60 tool calls a minute per session, a token now has 120 tool calls a minute for
   all its sessions together, so opening new sessions does not start a new count. A call over
   the limit gets an error that says when to retry.
+- Live updates (`/api/v1/realtime`): a connection that presents a token that does not work now
+  counts toward the same per-address limit of failed tokens as the REST API and `/mcp` (60 a
+  minute). Past it, the connection is refused with 429.
 
 ## 1.0.0 — 2026-12-14
 

@@ -3,10 +3,12 @@ import type { Http2SecureServer, Http2Server } from "node:http2";
 import type { Duplex } from "node:stream";
 import { authenticateToken, type Ctx, resolveSession } from "@ocicat/core";
 import { MAX_FRAME_BYTES, OcicatError, thrownMessage } from "@ocicat/shared";
+import type { Context } from "hono";
 import { parse as parseCookie } from "hono/utils/cookie";
 import { type RawData, WebSocketServer } from "ws";
 import type { Config } from "../config";
 import { bearerOf } from "../http/bearer";
+import { clientIp, type TrustProxy } from "../http/clientIp";
 import type { Limits } from "../http/limits";
 import { sessionCookieName } from "../http/session";
 import type { Intake } from "../intake";
@@ -35,19 +37,41 @@ export function cookieAuthenticator(
 }
 
 /**
+ * The caller's address of an upgrade, read as the REST API reads it (the
+ * upgrade never passes through Hono, so its context is stood in for).
+ */
+function upgradeIp(req: IncomingMessage, trustProxy: TrustProxy): string {
+	const stand = {
+		env: { incoming: req },
+		req: {
+			header: (name: string) => {
+				const value = req.headers[name.toLowerCase()];
+				return Array.isArray(value) ? value.join(", ") : value;
+			},
+		},
+	};
+	return clientIp(stand as unknown as Context, trustProxy);
+}
+
+/**
  * The same checks as the REST API: a valid token is as good as it is there, and
- * opening a connection counts one hit in its 600 a minute (over the limit the
- * upgrade is refused 429). Never logs the token.
+ * opening a connection counts one hit in its 600 a minute; a token that fails
+ * counts in the address's failed tokens, shared with the REST API (over either
+ * limit the upgrade is refused 429). Never logs the token.
  */
 export function bearerAuthenticator(
 	ctx: Ctx,
-	limits: Pick<Limits, "token">,
+	limits: Pick<Limits, "token" | "badBearer">,
+	trustProxy: TrustProxy,
 ): Authenticate {
 	return async (req) => {
 		const raw = bearerOf(req.headers.authorization);
 		if (raw === null) return null;
 		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "api" });
-		if (found?.actor.kind !== "user" || !found.actor.token) return null;
+		if (found?.actor.kind !== "user" || !found.actor.token) {
+			limits.badBearer.hit(upgradeIp(req, trustProxy));
+			return null;
+		}
 		limits.token.hit(found.actor.token.id);
 		return {
 			userId: found.actor.userId,
@@ -69,10 +93,11 @@ function sessionCookieOf(
 /** Bearer when the request carries one, else the cookie `cookieName`. */
 export function defaultAuthenticator(
 	ctx: Ctx,
-	limits: Pick<Limits, "token">,
+	limits: Pick<Limits, "token" | "badBearer">,
 	cookieName: string,
+	trustProxy: TrustProxy,
 ): Authenticate {
-	const byBearer = bearerAuthenticator(ctx, limits);
+	const byBearer = bearerAuthenticator(ctx, limits, trustProxy);
 	const byCookie = cookieAuthenticator(ctx, cookieName);
 	return (req) =>
 		bearerOf(req.headers.authorization) !== null
@@ -140,8 +165,8 @@ export function attachRealtime(args: {
 	server: Listening;
 	ctx: Ctx;
 	config: Config;
-	/** The app's limiters: a Bearer connection counts in the token's. */
-	limits: Pick<Limits, "token">;
+	/** The app's limiters: a Bearer connection counts in the token's, a failed one in the address's. */
+	limits: Pick<Limits, "token" | "badBearer">;
 	hub?: HubOptions;
 	authenticate?: Authenticate;
 	/** Shutdown's switch: once it refuses, no upgrade is taken. */
@@ -152,7 +177,8 @@ export function attachRealtime(args: {
 	ctx.bus = hub.bus;
 	const cookieName = sessionCookieName(config.publicUrl);
 	const authenticate =
-		args.authenticate ?? defaultAuthenticator(ctx, args.limits, cookieName);
+		args.authenticate ??
+		defaultAuthenticator(ctx, args.limits, cookieName, config.trustProxy);
 	const wss = new WebSocketServer({
 		noServer: true,
 		maxPayload: MAX_FRAME_BYTES,
