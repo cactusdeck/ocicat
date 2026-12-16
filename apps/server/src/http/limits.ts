@@ -1,10 +1,26 @@
-import { createRateLimiter, type RateLimiter } from "../rateLimit";
+import {
+	createRateLimiter,
+	type RateLimiter,
+	type WhenFull,
+} from "../rateLimit";
 
 const WINDOW_MS = 15 * 60 * 1000;
 
+/**
+ * Every limiter holds at most 50,000 keys and never drops a live one. Once
+ * full, attempt counters refuse new keys (whoever fills the map cannot reset
+ * a counter that way); the few that only share out load (`token`,
+ * `publicLink`, `unsubscribe`, `upload`) let them through uncounted.
+ */
 export type Limits = {
 	/** Failed logins per (email + IP). */
 	login: RateLimiter;
+	/**
+	 * Failed logins per IP, whatever the email: 100 every 15 minutes. Counted up
+	 * front and given back on success, so it only counts failures; it keeps one
+	 * address from trying many accounts or filling the `login` map.
+	 */
+	loginIp: RateLimiter;
 	resetRequest: RateLimiter;
 	resetConfirm: RateLimiter;
 	/** Invitation preview and accept by token. */
@@ -54,10 +70,16 @@ export type Limits = {
 };
 
 export function createLimits(now?: () => number): Limits {
-	const make = (limit: number) =>
-		createRateLimiter({ limit, windowMs: WINDOW_MS, ...(now ? { now } : {}) });
+	const make = (limit: number, whenFull?: WhenFull) =>
+		createRateLimiter({
+			limit,
+			windowMs: WINDOW_MS,
+			...(whenFull ? { whenFull } : {}),
+			...(now ? { now } : {}),
+		});
 	return {
 		login: make(5),
+		loginIp: make(100),
 		resetRequest: make(5),
 		resetConfirm: make(10),
 		invitation: make(30),
@@ -66,8 +88,8 @@ export function createLimits(now?: () => number): Limits {
 		oauth: make(30),
 		mailTest: make(5),
 		verifyConfirm: make(10),
-		unsubscribe: make(60),
-		publicLink: make(600),
+		unsubscribe: make(60, "admit"),
+		publicLink: make(600, "admit"),
 		publicLinkMiss: make(30),
 		verifyRequest: createRateLimiter({
 			limit: 5,
@@ -87,6 +109,7 @@ export function createLimits(now?: () => number): Limits {
 		token: createRateLimiter({
 			limit: 600,
 			windowMs: 60 * 1000,
+			whenFull: "admit",
 			...(now ? { now } : {}),
 		}),
 		badBearer: createRateLimiter({
@@ -102,6 +125,7 @@ export function createLimits(now?: () => number): Limits {
 		upload: createRateLimiter({
 			limit: 60,
 			windowMs: 60 * 60 * 1000,
+			whenFull: "admit",
 			...(now ? { now } : {}),
 		}),
 	};

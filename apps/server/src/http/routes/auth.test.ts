@@ -382,6 +382,36 @@ describe("POST /auth/login and /auth/logout", () => {
 		expect(other.status).toBe(200);
 	});
 
+	it("limits failed logins per IP across emails to 100 in 15 minutes; a success is given back", async () => {
+		const t = await makeTestApp();
+		await setupDone(t);
+		const c = t.client({ ip: "198.51.100.7" });
+		const ok = { email: SETUP_BODY.email, password: SETUP_BODY.password };
+		// Successful logins never use up the address's budget.
+		for (let i = 0; i < 3; i++)
+			expect((await c.post("/auth/login", ok)).status).toBe(200);
+		for (let i = 0; i < 100; i++) {
+			const res = await c.post("/auth/login", {
+				email: `nobody${i}@example.com`,
+				password: "bad",
+			});
+			expect(res.status).toBe(401);
+		}
+		const next = await c.post<ErrorBody>("/auth/login", {
+			email: "someone-else@example.com",
+			password: "bad",
+		});
+		expect(next.status).toBe(429);
+		expect(next.body.error.code).toBe("rate_limited");
+		expect((await c.post("/auth/login", ok)).status).toBe(429);
+		// Another address is not affected.
+		expect(
+			(await t.client({ ip: "198.51.100.8" }).post("/auth/login", ok)).status,
+		).toBe(200);
+		t.clock.now += 15 * 60 * 1000 + 1;
+		expect((await c.post("/auth/login", ok)).status).toBe(200);
+	});
+
 	it("normalizes the email in the limiter key and resets after the window", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);

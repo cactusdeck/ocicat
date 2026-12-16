@@ -75,12 +75,15 @@ export function authRoutes({
 	routes.post("/auth/login", async (c) => {
 		const body = await readJson<LoginInput>(c);
 		// Counted up front so concurrent guesses cannot slip past the limit.
-		const key = await loginKey(body, ip(c));
+		const address = ip(c);
+		const key = await loginKey(body, address);
+		limits.loginIp.hit(address);
 		limits.login.hit(key);
 		const { sessionToken, user } = await login(ctx, body, {
 			userAgent: c.req.header("user-agent") ?? "",
 		});
 		limits.login.clear(key);
+		limits.loginIp.forgive(address);
 		// The cookie is about to be replaced: the session it pointed at must not outlive it.
 		if (c.var.actor) await logout(ctx, c.var.actor);
 		setSessionCookie(c, config, sessionToken);

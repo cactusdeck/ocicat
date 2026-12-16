@@ -5,6 +5,8 @@ export type RateLimiter = {
 	hit(key: string): void;
 	/** Forgets `key` (e.g. after a successful login). */
 	clear(key: string): void;
+	/** Takes back one hit of `key`'s live window (a counted attempt that turned out fine). */
+	forgive(key: string): void;
 	/** Number of tracked keys (expired ones are swept lazily). */
 	size(): number;
 };
@@ -12,15 +14,26 @@ export type RateLimiter = {
 const SWEEP_EVERY_MS = 60_000;
 
 /**
+ * What a full limiter does with a key it is not tracking yet. `refuse`: it is
+ * limited (`rate_limited`) until a window expires, so whoever fills the map
+ * never resets a live counter (attempt counters). `admit`: it passes without
+ * being counted (a fair share of load, where refusing would hurt more).
+ */
+export type WhenFull = "refuse" | "admit";
+
+/**
  * Fixed-window, in-memory limiter (single process; the data resets on restart).
  * Expired windows are ignored on read and swept at most once a minute, so the
- * map holds only keys seen within the last window.
+ * map holds only keys seen within the last window. A live window is never
+ * dropped to make room: memory is bounded by `maxKeys` and `whenFull`.
  */
 export function createRateLimiter(options: {
 	limit: number;
 	windowMs: number;
-	/** Hard cap on tracked keys (default 50,000): expired first, then oldest evicted. */
+	/** Hard cap on tracked keys (default 50,000); expired windows make room first. */
 	maxKeys?: number;
+	/** What a new key gets while the map is full of live windows (default `refuse`). */
+	whenFull?: WhenFull;
 	now?: () => number;
 }): RateLimiter {
 	const now = options.now ?? Date.now;
@@ -46,33 +59,38 @@ export function createRateLimiter(options: {
 		return w;
 	}
 
+	function limited(start: number, t: number): OcicatError {
+		return new OcicatError(
+			"rate_limited",
+			{
+				es: "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+				en: "Too many attempts. Try again in a few minutes.",
+			},
+			{
+				retryAfterSeconds: Math.max(
+					1,
+					Math.ceil((start + options.windowMs - t) / 1000),
+				),
+			},
+		);
+	}
+
 	function hit(key: string): void {
 		const t = now();
 		sweep(t);
 		const w = live(key, t);
-		if (w && w.count >= options.limit) {
-			throw new OcicatError(
-				"rate_limited",
-				{
-					es: "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
-					en: "Too many attempts. Try again in a few minutes.",
-				},
-				{
-					retryAfterSeconds: Math.ceil((w.start + options.windowMs - t) / 1000),
-				},
-			);
-		}
+		if (w && w.count >= options.limit) throw limited(w.start, t);
 		if (w) {
 			w.count += 1;
 			return;
 		}
 		if (windows.size >= maxKeys) {
 			sweep(t, true);
-			// Map order is insertion order, i.e. oldest window first.
-			while (windows.size >= maxKeys) {
-				const oldest = windows.keys().next();
-				if (oldest.done) break;
-				windows.delete(oldest.value);
+			if (windows.size >= maxKeys) {
+				if (options.whenFull === "admit") return;
+				// Map order is insertion order: the first window is the next to expire.
+				const oldest = windows.values().next();
+				throw limited(oldest.done ? t : oldest.value.start, t);
 			}
 		}
 		windows.set(key, { start: t, count: 1 });
@@ -82,6 +100,10 @@ export function createRateLimiter(options: {
 		hit,
 		clear(key) {
 			windows.delete(key);
+		},
+		forgive(key) {
+			const w = live(key, now());
+			if (w && w.count > 0) w.count -= 1;
 		},
 		size: () => windows.size,
 	};

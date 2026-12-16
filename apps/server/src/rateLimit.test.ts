@@ -76,7 +76,7 @@ describe("createRateLimiter", () => {
 		);
 	});
 
-	it("caps the number of keys: expired first, then the oldest", () => {
+	it("caps the number of keys: expired windows make room, a live one is never dropped", () => {
 		let now = 0;
 		const limiter = createRateLimiter({
 			limit: 5,
@@ -84,22 +84,69 @@ describe("createRateLimiter", () => {
 			maxKeys: 3,
 			now: () => now,
 		});
-		limiter.hit("a");
+		for (let i = 0; i < 4; i++) limiter.hit("a"); // one hit left
 		now = 10;
 		limiter.hit("b");
 		now = 20;
 		limiter.hit("c");
 		now = 30;
-		limiter.hit("d"); // full, nothing expired: evicts the oldest ("a")
+		// Full of live windows: the new key is refused until the oldest expires...
+		try {
+			limiter.hit("d");
+			expect.unreachable();
+		} catch (e) {
+			expect((e as OcicatError).code).toBe("rate_limited");
+			expect((e as OcicatError).details).toEqual({ retryAfterSeconds: 1 });
+		}
 		expect(limiter.size()).toBe(3);
-		for (let i = 0; i < 4; i++) limiter.hit("a"); // "a" restarted fresh
-		now = 1015; // "b" (start 10) is expired, "c"/"d"/"a" are not
+		// ...and "a" kept its count: no amount of other keys resets it.
+		for (let i = 0; i < 100; i++) expect(() => limiter.hit(`k${i}`)).toThrow();
+		limiter.hit("a");
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
+		now = 1005; // "a" (start 0) has expired: its slot is free again
 		limiter.hit("e");
 		expect(limiter.size()).toBe(3);
 		for (let i = 0; i < 100; i++) {
-			now += 1;
-			limiter.hit(`k${i}`);
+			now += 7;
+			try {
+				limiter.hit(`m${i}`);
+			} catch {}
 			expect(limiter.size()).toBeLessThanOrEqual(3);
 		}
+	});
+
+	it("with whenFull: admit, a new key past the cap passes untracked", () => {
+		let now = 0;
+		const limiter = createRateLimiter({
+			limit: 1,
+			windowMs: 1000,
+			maxKeys: 2,
+			whenFull: "admit",
+			now: () => now,
+		});
+		limiter.hit("a");
+		limiter.hit("b");
+		limiter.hit("c");
+		limiter.hit("c");
+		expect(limiter.size()).toBe(2);
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
+		now = 1000;
+		limiter.hit("c");
+		expect(() => limiter.hit("c")).toThrow(OcicatError);
+	});
+
+	it("forgive takes back one hit of a live window", () => {
+		const limiter = createRateLimiter({
+			limit: 2,
+			windowMs: 1000,
+			now: () => 0,
+		});
+		limiter.hit("a");
+		limiter.hit("a");
+		limiter.forgive("a");
+		limiter.hit("a");
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
+		limiter.forgive("unknown");
+		expect(limiter.size()).toBe(1);
 	});
 });
