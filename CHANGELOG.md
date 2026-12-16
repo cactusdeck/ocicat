@@ -22,19 +22,28 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   password-reset links, besides closing its sessions. Before, they only stopped working while
   the account was disabled and worked again once it was enabled. Enabling an account (or an
   agent) also revokes any token left from an earlier disable. After enabling an account, its
-  owner creates new tokens and signs their MCP clients in again.
+  owner creates new tokens and signs their MCP clients in again. What the account created for
+  others is not revoked: its pending invitations stop working (and are not listed) while it is
+  disabled and work again if it is enabled, and the tokens it created for an agent belong to
+  that agent and keep working. If they should not survive, revoke those invitations in
+  Settings > Invitations after enabling the account, and the agent's tokens in
+  Settings > Agent members.
 - Resetting a password (with a mailed link or one an administrator created) and changing it
   from the profile now also revoke the person's personal access tokens, MCP client sign-ins and
   pending authorization codes, not only their other sessions. The same happens to the earlier
   registrant when someone signs in with Google or GitHub to an account whose address was never
   proven. After a password reset or change, create new tokens and sign MCP clients in again.
 - A password-change link that an administrator creates for someone now records who created it
-  and is checked again when it is used: it stops working if its person has since joined another
-  workspace or become an administrator, or if its creator could no longer create it (demoted or
-  disabled). Demoting or disabling an installation administrator also deletes the unused links
-  they created. Links created before this version by an administrator no longer work: create a
-  new one if needed (mailed links are not affected). The database gains a column
-  (`password_resets.created_by`), added by the automatic migration.
+  and is checked again when it is used, with the rules that applied when it was created. A link
+  made by a workspace administrator stops working if its person has since joined another
+  workspace, become a workspace administrator or an installation administrator, or been
+  disabled. A link made by an installation administrator only requires that its person is
+  still an active account. Either kind stops working if its creator could no longer create it
+  (demoted or disabled), and a link refused once stays dead. Disabling the creator, removing
+  their installation administrator role, or resetting or changing their password deletes the
+  unused links they created. Links created before this version by
+  an administrator no longer work: create a new one if needed (mailed links are not affected).
+  The database gains a column (`password_resets.created_by`), added by the automatic migration.
 - An invitation sent by email no longer shows its link to the person who created it: the link
   reaches only the invited address, so accepting it keeps proving that address. The API answer
   of `POST /api/v1/workspaces/:ws/invitations` now has `"url": null` when `emailed` is `true`;
