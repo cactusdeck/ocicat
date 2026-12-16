@@ -10,7 +10,10 @@ export const MCP_LIST_MAX = 50;
 /** Long text in an MCP reply is cut to this many code points. */
 export const MCP_TEXT_MAX = 2000;
 export const CLAIM_TTL_MS = 30 * 60_000;
+/** MCP tool calls a minute per session. */
 export const TOOL_CALLS_PER_MIN = 60;
+/** MCP tool calls a minute per token, all its sessions together. */
+export const TOOL_CALLS_PER_TOKEN_PER_MIN = 120;
 export const TOKEN_REQUESTS_PER_MIN = 600;
 
 /** Visible, unique part used to look a token up; the secret is only ever hashed. */

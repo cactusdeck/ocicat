@@ -13,6 +13,7 @@ import {
 	TOKEN_SCOPES,
 	TOKEN_SECRET_LENGTH,
 	TOOL_CALLS_PER_MIN,
+	TOOL_CALLS_PER_TOKEN_PER_MIN,
 	tokensEqual,
 	truncateByCodePoints,
 } from "./index";
@@ -31,6 +32,7 @@ describe("token format", () => {
 		expect(TOKEN_PREFIX_LENGTH).toBe(8);
 		expect(TOKEN_SECRET_LENGTH).toBe(32);
 		expect(TOOL_CALLS_PER_MIN).toBe(60);
+		expect(TOOL_CALLS_PER_TOKEN_PER_MIN).toBe(120);
 		expect(TOKEN_REQUESTS_PER_MIN).toBe(600);
 	});
 

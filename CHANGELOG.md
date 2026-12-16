@@ -112,6 +112,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   not exist or with a declared size over 1 MB is now refused before its body is read or any
   secret is used, and it counts toward the per-address limit at once. Signed notices are still
   never limited.
+- MCP: besides 60 tool calls a minute per session, a token now has 120 tool calls a minute for
+  all its sessions together, so opening new sessions does not start a new count. A call over
+  the limit gets an error that says when to retry.
 
 ## 1.0.0 — 2026-12-14
 

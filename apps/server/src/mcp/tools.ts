@@ -1847,8 +1847,11 @@ export function registerTools(
 	server: McpServer,
 	env: {
 		ctx: Ctx;
+		/** Tool calls per session (`sessionKey`). */
 		limiter: RateLimiter;
 		sessionKey: string;
+		/** Tool calls per token, all its sessions together (a new session starts no new count). */
+		tokenLimiter?: RateLimiter;
 		/** `OCICAT_TIMEZONE`: the zone whose day is "today". */
 		timeZone: string;
 		/** Told the name of every tool a client calls (for "Probar conexión"). */
@@ -1885,6 +1888,7 @@ export function registerTools(
 			// Not wanted any more: never start it (the extension may be gone by now).
 			if (extra.signal?.aborted) return failure(CANCELLED);
 			env.limiter.hit(env.sessionKey);
+			env.tokenLimiter?.hit(actor.token.id);
 			env.onCall?.(name);
 			return await run(input, {
 				ctx: env.ctx,

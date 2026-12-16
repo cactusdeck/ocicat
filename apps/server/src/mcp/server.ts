@@ -16,6 +16,7 @@ import {
 	parseToken,
 	stripToTokenAlphabet,
 	TOOL_CALLS_PER_MIN,
+	TOOL_CALLS_PER_TOKEN_PER_MIN,
 	tokensEqual,
 	unauthenticated,
 } from "@ocicat/shared";
@@ -119,9 +120,18 @@ export function createMcp(options: McpOptions): Mcp {
 		...(options.idleMs ? { idleMs: options.idleMs } : {}),
 		...(options.maxPerToken ? { maxPerToken: options.maxPerToken } : {}),
 	});
+	// Keys are session ids and token ids, never more than the tokens can open:
+	// once full, a new one passes uncounted rather than refusing every token.
 	const limiter = createRateLimiter({
 		limit: TOOL_CALLS_PER_MIN,
 		windowMs: 60_000,
+		whenFull: "admit",
+		now: () => ctx.now(),
+	});
+	const tokenLimiter = createRateLimiter({
+		limit: TOOL_CALLS_PER_TOKEN_PER_MIN,
+		windowMs: 60_000,
+		whenFull: "admit",
 		now: () => ctx.now(),
 	});
 	// `ctx.bus` is read at call time: the live hub replaces it after this is built.
@@ -177,6 +187,7 @@ export function createMcp(options: McpOptions): Mcp {
 				ctx,
 				limiter,
 				sessionKey: id,
+				tokenLimiter,
 				timeZone: options.timeZone ?? "UTC",
 				extensions,
 				intake,

@@ -307,4 +307,24 @@ describe("tool-call limit", () => {
 		r.t.ctx.advance(61_000);
 		expect((await call(c, "list_projects", {})).isError).toBe(false);
 	});
+
+	it("a token's sessions share 120 calls a minute: a new session does not start a new count", async () => {
+		const r = await bootMcp();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const other = await mintToken(r.ana, r.ws.id);
+		for (let s = 0; s < 2; s++) {
+			const c = await r.connect(tok.token);
+			for (let i = 0; i < 60; i++)
+				expect((await call(c, "list_projects", {})).isError).toBe(false);
+		}
+		const fresh = await r.connect(tok.token);
+		const over = await call(fresh, "list_projects", {});
+		expect(over.isError).toBe(true);
+		expect(over.text.toLowerCase()).toMatch(/retry|reintenta/);
+		// Another token has its own count.
+		const c2 = await r.connect(other.token);
+		expect((await call(c2, "list_projects", {})).isError).toBe(false);
+		r.t.ctx.advance(61_000);
+		expect((await call(fresh, "list_projects", {})).isError).toBe(false);
+	});
 });
