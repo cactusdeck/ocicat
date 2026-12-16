@@ -38,6 +38,8 @@ The token is shown **once**, when you finish: copy it then. You can revoke it at
 
 When you reset or change your password, or an administrator disables your account, your tokens and the sign-ins of your agents end for good: create new tokens and sign the agents in again.
 
+Disabling an account also revokes, for good, the tokens that person created for agent members of a workspace (the agents stay enabled and keep the tokens others created). A token created with Ocicat 1.0.0 has no recorded creator and is not revoked this way: when you disable someone who created agent tokens before updating, revoke those tokens in **Settings → Agent members**.
+
 ## Check that it works
 
 On **Settings → Agents & MCP**, press **Test connection** and use the client: it shows up in the list as connected, and "Works" appears after the first tool it uses.

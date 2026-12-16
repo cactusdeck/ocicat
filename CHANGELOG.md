@@ -29,8 +29,12 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   created that could still be accepted are revoked too, for good: enabling the account does not
   bring them back, and its owner invites again. Enabling an account that was disabled before
   this version also revokes the invitations it created. The tokens the account created for an
-  agent belong to that agent and keep working; if they should not survive, revoke them in
-  Settings > Agent members.
+  agent are revoked too (the agent stays enabled and keeps the tokens others created), and the
+  agent's open connections are closed. Ocicat records who created a token only from this version
+  on (the database gains a column, `api_tokens.created_by`, added by the automatic migration):
+  tokens created for an agent with an earlier version are not revoked automatically. After
+  updating, revoke by hand, in Settings > Agent members, the agent tokens that people who are
+  now disabled created before.
 - Resetting a password (with a mailed link or one an administrator created) and changing it
   from the profile now also revoke the person's personal access tokens, MCP client sign-ins and
   pending authorization codes, not only their other sessions. The same happens to the earlier
