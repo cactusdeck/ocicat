@@ -680,3 +680,179 @@ test("g. the full content width: a project page grows past 960 px, kept in the p
 		await admin?.patch("/auth/me", { contentWidth: "contained" });
 	}
 });
+
+test("h. columns managed on the board: added with + and beside another, dragged within their group (and refused across), renamed and deleted", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t, names } = setup(testInfo);
+	const [todo = "", doing = "", review = "", done = "", canceled = ""] = names;
+	if (!admin) throw new Error("the API is not open");
+	const api = admin;
+	// A project of its own (a retry gets a new one), so the other tests keep the default columns.
+	const project = await api.post<{ id: string; statuses: { id: string }[] }>(
+		`/workspaces/${slug}/projects`,
+		{ name: `Columns ${testInfo.retry}`, key: `COL${testInfo.retry}` },
+	);
+	const [todoId] = project.statuses.map((s) => s.id);
+	await api.post("/tasks", {
+		projectId: project.id,
+		title: "Column card",
+		statusId: todoId,
+	});
+	const order = async () =>
+		(
+			await api.get<{ id: string; name: string }[]>(
+				`/projects/${project.id}/statuses`,
+			)
+		).map((s) => s.name);
+	const { context, page } = await openSession(
+		browser,
+		testInfo,
+		playwright,
+		ADMIN.email,
+	);
+	await api.patch("/auth/me", { contentWidth: "full" });
+	try {
+		await page.setViewportSize({ width: 1600, height: 900 });
+		await page.goto(`/w/${slug}/p/COL${testInfo.retry}/board`);
+		await expect(card(page, "Column card")).toBeVisible();
+		const board = page.getByRole("region", { name: t("board.label") });
+		const heading = (name: string) =>
+			board.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
+		const menuOf = (name: string) =>
+			board.getByRole("button", { name: t("board.columns.menu", { name }) });
+		await expectNoSeriousViolations(page);
+
+		// + after the last column: a name, the group left at "in progress".
+		await board.getByRole("button", { name: t("board.columns.add") }).click();
+		const addPanel = page.getByRole("dialog", {
+			name: t("board.columns.addTitle"),
+		});
+		await addPanel
+			.getByRole("textbox", { name: t("board.columns.name") })
+			.fill("Waiting");
+		await expectNoSeriousViolations(page);
+		await addPanel
+			.getByRole("button", { name: t("board.columns.addButton") })
+			.click();
+		await expect(heading("Waiting")).toBeVisible();
+		await expect
+			.poll(order)
+			.toEqual([todo, doing, review, "Waiting", done, canceled]);
+
+		// The menu of a column: a new one to its right, in its group, in one request.
+		await menuOf(doing).click();
+		await page
+			.getByRole("menuitem", { name: t("board.columns.addRight") })
+			.click();
+		const beside = page.getByRole("dialog", {
+			name: t("board.columns.addRight"),
+		});
+		await beside
+			.getByRole("textbox", { name: t("board.columns.name") })
+			.fill("QA");
+		await beside
+			.getByRole("button", { name: t("board.columns.addButton") })
+			.click();
+		await expect(heading("QA")).toBeVisible();
+		await expect
+			.poll(order)
+			.toEqual([todo, doing, "QA", review, "Waiting", done, canceled]);
+
+		/** Drags the heading `from` to the `fraction` of the width of the heading `to`. */
+		const dragHeading = async (from: string, to: string, fraction: number) => {
+			const a = await heading(from).boundingBox();
+			const b = await heading(to).boundingBox();
+			if (!a || !b) throw new Error("the headings are not on screen");
+			await page.mouse.move(a.x + 30, a.y + a.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(a.x + 50, a.y + a.height / 2, { steps: 4 });
+			await page.mouse.move(b.x + b.width * fraction, b.y + b.height / 2, {
+				steps: 15,
+			});
+			await page.mouse.up();
+		};
+		// Waiting dragged onto the left half of In review: it lands before it, in its group. Both
+		// are brought to the middle of the board, away from the edges that scroll it.
+		await board.evaluate((b) => {
+			b.scrollLeft = 600;
+		});
+		await dragHeading("Waiting", review, 0.25);
+		await expect
+			.poll(order)
+			.toEqual([todo, doing, "QA", "Waiting", review, done, canceled]);
+		// To do dropped on In progress, another group: refused, said, and nothing moves.
+		await board.evaluate((b) => {
+			b.scrollLeft = 0;
+		});
+		await dragHeading(todo, doing, 0.5);
+		await expect(
+			page.getByText(
+				t("board.columns.refusedTitle", {
+					name: todo,
+					group: t("statuses.category.unstarted"),
+				}),
+				{ exact: true },
+			),
+		).toBeVisible();
+		await expect
+			.poll(order)
+			.toEqual([todo, doing, "QA", "Waiting", review, done, canceled]);
+
+		// Renamed in place.
+		await menuOf("QA").click();
+		await page
+			.getByRole("menuitem", { name: t("board.columns.rename") })
+			.click();
+		const field = board.getByRole("textbox", {
+			name: t("statuses.nameOf", { name: "QA" }),
+		});
+		await expect(field).toBeFocused();
+		await field.fill("Testing");
+		await field.press("Enter");
+		await expect(heading("Testing")).toBeVisible();
+		await expect
+			.poll(order)
+			.toEqual([todo, doing, "Testing", "Waiting", review, done, canceled]);
+
+		// Deleted: its card goes to the status chosen to receive it.
+		const statuses = await api.get<{ id: string; name: string }[]>(
+			`/projects/${project.id}/statuses`,
+		);
+		const testingId = statuses.find((s) => s.name === "Testing")?.id;
+		const reviewId = statuses.find((s) => s.name === review)?.id;
+		const moved = await api.post<{ id: string }>("/tasks", {
+			projectId: project.id,
+			title: "Testing card",
+			statusId: testingId,
+		});
+		await expect(card(page, "Testing card")).toBeVisible();
+		await menuOf("Testing").click();
+		await page.getByRole("menuitem", { name: t("statuses.delete") }).click();
+		const dialog = page.getByRole("dialog", {
+			name: t("statuses.deleteTitle", { name: "Testing" }),
+		});
+		await dialog
+			.getByRole("combobox", { name: t("statuses.replacement") })
+			.click();
+		await page.getByRole("option", { name: review, exact: true }).click();
+		await expectNoSeriousViolations(page);
+		await dialog.getByRole("button", { name: t("statuses.delete") }).click();
+		await expect(dialog).toBeHidden();
+		await expect(heading("Testing")).toHaveCount(0);
+		await expect
+			.poll(order)
+			.toEqual([todo, doing, "Waiting", review, done, canceled]);
+		await expect
+			.poll(async () => (await task(moved.id)).statusId)
+			.toBe(reviewId);
+		await expect(
+			page.locator(`#column-${reviewId}`).getByText("Testing card"),
+		).toBeVisible();
+	} finally {
+		await context.close();
+		// Ada's profile is left as it was found: contained.
+		await api.patch("/auth/me", { contentWidth: "contained" });
+	}
+});
