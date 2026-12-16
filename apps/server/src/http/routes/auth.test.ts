@@ -494,6 +494,35 @@ describe("POST /auth/login and /auth/logout", () => {
 		expect((await home.post("/auth/login", ok)).status).toBe(429);
 	});
 
+	it("an attempt refused by the email+IP or the per-account limit does not spend the address's 100", async () => {
+		const t = await makeTestApp();
+		await setupDone(t);
+		const c = t.client({ ip: "198.51.100.7" });
+		const bad = { email: SETUP_BODY.email, password: "bad" };
+		for (let i = 0; i < 5; i++)
+			expect((await c.post("/auth/login", bad)).status).toBe(401);
+		for (let i = 0; i < 100; i++)
+			expect((await c.post("/auth/login", bad)).status).toBe(429);
+		// Another account locked from other addresses: this one is refused too.
+		const locked = { email: "nobody@example.com", password: "bad" };
+		for (let a = 0; a < 6; a++) {
+			const o = t.client({ ip: `203.0.113.${20 + a}` });
+			for (let i = 0; i < 5; i++) await o.post("/auth/login", locked);
+		}
+		for (let i = 0; i < 20; i++)
+			expect((await c.post("/auth/login", locked)).status).toBe(429);
+		// 95 more real failures from this address are still answered 401.
+		for (let i = 0; i < 95; i++)
+			expect(
+				(
+					await c.post("/auth/login", {
+						email: `x${i}@example.com`,
+						password: "bad",
+					})
+				).status,
+			).toBe(401);
+	});
+
 	it("normalizes the email in the limiter key and resets after the window", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);

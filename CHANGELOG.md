@@ -128,7 +128,8 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   counters) together, the network with the most counters gives up its oldest one, so the people
   of other networks are never refused because of it. Sign-in also counts failed attempts per
   address across all accounts: after 100 failures in 15 minutes, that address gets "Too many
-  attempts" (429) until the 15 minutes pass. Successful sign-ins do not count.
+  attempts" (429) until the 15 minutes pass. Successful sign-ins do not count, nor attempts
+  already refused by another sign-in limit.
 - Sign-in now also limits failed attempts per account across all addresses: after 30 failures
   in 5 minutes, that account gets "Too many attempts" (429) from new places until the
   5 minutes pass. One address alone cannot set it off, and a network (IPv4 /24 or IPv6 /48) the

@@ -79,18 +79,21 @@ export function authRoutes({
 		const address = ip(c);
 		const { pair, account } = await loginKeys(body, address);
 		limits.loginIp.hit(address);
-		limits.login.hit(pair);
 		const network = networkOf(address);
 		const counted =
 			account !== "" && !limits.loginKnown.knows(account, network);
-		if (counted) {
+		try {
+			limits.login.hit(pair);
 			try {
-				limits.loginAccount.hit(account, network);
+				if (counted) limits.loginAccount.hit(account, network);
 			} catch (e) {
-				// No password was checked: the address keeps its own budget.
 				limits.login.forgive(pair);
 				throw e;
 			}
+		} catch (e) {
+			// Refused before any password was checked: the address keeps its budget.
+			limits.loginIp.forgive(address);
+			throw e;
 		}
 		const { sessionToken, user } = await login(ctx, body, {
 			userAgent: c.req.header("user-agent") ?? "",
