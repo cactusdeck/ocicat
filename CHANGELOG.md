@@ -126,7 +126,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   (429) until its oldest counter ends. One network therefore can no longer make a limit drop a
   counter that is still running, its own included. If many networks fill a limit (50,000
   counters) together, the network with the most counters gives up its oldest one, so the people
-  of other networks are never refused because of it. Sign-in also counts failed attempts per
+  of other networks are never refused because of it. That counter ends early, so whoever holds
+  many networks (50 or more) can restart the per-address counters of their own addresses; the
+  per-account sign-in limit below is never dropped this way. Sign-in also counts failed attempts per
   address across all accounts: after 100 failures in 15 minutes, that address gets "Too many
   attempts" (429) until the 15 minutes pass. Successful sign-ins do not count, nor attempts
   already refused by another sign-in limit.
@@ -134,7 +136,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   in 5 minutes, that account gets "Too many attempts" (429) from new places until the
   5 minutes pass. One address alone cannot set it off, and a network (IPv4 /24 or IPv6 /48) the
   account signed in from successfully in the last 30 days is exempt, so its owner is not kept
-  out (that list is kept in memory and starts empty after a restart). The limits are described in
+  out (that list is kept in memory and starts empty after a restart). Its counters are a fixed
+  table of 65,536 that never drops one to make room for others, however many accounts or
+  networks are counted; two accounts that share a counter by chance share its limit. The limits
+  are described in
   [Troubleshooting](docs/install/troubleshooting.md#someone-cannot-sign-in-too-many-attempts).
 - GitHub events address: a notice with no valid signature header, for an integration that does
   not exist or with a declared size over 1 MB is now refused before its body is read or any

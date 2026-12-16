@@ -1,6 +1,84 @@
 import { OcicatError } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
-import { createRateLimiter } from "./rateLimit";
+import { createRateLimiter, createSlotLimiter } from "./rateLimit";
+
+describe("createSlotLimiter", () => {
+	const make = (slots = 1024) => {
+		let now = 0;
+		const limiter = createSlotLimiter({
+			limit: 3,
+			windowMs: 1000,
+			slots,
+			now: () => now,
+		});
+		return { limiter, tick: (ms: number) => (now += ms) };
+	};
+
+	it("allows up to the limit per key in a window, then says how long to wait", () => {
+		const { limiter, tick } = make();
+		for (let i = 0; i < 3; i++) limiter.hit("a");
+		tick(400);
+		try {
+			limiter.hit("a");
+			expect.unreachable();
+		} catch (e) {
+			expect((e as OcicatError).code).toBe("rate_limited");
+			expect((e as OcicatError).details).toEqual({ retryAfterSeconds: 1 });
+		}
+		tick(600);
+		limiter.hit("a");
+	});
+
+	it("never drops a live counter, however many other keys are counted", () => {
+		const { limiter } = make(64);
+		for (let i = 0; i < 3; i++) limiter.hit("victim");
+		for (let i = 0; i < 100_000; i++)
+			try {
+				limiter.hit(`other${i}`);
+			} catch {}
+		expect(() => limiter.hit("victim")).toThrow(OcicatError);
+	});
+
+	it("forgive takes back one hit, within the window only", () => {
+		const { limiter, tick } = make();
+		for (let i = 0; i < 3; i++) limiter.hit("a");
+		limiter.forgive("a");
+		limiter.hit("a");
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
+		limiter.forgive("never-hit");
+		tick(1000);
+		limiter.forgive("a"); // the window has ended: nothing to take back
+		for (let i = 0; i < 3; i++) limiter.hit("a");
+		expect(() => limiter.hit("a")).toThrow(OcicatError);
+	});
+
+	it("keys that share a slot share its counter: the limit only gets stricter", () => {
+		const { limiter } = make(1);
+		limiter.hit("a");
+		limiter.hit("b");
+		limiter.hit("c");
+		expect(() => limiter.hit("d")).toThrow(OcicatError);
+	});
+
+	it("places keys with a secret of its own: a key that shares a slot in one limiter does not in another", () => {
+		const first = createSlotLimiter({ limit: 1, windowMs: 1000 });
+		first.hit("victim");
+		let partner: string | undefined;
+		for (let i = 0; partner === undefined && i < 2_000_000; i++)
+			try {
+				first.hit(`k${i}`);
+				first.forgive(`k${i}`);
+			} catch {
+				partner = `k${i}`;
+			}
+		expect(partner).toBeDefined();
+		// A new limiter (a restarted server) draws another secret: the same
+		// pair shares a slot only by chance (1 in 65,536).
+		const second = createSlotLimiter({ limit: 1, windowMs: 1000 });
+		second.hit("victim");
+		second.hit(partner as string);
+	});
+});
 
 describe("createRateLimiter", () => {
 	it("allows up to the limit per key, then throws rate_limited", () => {

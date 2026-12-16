@@ -1,6 +1,8 @@
 import {
 	createRateLimiter,
+	createSlotLimiter,
 	type RateLimiter,
+	type SlotLimiter,
 	type WhenFull,
 } from "../rateLimit";
 import { createKnownLogins, type KnownLogins } from "./knownLogins";
@@ -9,14 +11,18 @@ const WINDOW_MS = 15 * 60 * 1000;
 
 /**
  * Every limiter holds at most 50,000 keys. Those keyed by address (and
- * `login`, `loginAccount`) know each key's network (`networkOf`): one network
- * holds at most 1,000 keys in each, and past that only that network is
- * refused (or, for `login`, `publicLink` and `unsubscribe`, let through
- * uncounted). No single network can fill a limiter or reset its own counters;
- * when many fill one together, the network with the most keys gives up its
- * oldest, so a network with few keys is never locked out. Those keyed by user
- * or token id (`token`, `upload`, `passwordChange`, `mailTest`,
- * `verifyRequest`) cannot be multiplied by a stranger.
+ * `login`) know each key's network (`networkOf`): one network holds at most
+ * 1,000 keys in each, and past that only that network is refused (or, for
+ * `login`, `publicLink` and `unsubscribe`, let through uncounted). No single
+ * network can fill a limiter or reset its own counters; when many fill one
+ * together, the network with the most keys gives up its oldest, so a network
+ * with few keys is never locked out. That eviction drops live per-address
+ * counters: whoever fills a limiter from many networks (50 or more) can reset
+ * counters of its own addresses that way, so the per-address sign-in limits
+ * are bounded in the end by `loginAccount`, which is never evicted (a fixed
+ * table, `createSlotLimiter`). Those keyed by user or token id (`token`,
+ * `upload`, `passwordChange`, `mailTest`, `verifyRequest`) cannot be
+ * multiplied by a stranger.
  */
 export type Limits = {
 	/**
@@ -35,9 +41,11 @@ export type Limits = {
 	 * Failed logins per account, whatever the address: 30 every 5 minutes, so a
 	 * guess spread over many addresses slows down. Short, so whoever sets it
 	 * off locks the owner out for minutes at most; one address alone cannot
-	 * (its own limit is 5).
+	 * (its own limit is 5). A fixed table of 65,536 counters: no number of
+	 * other accounts or networks resets one (two accounts that share a counter
+	 * by chance just share the limit).
 	 */
-	loginAccount: RateLimiter;
+	loginAccount: SlotLimiter;
 	/**
 	 * The networks each account signed in from in the last 30 days: those are
 	 * exempt from `loginAccount` (they keep the per-address limits), so a
@@ -128,8 +136,11 @@ export function createLimits(now?: () => number): Limits {
 			...clock,
 		}),
 		loginIp: byIp(100),
-		// Keyed by account; `hit` is told the network of the address.
-		loginAccount: byId(30, 5 * MINUTE),
+		loginAccount: createSlotLimiter({
+			limit: 30,
+			windowMs: 5 * MINUTE,
+			...clock,
+		}),
 		loginKnown: createKnownLogins({ ttlMs: 30 * 24 * HOUR, ...clock }),
 		resetRequest: byIp(5),
 		resetConfirm: byIp(10),

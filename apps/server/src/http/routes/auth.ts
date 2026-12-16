@@ -85,7 +85,7 @@ export function authRoutes({
 		try {
 			limits.login.hit(pair);
 			try {
-				if (counted) limits.loginAccount.hit(account, network);
+				if (counted) limits.loginAccount.hit(account);
 			} catch (e) {
 				limits.login.forgive(pair);
 				throw e;
