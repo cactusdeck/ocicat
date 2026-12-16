@@ -159,6 +159,20 @@ const RANK: Record<AddressClass, number> = {
  * none of the layouts carries an internal one. Embedded addresses in 0.0.0.0/8
  * and 224.0.0.0/3 are ignored: they are what short host parts (`::1`,
  * `::1111`) read as, and a gateway does not reach a host through them.
+ *
+ * What this covers: addresses in the exact RFC 6052 form, with byte 8 (bits
+ * 64-71) and the suffix zero, which is what a DNS64 server synthesises for any
+ * prefix length, and so every address under a /96 prefix whose byte 8 is zero.
+ * The well-known prefix 64:ff9b::/96 is handled in `classifyV6`, and the
+ * local-use range 64:ff9b:1::/48 is blocked there entirely.
+ *
+ * What it does not cover: under an operator's own /32 to /64 prefix, an
+ * address whose byte 8 or suffix is not zero. Translators do not always check
+ * those bytes, so such an address may still be mapped to an internal IPv4.
+ * It is not judged by that IPv4 because the same shape is common among
+ * ordinary public hosts and would refuse them. An IPv6-only deployment behind
+ * a NAT64 gateway with its own prefix should block internal ranges at the
+ * network level; the webhooks guide says so.
  */
 function embeddedV4Class(b: number[]): AddressClass {
 	let worst: AddressClass = "public";

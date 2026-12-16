@@ -17,6 +17,8 @@ Only a workspace admin does it, from the browser (Settings → Integrations → 
 
 A workspace can have up to **20** webhooks.
 
+**IPv6-only networks behind NAT64.** The address filter also judges an IPv6 address by the IPv4 address a NAT64 gateway would translate it to, when it has the exact RFC 6052 form: the well-known prefix `64:ff9b::/96`, any `/96` prefix, and the addresses a DNS64 server synthesises (bits 64-71 and the bytes after the IPv4 address zero). Addresses in `64:ff9b:1::/48` are always refused. A gateway with its own `/32` to `/64` prefix may also translate addresses whose bits 64-71 or trailing bytes are not zero, and Ocicat cannot tell those from ordinary public hosts. If Ocicat runs on an IPv6-only network behind such a gateway, do not rely on the filter alone: block private, loopback, link-local and cloud metadata ranges at the network level (in the gateway or a firewall) for traffic from Ocicat.
+
 ## Events
 
 | Event                 | When                                                                          |

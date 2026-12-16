@@ -61,12 +61,18 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - The limit of 50 active tokens per person now counts an MCP client sign-in for as long as it can
   be refreshed when a personal token is created, as it already did when a sign-in was created.
   Someone at the limit revokes a token or a sign-in before creating another.
-- Webhook addresses: an IPv6 address shaped like one a NAT64 gateway translates to an IPv4
-  address (RFC 6052, with any prefix length) is now judged by that IPv4 address too, so one
-  that leads to a private address needs the **Local network** mark and one that leads to a
-  link-local or cloud metadata address is refused. Addresses in the local-use NAT64 range
-  `64:ff9b:1::/48` are always refused. Public IPv6 hosts are not affected unless their address
-  happens to have that shape with a private or internal IPv4 address in it.
+- Webhook addresses: an IPv6 address in the exact form a NAT64 gateway translates to an IPv4
+  address (RFC 6052, with bits 64-71 and the bytes after the IPv4 address zero, which is how a
+  DNS64 server synthesises them for any prefix length, and so any address under a `/96`
+  prefix) is now judged by that IPv4 address too, so one that leads to a private address needs
+  the **Local network** mark and one that leads to a link-local or cloud metadata address is
+  refused. Addresses in the local-use NAT64 range `64:ff9b:1::/48` are always refused. Under a
+  gateway's own `/32` to `/64` prefix, an address whose bits 64-71 or trailing bytes are not
+  zero is not covered: some translators still map it to an IPv4 address. If Ocicat runs on an
+  IPv6-only network behind a NAT64 gateway with its own prefix, also block internal ranges at
+  the network level, as the [webhooks guide](docs/integrations/webhooks.md#create-a-webhook)
+  explains. Public IPv6 hosts are not affected unless their address happens to have the
+  covered form with a private or internal IPv4 address in it.
 - Webhook addresses: `168.63.129.16`, the address through which Azure virtual machines reach
   their platform services, is now refused like the other cloud metadata addresses, with or
   without the **Local network** mark.

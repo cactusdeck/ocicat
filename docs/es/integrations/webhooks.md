@@ -17,6 +17,8 @@ Solo lo hace un administrador del espacio, desde el navegador (Ajustes → Integ
 
 Un espacio puede tener hasta **20** webhooks.
 
+**Redes solo IPv6 detrás de NAT64.** El filtro de direcciones también juzga una dirección IPv6 por la dirección IPv4 a la que la traduciría una pasarela NAT64, cuando tiene la forma exacta de RFC 6052: el prefijo conocido `64:ff9b::/96`, cualquier prefijo `/96` y las direcciones que sintetiza un servidor DNS64 (los bits 64-71 y los bytes que siguen a la dirección IPv4 a cero). Las direcciones de `64:ff9b:1::/48` se rechazan siempre. Una pasarela con su propio prefijo de `/32` a `/64` puede traducir también direcciones cuyos bits 64-71 o bytes finales no son cero, y Ocicat no puede distinguirlas de equipos públicos corrientes. Si Ocicat funciona en una red solo IPv6 detrás de una pasarela así, no confíes solo en el filtro: bloquea los rangos privados, de bucle local, de enlace local y de metadatos de la nube a nivel de red (en la pasarela o en un cortafuegos) para el tráfico que sale de Ocicat.
+
 ## Eventos
 
 | Evento                | Cuándo                                                                      |
