@@ -47,7 +47,7 @@ function LogoControl({
 
 	return (
 		<div className={styles.logo}>
-			<span className={styles.thumb}>
+			<span className={styles.thumb} data-empty={value ? undefined : ""}>
 				{value ? (
 					<img src={`/brand/${value}`} alt="" />
 				) : (
