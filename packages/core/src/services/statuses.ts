@@ -271,10 +271,11 @@ export async function updateStatus(
  * Done and Canceled.
  */
 function positionInCategory(
-	existing: { position: string; category: StatusCategory }[],
+	existing: { position: string; category: string }[],
 	category: StatusCategory,
 ): string {
-	const rank = (c: StatusCategory) => STATUS_CATEGORIES.indexOf(c);
+	const rank = (c: string) =>
+		(STATUS_CATEGORIES as readonly string[]).indexOf(c);
 	let index = -1;
 	existing.forEach((s, i) => {
 		if (rank(s.category) <= rank(category)) index = i;
