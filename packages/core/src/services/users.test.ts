@@ -2,6 +2,10 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { sessions, users } from "../db/schema";
 import {
+	credentialsLeft,
+	makeCredentials,
+} from "../testing/credentialFixtures";
+import {
 	expectDefined,
 	seedSetup,
 	seedUser,
@@ -92,6 +96,19 @@ describe("changePassword", () => {
 			{ email: input.email, password: "a brand new password" },
 			{},
 		);
+	});
+
+	it("also ends every personal token, OAuth grant and pending code, keeping only this session", async () => {
+		const ctx = await createTestCtx();
+		const { input, sessionToken, user, workspace } = await seedSetup(ctx);
+		const made = await makeCredentials(ctx, user.id, workspace.id);
+		const me = expectDefined(await resolveSession(ctx, sessionToken));
+		await changePassword(ctx, me.actor, {
+			currentPassword: input.password,
+			newPassword: "a brand new password",
+		});
+		expect(await credentialsLeft(ctx, made)).toEqual([]);
+		expect(await resolveSession(ctx, sessionToken)).not.toBeNull();
 	});
 
 	it("rejects a wrong current password naming the field", async () => {

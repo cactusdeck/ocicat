@@ -6,7 +6,8 @@ import { oauthAccounts, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { appNameOf } from "../extensions";
-import { createSession, revokeUserSessions } from "./auth";
+import { createSession } from "./auth";
+import { revokeCredentials } from "./credentials";
 import { createUserFromInvitation, loadLiveInvitation } from "./invitations";
 import { toUserDTO } from "./mappers";
 import { parseInput } from "./validate";
@@ -137,16 +138,16 @@ function attempt(
 			let user = assertCanSignIn(existing);
 			if (user.emailVerifiedAt === null) {
 				// This address was never proven by whoever registered it: that
-				// person may not be the owner, so they lose their password and
-				// every session before the provider-verified owner gets in.
+				// person may not be the owner, so they lose their password, every
+				// session, token and agent sign-in, and any reset link (it would
+				// let its holder set a password again) before the
+				// provider-verified owner gets in.
 				const now = ctx.now();
 				await tx
 					.update(users)
 					.set({ passwordHash: null, emailVerifiedAt: now })
 					.where(eq(users.id, user.id));
-				await revokeUserSessions(ctx, user.id, undefined, tx);
-				// A reset link handed out while the address was unproven would
-				// let its holder set a password on the account again.
+				await revokeCredentials(ctx, tx, user.id);
 				await tx
 					.delete(passwordResets)
 					.where(eq(passwordResets.userId, user.id));

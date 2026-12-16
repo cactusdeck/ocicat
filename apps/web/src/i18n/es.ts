@@ -236,7 +236,7 @@ const es = {
 	"profile.theme": "Tema",
 	"profile.password": "Contraseña",
 	"profile.passwordDescription":
-		"Al cambiarla, se cerrará la sesión en tus otros dispositivos.",
+		"Al cambiarla, se cerrará la sesión en tus otros dispositivos y se revocarán tus tokens personales y los accesos de tus agentes.",
 	"profile.noPassword":
 		"Entras con Google o GitHub, así que esta cuenta no tiene contraseña. Si quieres una, usa «¿Olvidaste tu contraseña?» al iniciar sesión o pide a quien administra tu espacio un enlace para crearla.",
 	"profile.currentPassword": "Contraseña actual",

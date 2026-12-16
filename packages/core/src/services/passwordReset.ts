@@ -13,7 +13,7 @@ import type { Tx } from "../db/types";
 import { appNameOf } from "../extensions";
 import { assertCan, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
-import { revokeUserSessions } from "./auth";
+import { revokeCredentials } from "./credentials";
 import { mailLocale, mailReady } from "./mail";
 import {
 	loadMailBrand,
@@ -326,7 +326,9 @@ export async function confirmPasswordReset(
 			.where(and(eq(users.id, claimed.userId), eq(users.kind, "person")))
 			.returning({ id: users.id });
 		if (!user) throw expired();
-		await revokeUserSessions(ctx, user.id, undefined, tx);
+		// Recovering the account shuts out whoever may have been in it: every
+		// session, token and agent sign-in, not only the browser ones.
+		await revokeCredentials(ctx, tx, user.id);
 	});
 }
 

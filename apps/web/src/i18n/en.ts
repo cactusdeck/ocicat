@@ -229,7 +229,7 @@ const en: Record<keyof typeof es, string> = {
 	"profile.theme": "Theme",
 	"profile.password": "Password",
 	"profile.passwordDescription":
-		"Changing it signs you out of your other devices.",
+		"Changing it signs you out of your other devices and revokes your personal tokens and the sign-ins of your agents.",
 	"profile.noPassword":
 		"You sign in with Google or GitHub, so this account has no password. If you want one, use “Forgot your password?” on the sign-in screen or ask whoever administers your workspace for a link to create it.",
 	"profile.currentPassword": "Current password",

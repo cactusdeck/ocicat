@@ -10,6 +10,10 @@ import {
 	users,
 } from "../db/schema";
 import {
+	credentialsLeft,
+	makeCredentials,
+} from "../testing/credentialFixtures";
+import {
 	expectDefined,
 	seedInvitation,
 	seedMembership,
@@ -503,6 +507,24 @@ describe("loginWithProvider", () => {
 				.from(users)
 				.where(eq(users.id, reg.user.id));
 			expect(row?.passwordHash).toBeNull();
+		});
+
+		it("the eviction also ends the earlier registrant's tokens, OAuth grants and pending codes", async () => {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				token: "open",
+			});
+			const reg = await acceptInvitation(ctx, null, "open", {
+				email: "luz@example.com",
+				name: "Attacker",
+				password: "attacker password 1",
+			});
+			const made = await makeCredentials(ctx, reg.user.id, s.workspace.id);
+			await loginWithProvider(ctx, identity());
+			expect(await credentialsLeft(ctx, made)).toEqual([]);
 		});
 
 		it("a verified account (email-invitation signup) keeps password and sessions", async () => {

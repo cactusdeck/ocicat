@@ -2,6 +2,10 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { memberships, passwordResets } from "../db/schema";
 import {
+	credentialsLeft,
+	makeCredentials,
+} from "../testing/credentialFixtures";
+import {
 	expectDefined,
 	seedMembership,
 	seedSetup,
@@ -168,6 +172,13 @@ describe("confirmPasswordReset", () => {
 			code: "expired",
 			text: { es: "Este enlace ya no sirve. Pide uno nuevo." },
 		});
+	});
+
+	it("also ends every personal token, OAuth grant and pending code of the person", async () => {
+		const { ctx, token, user, workspace } = await flow();
+		const made = await makeCredentials(ctx, user.id, workspace.id);
+		await confirmPasswordReset(ctx, { token, password: PW });
+		expect(await credentialsLeft(ctx, made)).toEqual([]);
 	});
 
 	it("stores only the hash of the token", async () => {

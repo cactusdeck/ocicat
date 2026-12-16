@@ -36,7 +36,7 @@ Un cliente que no puede iniciar sesión por sí solo necesita un **token persona
 
 El token se muestra **una sola vez**, al terminar: cópialo entonces. Puedes revocarlo cuando quieras desde la misma pantalla, y cualquier agente que lo use deja de funcionar al instante. Trátalo como una contraseña.
 
-Cuando un administrador desactiva tu cuenta, tus tokens y los accesos de tus agentes terminan para siempre: si la cuenta se vuelve a activar, crea tokens nuevos y vuelve a conectar los agentes.
+Cuando restableces o cambias tu contraseña, o un administrador desactiva tu cuenta, tus tokens y los accesos de tus agentes terminan para siempre: crea tokens nuevos y vuelve a conectar los agentes.
 
 ## Comprueba que funciona
 

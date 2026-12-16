@@ -23,6 +23,11 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   the account was disabled and worked again once it was enabled. Enabling an account (or an
   agent) also revokes any token left from an earlier disable. After enabling an account, its
   owner creates new tokens and signs their MCP clients in again.
+- Resetting a password (with a mailed link or one an administrator created) and changing it
+  from the profile now also revoke the person's personal access tokens, MCP client sign-ins and
+  pending authorization codes, not only their other sessions. The same happens to the earlier
+  registrant when someone signs in with Google or GitHub to an account whose address was never
+  proven. After a password reset or change, create new tokens and sign MCP clients in again.
 
 ## 1.0.0 — 2026-12-14
 

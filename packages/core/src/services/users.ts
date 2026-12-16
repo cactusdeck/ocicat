@@ -11,7 +11,7 @@ import { users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertNoToken } from "../policy";
-import { revokeUserSessions } from "./auth";
+import { revokeCredentials } from "./credentials";
 import { toMeUserDTO } from "./mappers";
 import { mergeNotifyPrefs } from "./notifyPrefs";
 import { announce, groupEvent, workspaceIdsOfUser } from "./realtime";
@@ -117,6 +117,8 @@ export async function changePassword(
 				},
 			);
 		await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
-		await revokeUserSessions(ctx, user.id, keep, tx);
+		// A new password shuts out whoever may know the old one: the other
+		// sessions, every token and agent sign-in. This session stays.
+		await revokeCredentials(ctx, tx, user.id, { keepSessionId: keep, actor });
 	});
 }
