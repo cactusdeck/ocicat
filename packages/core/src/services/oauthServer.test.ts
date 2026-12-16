@@ -199,9 +199,9 @@ describe("registerClient", () => {
 		expect(e?.status).toBe(503);
 	});
 
-	it("at the cap, makes room by dropping the oldest client never used for 20 minutes", async () => {
+	it("at the cap, makes room by dropping the oldest client never used for an hour", async () => {
 		const ctx = await createTestCtx();
-		const old = ctx.now() - 20 * 60_000 - 1;
+		const old = ctx.now() - 60 * 60_000 - 1;
 		for (let i = 0; i < 1000; i++)
 			await makeOauthClient(ctx, { id: `c${i}`, createdAt: old + i });
 		const made = await registerClient(ctx, {
@@ -217,9 +217,9 @@ describe("registerClient", () => {
 		expect(ids).toContain(made.client_id);
 	});
 
-	it("at the cap, never drops a client that was used or is younger than 20 minutes", async () => {
+	it("at the cap, never drops a client that was used or is younger than an hour", async () => {
 		const ctx = await createTestCtx();
-		const old = ctx.now() - 20 * 60_000 - 1;
+		const old = ctx.now() - 60 * 60_000 - 1;
 		for (let i = 0; i < 500; i++)
 			await makeOauthClient(ctx, {
 				id: `used${i}`,
@@ -228,8 +228,9 @@ describe("registerClient", () => {
 			});
 		for (let i = 0; i < 500; i++)
 			await makeOauthClient(ctx, {
+				// Registered 30 minutes ago: its /authorize may have started late.
 				id: `new${i}`,
-				createdAt: ctx.now() - 20 * 60_000 + 1,
+				createdAt: ctx.now() - 30 * 60_000,
 			});
 		const e = await oauthError(
 			registerClient(ctx, { client_name: "X", redirect_uris: [REDIRECT] }),

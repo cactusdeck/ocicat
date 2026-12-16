@@ -59,10 +59,12 @@ const CLIENT_UNUSED_MS = 30 * DAY_MS;
 const CLIENT_NEVER_USED_MS = DAY_MS;
 /**
  * At the cap, a client that never got a code this long after registering makes
- * room for a new one: twice the life of an authorization request, so a client
- * that registered and went on to sign in is never dropped in the middle.
+ * room for a new one. A pending authorization request lives 10 minutes from
+ * its `/authorize`, so a client is never dropped in the middle of a sign-in
+ * that starts within 50 minutes of its registration (MCP clients start it at
+ * once); one that comes back later registers again.
  */
-const CLIENT_EVICTABLE_MS = 2 * OAUTH_REQUEST_TTL_MS;
+const CLIENT_EVICTABLE_MS = 60 * 60_000;
 /**
  * A retry of the refresh token rotated a moment ago is a lost answer, not a
  * theft: within this window it gets a fresh pair instead of revoking the family.
