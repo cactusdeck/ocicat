@@ -104,8 +104,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - With a `localhost` (or `127.0.0.1`) `OCICAT_PUBLIC_URL`, the development mode that needs no
   setup link, Ocicat now listens on `127.0.0.1` only, so other machines on the network cannot
   reach it. The Docker image is not affected (it still listens on every interface inside the
-  container): there, publish the port on `127.0.0.1` (`-p 127.0.0.1:3000:3000`). Installations
-  with a domain are not affected.
+  container): there, publish the port on `127.0.0.1` (`-p 127.0.0.1:3000:3000`). Nor is the
+  installation with Caddy, which publishes ports 80 and 443 on every address: do not set
+  `OCICAT_DOMAIN=localhost` on a machine that other devices can reach. Installations with a
+  domain are not affected.
 - The notification list asked for with a token limited to some projects now holds only the
   notices of those projects, as the unread list and count already did. Before, the full list
   also showed when and of what kind the person's notices about other projects were (without

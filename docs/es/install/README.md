@@ -78,7 +78,7 @@ Lo mismo que hace el asistente, sin él. En la carpeta `deploy/`:
 cp .env.example .env
 ```
 
-Abre `.env` y cambia `OCICAT_DOMAIN` por tu dominio, **sin `https://` ni barra final** (por ejemplo `tablero.miempresa.com`). Si quieres, pon un correo en `ACME_EMAIL`. Luego:
+Abre `.env` y cambia `OCICAT_DOMAIN` por tu dominio, **sin `https://` ni barra final** (por ejemplo `tablero.miempresa.com`). Si quieres, pon un correo en `ACME_EMAIL`. No uses `localhost` como dominio en una máquina a la que llegan otros equipos: Ocicat no pediría entonces enlace de configuración (mira [Problemas frecuentes](troubleshooting.md#la-instalación-no-pide-enlace-de-configuración)). Luego:
 
 ```sh
 docker compose up -d

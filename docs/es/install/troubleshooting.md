@@ -60,6 +60,8 @@ Mira `docker compose logs ocicat`: dice por qué sale. Las causas habituales:
 
 Si `OCICAT_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Ocicat **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador, así que Ocicat escucha entonces solo en `127.0.0.1` y las demás máquinas de tu red no llegan a él. En la imagen de Docker escucha en todas las interfaces dentro del contenedor, y el puerto publicado decide quién llega: publícalo en `127.0.0.1` (`-p 127.0.0.1:3000:3000`), no en todas las direcciones de tu máquina. **Nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
 
+La instalación con Caddy (`deploy/docker-compose.yml`) es distinta: Caddy publica los puertos 80 y 443 en todas las direcciones de la máquina, y el contenedor de la aplicación es la imagen de Docker, así que no se limita a `127.0.0.1`. Con `OCICAT_DOMAIN=localhost`, cualquiera que llegue a esta máquina por la red y ponga `localhost` como nombre de host en la petición (cualquier herramienta HTTP puede) llega a Ocicat sin enlace de configuración y puede crear la primera cuenta. No uses `OCICAT_DOMAIN=localhost` en una máquina a la que llegan otros equipos; usa tu dominio, o bloquea los puertos 80 y 443 desde la red hasta que exista la primera cuenta.
+
 Si no ves la línea `To set up Ocicat, open:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs ocicat`.
 
 ## Un webhook a una dirección que no responde ralentiza Ocicat

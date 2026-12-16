@@ -60,6 +60,8 @@ Look at `docker compose logs ocicat`: it says why it exits. The usual causes:
 
 If `OCICAT_PUBLIC_URL` is a `localhost` (or `127.0.0.1`) address, Ocicat **does not ask** for the setup link and anyone who reaches that address can create the first account. It is meant only for development on your own computer, so Ocicat then listens on `127.0.0.1` only and other machines on your network cannot reach it. In the Docker image it listens on every interface inside the container, and the published port decides who reaches it: publish it on `127.0.0.1` (`-p 127.0.0.1:3000:3000`), not on every address of your machine. **Never expose a `localhost` installation to the internet.** On a server, always use your domain with https.
 
+The installation with Caddy (`deploy/docker-compose.yml`) is different: Caddy publishes ports 80 and 443 on every address of the machine, and the app container is the Docker image, so it does not limit itself to `127.0.0.1`. With `OCICAT_DOMAIN=localhost`, anyone who can reach this machine over the network and names `localhost` as the host in the request (any HTTP tool can) reaches Ocicat with no setup link and can create the first account. Do not use `OCICAT_DOMAIN=localhost` on a machine that other devices can reach; use your domain, or block ports 80 and 443 from the network until the first account exists.
+
 If you do not see the `To set up Ocicat, open:` line on an installation with a domain, either it is already set up (the line only appears while the first account is still missing), or the log is long: search for it with `docker compose logs ocicat`.
 
 ## A webhook to an address that does not answer slows Ocicat down

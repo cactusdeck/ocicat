@@ -78,7 +78,7 @@ The same thing the assistant does, without it. In the `deploy/` folder:
 cp .env.example .env
 ```
 
-Open `.env` and change `OCICAT_DOMAIN` to your domain, **without `https://` or a trailing slash** (for example `board.example.com`). If you like, put an email address in `ACME_EMAIL`. Then:
+Open `.env` and change `OCICAT_DOMAIN` to your domain, **without `https://` or a trailing slash** (for example `board.example.com`). If you like, put an email address in `ACME_EMAIL`. Do not use `localhost` as the domain on a machine that other devices can reach: Ocicat would then ask for no setup link (see [Troubleshooting](troubleshooting.md#the-installation-does-not-ask-for-a-setup-link)). Then:
 
 ```sh
 docker compose up -d
