@@ -150,6 +150,22 @@ describe("createRateLimiter", () => {
 		expect(limiter.size()).toBe(1);
 	});
 
+	it("a refused key past a full map does not walk the live windows", () => {
+		const limiter = createRateLimiter({
+			limit: 1,
+			windowMs: 60_000,
+			maxKeys: 50_000,
+			now: () => 0,
+		});
+		for (let i = 0; i < 50_000; i++) limiter.hit(`k${i}`);
+		const started = performance.now();
+		for (let i = 0; i < 5000; i++)
+			expect(() => limiter.hit(`new${i}`)).toThrow(OcicatError);
+		// Walking 50,000 windows on each refusal takes seconds; stopping at the
+		// first live one takes milliseconds.
+		expect(performance.now() - started).toBeLessThan(1500);
+	});
+
 	describe("with networks (groupOf)", () => {
 		/** Keys are `<network>/<n>`: the network is the part before the slash. */
 		const make = (opts: { maxKeys: number; maxPerGroup: number }) => {

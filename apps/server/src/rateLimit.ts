@@ -14,8 +14,6 @@ export type RateLimiter = {
 	size(): number;
 };
 
-const SWEEP_EVERY_MS = 60_000;
-
 /**
  * What a limiter does with a key it cannot track. `refuse`: it is limited
  * (`rate_limited`) until a window expires, so nobody resets a live counter by
@@ -29,9 +27,8 @@ export const MAX_KEYS_PER_GROUP = 1000;
 
 /**
  * Fixed-window, in-memory limiter (single process; the data resets on restart).
- * Expired windows are ignored on read and swept at most once a minute, so the
- * map holds only keys seen within the last window. Memory is bounded by
- * `maxKeys`.
+ * Expired windows are swept on every hit, oldest first, so the map holds only
+ * keys seen within the last window. Memory is bounded by `maxKeys`.
  *
  * With networks (`groupOf`, or the `group` given to `hit`), one network holds
  * at most `maxPerGroup` live windows; a new key past that gets `whenFull`, and
@@ -66,7 +63,6 @@ export function createRateLimiter(options: {
 	let largest = 0;
 	const maxKeys = options.maxKeys ?? 50_000;
 	const maxPerGroup = options.maxPerGroup ?? MAX_KEYS_PER_GROUP;
-	let lastSweep = now();
 
 	function resize(group: string, from: number, to: number): void {
 		if (from > 0) {
@@ -111,12 +107,15 @@ export function createRateLimiter(options: {
 		resize(w.group, held.size - 1, held.size);
 	}
 
-	function sweep(t: number, force = false): void {
-		if (!force && t - lastSweep < Math.min(SWEEP_EVERY_MS, options.windowMs))
-			return;
-		lastSweep = t;
+	/**
+	 * Drops expired windows. Map order is insertion order, which is start order
+	 * (a window is only ever added with the current time), so it stops at the
+	 * first live one: it costs what it removes, never the live windows.
+	 */
+	function sweep(t: number): void {
 		for (const [k, w] of windows) {
-			if (t - w.start >= options.windowMs) remove(k);
+			if (t - w.start < options.windowMs) break;
+			remove(k);
 		}
 	}
 
@@ -178,7 +177,7 @@ export function createRateLimiter(options: {
 			}
 		}
 		if (windows.size >= maxKeys) {
-			sweep(t, true);
+			sweep(t);
 			if (windows.size >= maxKeys) {
 				const victim = group === undefined ? undefined : crowded();
 				if (victim) remove(victim[0]);
