@@ -76,6 +76,12 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   under for the rate limits. The installation guides, the README and
   `deploy/docker-compose.platform.yml` now ask you to set it on every installation: `0` when
   people reach Ocicat directly (also on a private network), `1` when a proxy is the only way in.
+- `OCICAT_SMTP_URL` with `smtp://` now requires STARTTLS, as the STARTTLS choice in
+  **Administration → Email** already did: if the server does not offer it, the email is not
+  sent (before, it went out unencrypted). A server on this same machine (`localhost`,
+  `127.0.0.1`, `[::1]`) is the exception: it is sent to unencrypted, and the admin screen now
+  shows that connection as **None**. To send without encryption to a server on another host,
+  leave `OCICAT_SMTP_URL` unset and choose **None** in **Administration → Email**.
 
 ## 1.0.0 — 2026-12-14
 

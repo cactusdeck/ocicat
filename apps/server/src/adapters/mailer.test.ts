@@ -293,6 +293,27 @@ describe("transportOptions", () => {
 			url: "smtps://u:p@h:465",
 		});
 	});
+
+	it("an smtp:// OCICAT_SMTP_URL requires STARTTLS, except on this machine", () => {
+		expect(
+			transportOptions({ url: "smtp://u:p@mail.x.com:587" }),
+		).toMatchObject({ url: "smtp://u:p@mail.x.com:587", requireTLS: true });
+		expect(
+			transportOptions({ url: "smtp://u:p@mail.x.com:587" }),
+		).not.toHaveProperty("ignoreTLS");
+		for (const url of [
+			"smtp://localhost:1025",
+			"smtp://127.0.0.1:1025",
+			"smtp://[::1]:1025",
+		]) {
+			const options = transportOptions({ url });
+			expect(options).toMatchObject({ url, ignoreTLS: true });
+			expect(options).not.toHaveProperty("requireTLS");
+		}
+		expect(transportOptions({ url: "smtps://u:p@h:465" })).not.toHaveProperty(
+			"requireTLS",
+		);
+	});
 });
 
 describe("mailEnvOf", () => {
@@ -325,5 +346,11 @@ describe("mailEnvOf", () => {
 		expect(
 			mailEnvOf({ url: "smtp://mail.x.com", from: '"Team" <a@x.com>' }),
 		).toMatchObject({ port: 587, fromName: "Team", fromAddress: "a@x.com" });
+	});
+
+	it("says None for an smtp:// server on this machine, which is sent to unencrypted", () => {
+		expect(
+			mailEnvOf({ url: "smtp://localhost:1025", from: "no-reply@x.com" }),
+		).toMatchObject({ host: "localhost", port: 1025, security: "none" });
 	});
 });

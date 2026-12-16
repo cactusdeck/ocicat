@@ -35,6 +35,24 @@ export type SmtpConnection =
 			password: string | null;
 	  };
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * The security an `OCICAT_SMTP_URL` gets: `smtps:` is TLS; `smtp:` is STARTTLS,
+ * required (a server that does not offer it is refused, never sent to in
+ * clear), except for a server on this machine, which is sent to unencrypted.
+ */
+function urlSecurity(url: URL): SmtpSecurity {
+	if (url.protocol === "smtps:") return "tls";
+	return LOOPBACK_HOSTS.has(url.hostname) ? "none" : "starttls";
+}
+
+/** nodemailer's options for STARTTLS (required) and None (never upgraded). */
+const tlsOptions = (security: SmtpSecurity) => ({
+	...(security === "starttls" ? { requireTLS: true } : {}),
+	...(security === "none" ? { ignoreTLS: true } : {}),
+});
+
 /**
  * nodemailer's options for a connection: 10 s to connect, to be greeted and
  * between bytes, so a dead or silent server never holds a request or a pass.
@@ -45,13 +63,20 @@ export function transportOptions(conn: SmtpConnection) {
 		greetingTimeout: TIMEOUT_MS,
 		socketTimeout: TIMEOUT_MS,
 	};
-	if ("url" in conn) return { url: conn.url, ...timeouts };
+	if ("url" in conn) {
+		// The URL itself gives nodemailer `secure` (smtps:), host, port and user.
+		const security = urlSecurity(new URL(conn.url));
+		return {
+			url: conn.url,
+			...(security === "tls" ? {} : tlsOptions(security)),
+			...timeouts,
+		};
+	}
 	return {
 		host: conn.host,
 		port: conn.port,
 		secure: conn.security === "tls",
-		...(conn.security === "starttls" ? { requireTLS: true } : {}),
-		...(conn.security === "none" ? { ignoreTLS: true } : {}),
+		...tlsOptions(conn.security),
 		...(conn.username
 			? { auth: { user: conn.username, pass: conn.password ?? "" } }
 			: {}),
@@ -119,18 +144,20 @@ function parseFrom(from: string): { name: string | null; address: string } {
 
 /**
  * What `OCICAT_SMTP_URL` and `OCICAT_MAIL_FROM` configure, for the admin screen
- * (`ctx.mailEnv`): `smtps:` is TLS (465 by default), `smtp:` STARTTLS (587).
- * Never the password, only whether there is one.
+ * (`ctx.mailEnv`): `smtps:` is TLS (465 by default), `smtp:` STARTTLS (587),
+ * or None for a server on this machine (see `urlSecurity`). Never the
+ * password, only whether there is one.
  */
 export function mailEnvOf(smtp: SmtpConfig): MailEnv {
 	const url = new URL(smtp.url);
-	const tls = url.protocol === "smtps:";
+	const security = urlSecurity(url);
+	const tls = security === "tls";
 	const { username, password } = urlCredentials(smtp.url);
 	const from = parseFrom(smtp.from);
 	return {
 		host: url.hostname,
 		port: url.port ? Number(url.port) : tls ? 465 : 587,
-		security: tls ? "tls" : "starttls",
+		security,
 		username,
 		hasPassword: password !== null,
 		fromAddress: from.address,
