@@ -265,7 +265,10 @@ test("b. lanes by person: a card goes to Beto's lane and another column in one g
 		await page.setViewportSize({ width: 1700, height: 1000 });
 		await page.goto(`/w/${slug}/p/${FLOW.key}/board`);
 		await expect(card(page, "Flow four")).toBeVisible();
-		await page.getByRole("button", { name: t("view.options") }).click();
+		// Exact: "View" is also inside the "In review" column's menu button.
+		await page
+			.getByRole("button", { name: t("view.options"), exact: true })
+			.click();
 		await page
 			.getByRole("menuitemcheckbox", { name: t("view.lanes.assignee") })
 			.click();
