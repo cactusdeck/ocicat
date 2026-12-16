@@ -414,9 +414,10 @@ export async function createAgentToken(
 		{ kind: "user", userId: user.id, via: "web" },
 		{ id: workspaceId },
 		data,
-		// Re-checked inside the writing transaction: a concurrent disable wins.
+		// Re-checked inside the writing transaction: a concurrent disable of
+		// the agent, or of the admin (or a loss of their right), wins.
 		async (tx) => {
-			const { user: now } = await loadAgent(tx, agentId);
+			const { user: now } = await manageAgent(ctx, session, agentId, tx);
 			if (now.disabledAt !== null) throw disabled();
 		},
 		session,

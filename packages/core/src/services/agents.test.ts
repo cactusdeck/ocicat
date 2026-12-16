@@ -1,4 +1,4 @@
-import { COLOR_NAMES } from "@ocicat/shared";
+import { COLOR_NAMES, OcicatError } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -13,6 +13,7 @@ import { can } from "../policy";
 import {
 	expectDefined,
 	makeAgentWebhook,
+	seedMembership,
 	seedProject,
 	seedUser,
 	seedWorkspace,
@@ -313,6 +314,40 @@ describe("agent tokens", () => {
 			code: "validation",
 			details: { field: "projectIds" },
 		});
+	});
+
+	it("an admin disabled while the token is prepared gets nothing", async () => {
+		const { ctx, ana, ws, make, tokenInput } = await setup();
+		const wsAdmin = await seedUser(ctx, { name: "Wes" });
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: wsAdmin.id,
+			role: "admin",
+		});
+		const agent = await make();
+		// The secret is hashed after the permission check and before the
+		// writing transaction: the disable commits in between.
+		const realSha = ctx.sha256;
+		let disabled = false;
+		ctx.sha256 = async (v) => {
+			if (!disabled) {
+				disabled = true;
+				await setUserDisabled(ctx, as(ana.id), wsAdmin.id, true);
+			}
+			return realSha(v);
+		};
+		const e = await rejection(
+			createAgentToken(ctx, as(wsAdmin.id), agent.id, tokenInput()),
+		);
+		ctx.sha256 = realSha;
+		expect(disabled).toBe(true);
+		expect(e).toBeInstanceOf(OcicatError);
+		expect(
+			await ctx.db
+				.select()
+				.from(apiTokens)
+				.where(eq(apiTokens.userId, agent.id)),
+		).toEqual([]);
 	});
 
 	it("members and tokens cannot create them; a person id or a disabled agent is refused", async () => {
