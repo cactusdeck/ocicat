@@ -238,19 +238,41 @@ describe("createRateLimiter", () => {
 	});
 
 	it("a refused key past a full map does not walk the live windows", () => {
-		const limiter = createRateLimiter({
-			limit: 1,
-			windowMs: 60_000,
-			maxKeys: 50_000,
-			now: () => 0,
-		});
-		for (let i = 0; i < 50_000; i++) limiter.hit(`k${i}`);
-		const started = performance.now();
-		for (let i = 0; i < 5000; i++)
-			expect(() => limiter.hit(`new${i}`)).toThrow(OcicatError);
-		// Walking 50,000 windows on each refusal takes seconds; stopping at the
-		// first live one takes milliseconds.
-		expect(performance.now() - started).toBeLessThan(1500);
+		/** A limiter full of live windows, and the time 5,000 new keys take to be refused. */
+		const full = (maxKeys: number) => {
+			const limiter = createRateLimiter({
+				limit: 1,
+				windowMs: 60_000,
+				maxKeys,
+				now: () => 0,
+			});
+			for (let i = 0; i < maxKeys; i++) limiter.hit(`k${i}`);
+			return () => {
+				let refused = 0;
+				const started = performance.now();
+				for (let i = 0; i < 5000; i++)
+					try {
+						limiter.hit(`new${i}`);
+					} catch (e) {
+						if (e instanceof OcicatError) refused++;
+					}
+				const took = performance.now() - started;
+				expect(refused).toBe(5000);
+				return took;
+			};
+		};
+		const big = full(50_000);
+		const small = full(10);
+		// Compared with a map of 10 under the same load, best of three rounds:
+		// walking 50,000 windows on each refusal costs thousands of times more,
+		// stopping at the first live one costs about the same.
+		let bigBest = Number.POSITIVE_INFINITY;
+		let smallBest = Number.POSITIVE_INFINITY;
+		for (let round = 0; round < 3; round++) {
+			smallBest = Math.min(smallBest, small());
+			bigBest = Math.min(bigBest, big());
+		}
+		expect(bigBest).toBeLessThan(5 * smallBest + 50);
 	});
 
 	describe("with networks (groupOf)", () => {
