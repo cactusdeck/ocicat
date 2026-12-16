@@ -141,10 +141,17 @@ export async function revokeTokensIssuedBy(
 	userId: string,
 	actor: Actor,
 ): Promise<void> {
+	const now = ctx.now();
 	const revoked = await tx
 		.update(apiTokens)
-		.set({ revokedAt: ctx.now() })
-		.where(and(eq(apiTokens.createdBy, userId), isNull(apiTokens.revokedAt)))
+		.set({ revokedAt: now })
+		.where(
+			and(
+				eq(apiTokens.createdBy, userId),
+				isNull(apiTokens.revokedAt),
+				or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)),
+			),
+		)
 		.returning({
 			id: apiTokens.id,
 			userId: apiTokens.userId,

@@ -2,7 +2,7 @@ import type { LiveEvent, ViewConfig } from "@ocicat/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { projects, taskLabels, tasks, users } from "../db/schema";
+import { apiTokens, projects, taskLabels, tasks, users } from "../db/schema";
 import {
 	invitationLink,
 	makeApiToken,
@@ -692,6 +692,28 @@ describe("people, teams, invitations and admin announce access changes", () => {
 		expect(
 			toAgent.map((i) => (i.event as { workspaceId: string }).workspaceId),
 		).toEqual([w.ws.id]);
+	});
+
+	it("an expired token the person created is left alone: no revocation, no event, no notice", async () => {
+		const w = await world();
+		const agent = await seedUser(w.ctx, { kind: "agent", email: null });
+		await seedMembership(w.ctx, { workspaceId: w.ws.id, userId: agent.id });
+		const expired = await makeApiToken(w.ctx, {
+			userId: agent.id,
+			workspaceId: w.ws.id,
+			createdBy: w.bob.id,
+			expiresAt: w.ctx.now() - 1,
+		});
+		const events: string[] = [];
+		w.ctx.hooks.adminEvents = [async (a) => void events.push(a.event.kind)];
+		await setUserDisabled(w.ctx, w.actor, w.bob.id, true);
+		expect(events).not.toContain("token.revoked");
+		expect(w.ctx.published.filter((i) => i.to === agent.id)).toEqual([]);
+		const [row] = await w.ctx.db
+			.select()
+			.from(apiTokens)
+			.where(eq(apiTokens.id, expired.id));
+		expect(row?.revokedAt).toBeNull();
 	});
 
 	it("setInstanceAdmin tells the person in every workspace, only when it changes", async () => {
