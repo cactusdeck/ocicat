@@ -94,6 +94,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   notices of those projects, as the unread list and count already did. Before, the full list
   also showed when and of what kind the person's notices about other projects were (without
   their task).
+- Shared views: their owner can rename or change one only while they may still share in its
+  project or workspace (as when sharing it). Someone made a guest, or who lost the right to
+  change the project, can still un-share their view or delete it, and edit it once it is
+  personal; whoever manages the project or workspace can still edit it.
 
 ## 1.0.0 — 2026-12-14
 

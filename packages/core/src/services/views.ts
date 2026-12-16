@@ -85,6 +85,8 @@ function toViewDTO(
 	row: ViewRow,
 	actor: Actor,
 	canManage: boolean,
+	/** Whether the actor may share in the view's scope (`canShare`). */
+	canShareHere: boolean,
 	project: ProjectRow | null,
 	showMilestone: boolean,
 ): ViewDTO {
@@ -98,8 +100,11 @@ function toViewDTO(
 		shared: row.shared,
 		...withoutMilestones(readConfig(row), showMilestone),
 		mine,
-		// An archived project's views are frozen: editing them is a conflict.
-		canEdit: project?.archivedAt == null && (mine || (row.shared && canManage)),
+		// An archived project's views are frozen: editing them is a conflict. A
+		// shared view is its owner's to edit only while they may still share there.
+		canEdit:
+			project?.archivedAt == null &&
+			(row.shared ? canManage || (mine && canShareHere) : mine),
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	};
@@ -275,6 +280,7 @@ export async function listViews(
 			),
 		);
 	const manage = await canManageShared(ctx, actor, ctx.db, ws.id, project);
+	const share = await canShare(ctx, actor, ctx.db, ws.id, project);
 	const showMilestone = await canSeeMilestones(ctx, actor, ws.id);
 	return rows
 		.sort(
@@ -283,7 +289,7 @@ export async function listViews(
 				a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
 				a.id.localeCompare(b.id),
 		)
-		.map((r) => toViewDTO(r, actor, manage, project, showMilestone));
+		.map((r) => toViewDTO(r, actor, manage, share, project, showMilestone));
 }
 
 /**
@@ -339,6 +345,7 @@ export async function createView(
 			row,
 			actor,
 			true,
+			true,
 			project,
 			await canSeeMilestones(ctx, actor, ws.id, tx),
 		);
@@ -366,8 +373,11 @@ export async function updateView(
 		const sharing = data.shared === true && !row.shared;
 		const unsharing = data.shared === false && row.shared;
 		if (unsharing && !isOwner) throw forbidden();
-		if (sharing && !(await canShare(ctx, actor, tx, row.workspaceId, project)))
-			throw forbidden();
+		const share = await canShare(ctx, actor, tx, row.workspaceId, project);
+		if (sharing && !share) throw forbidden();
+		// A view that stays shared: its owner edits it only while they may still
+		// share in its scope (un-sharing it stays theirs); managers always do.
+		if (row.shared && !unsharing && !manage && !share) throw forbidden();
 		if (project?.archivedAt != null) throw archived();
 		if (sharing) await assertRoomForShared(tx, row.workspaceId, row.projectId);
 		if (unsharing && row.ownerId !== null)
@@ -398,6 +408,7 @@ export async function updateView(
 			next,
 			actor,
 			manage,
+			share,
 			project,
 			await canSeeMilestones(ctx, actor, row.workspaceId, tx),
 		);

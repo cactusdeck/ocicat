@@ -491,6 +491,67 @@ describe("listViews", () => {
 	});
 });
 
+describe("an owner who can no longer share in the scope", () => {
+	it("no longer edits their shared views, but may still take them back", async () => {
+		const e = await setup();
+		const o = as(e.owner.id);
+		const inProject = await createView(e.ctx, o, e.input({ shared: true }));
+		const inWorkspace = await createView(
+			e.ctx,
+			o,
+			e.input({ projectId: null, shared: true }),
+		);
+		// Made a guest who still sees the project: sharing is never a guest's.
+		await e.ctx.db
+			.update(memberships)
+			.set({ role: "guest" })
+			.where(
+				and(
+					eq(memberships.workspaceId, e.ws),
+					eq(memberships.userId, e.owner.id),
+				),
+			);
+		await e.ctx.db
+			.insert(projectMembers)
+			.values({ projectId: e.project.id, userId: e.owner.id, createdAt: 1 });
+		for (const v of [inProject, inWorkspace]) {
+			expect(await code(updateView(e.ctx, o, v.id, { name: "x" }))).toBe(
+				"forbidden",
+			);
+			expect(
+				await code(
+					updateView(e.ctx, o, v.id, {
+						config: { ...CONFIG, groupBy: "priority" },
+					}),
+				),
+			).toBe("forbidden");
+		}
+		const listed = await listViews(e.ctx, o, {
+			workspaceId: e.ws,
+			projectId: e.project.id,
+		});
+		expect(listed.map((v) => [v.mine, v.canEdit])).toEqual([[true, false]]);
+		const [stored] = await e.ctx.db
+			.select()
+			.from(views)
+			.where(eq(views.id, inProject.id));
+		expect(stored?.name).toBe("Mine");
+		// Un-sharing takes it out of everyone else's list; then it is theirs to edit.
+		expect(
+			await code(updateView(e.ctx, o, inProject.id, { shared: false })),
+		).toBe("ok");
+		expect(
+			await code(updateView(e.ctx, o, inProject.id, { name: "Just mine" })),
+		).toBe("ok");
+		// Whoever manages the scope still edits it.
+		expect(
+			await code(
+				updateView(e.ctx, as(e.ana.id), inWorkspace.id, { name: "Team" }),
+			),
+		).toBe("ok");
+	});
+});
+
 describe("someone who lost access to the project", () => {
 	it("gets not_found for their own views too", async () => {
 		const e = await setup();
