@@ -6,6 +6,7 @@ import {
 	type CreatedTokenDTO,
 	CreateTokenInput,
 	SetAgentWebhookInput,
+	type UnattributedAgentTokenDTO,
 	UpdateAgentInput,
 	type WorkspaceDTO,
 } from "@ocicat/shared";
@@ -249,13 +250,40 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 					.map(({ userId: _u, workspaceId: _w, id: _id, ...s }) => s),
 			});
 		}),
+		http.get(
+			`${BASE}/workspaces/:ws/agent-tokens/unattributed`,
+			({ params }) => {
+				const g = adminOf(params.ws);
+				if ("reply" in g) return g.reply;
+				const bad = h.failure(
+					"GET",
+					`/workspaces/${g.ws.id}/agent-tokens/unattributed`,
+				);
+				if (bad) return bad;
+				const now = Date.now();
+				const list: UnattributedAgentTokenDTO[] = [];
+				for (const t of db.tokens) {
+					const agent = db.agents.find(
+						(a) => a.id === t.userId && a.workspaceId === g.ws.id,
+					);
+					const live =
+						t.revokedAt === null && (t.expiresAt === null || t.expiresAt > now);
+					if (!agent || t.createdBy !== null || !live) continue;
+					const { userId: _u, createdBy: _c, ...dto } = t;
+					list.push({ ...dto, agentId: agent.id, agentName: agent.name });
+				}
+				return HttpResponse.json(
+					list.sort((a, b) => a.createdAt - b.createdAt),
+				);
+			},
+		),
 		http.get(`${BASE}/agents/:id/tokens`, ({ params }) => {
 			const g = agentFor(params.id);
 			if ("reply" in g) return g.reply;
 			return HttpResponse.json(
 				db.tokens
 					.filter((t) => t.userId === g.agent.id)
-					.map(({ userId: _u, ...t }) => t)
+					.map(({ userId: _u, createdBy: _c, ...t }) => t)
 					.sort((a, b) => b.createdAt - a.createdAt),
 			);
 		}),
@@ -301,9 +329,10 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 				revokedAt: null,
 				clientName: null,
 				kind: "pat" as const,
+				createdBy: h.me()?.id ?? null,
 			};
 			db.tokens.push(stored);
-			const { userId: _u, ...dto } = stored;
+			const { userId: _u, createdBy: _c, ...dto } = stored;
 			const created: CreatedTokenDTO = {
 				...dto,
 				token: `ocicat_pat_${prefix}_${material(32, n + 5)}`,

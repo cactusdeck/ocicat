@@ -11,6 +11,10 @@ export const APP_NAME_TEXTS: Record<
 > = {
 	es: {
 		"app.name": "Ocicat",
+		"agentMembers.unattributed.body":
+			"{count} tokens de agentes se crearon antes de que Ocicat registrara quién los hizo. Si alguno lo hizo una persona que desactivaste, revócalo.",
+		"agentMembers.unattributed.body.one":
+			"1 token de agente se creó antes de que Ocicat registrara quién lo hizo. Si lo hizo una persona que desactivaste, revócalo.",
 		"activity.system": "Ocicat",
 		"auth.login.error.forbidden":
 			"Esta cuenta no puede entrar. Habla con quien administra tu Ocicat.",
@@ -79,6 +83,10 @@ export const APP_NAME_TEXTS: Record<
 	},
 	en: {
 		"app.name": "Ocicat",
+		"agentMembers.unattributed.body":
+			"{count} agent tokens were created before Ocicat recorded who made them. If any of them was made by someone you have disabled, revoke it.",
+		"agentMembers.unattributed.body.one":
+			"1 agent token was created before Ocicat recorded who made it. If it was made by someone you have disabled, revoke it.",
 		"activity.system": "Ocicat",
 		"auth.login.error.forbidden":
 			"This account cannot sign in. Talk to whoever administers your Ocicat.",

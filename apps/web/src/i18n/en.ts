@@ -1330,6 +1330,21 @@ const en: Record<keyof typeof es, string> = {
 	"agents.test.lastCall": "last call at {time}",
 	"agents.test.started": "since {date}, {time}",
 	"settings.nav.agentMembers": "Agent members",
+	"agentMembers.unattributed.title": "Agent tokens with no recorded creator",
+	"agentMembers.unattributed.body":
+		"{count} agent tokens were created before {app} recorded who made them. If any of them was made by someone you have disabled, revoke it.",
+	"agentMembers.unattributed.body.one":
+		"1 agent token was created before {app} recorded who made it. If it was made by someone you have disabled, revoke it.",
+	"agentMembers.unattributed.meta": "{agent} · created {date}",
+	"agentMembers.unattributed.revokeAll": "Revoke all of these",
+	"agentMembers.unattributed.revokeAllTitle": "Revoke these {count} tokens?",
+	"agentMembers.unattributed.revokeAllTitle.one": "Revoke this token?",
+	"agentMembers.unattributed.revokeAllHelp":
+		"Their agents lose access until someone makes them a new token. This cannot be undone.",
+	"agentMembers.unattributed.revokeAllConfirm": "Revoke all",
+	"agentMembers.unattributed.revokedAll": "Tokens revoked",
+	"agentMembers.unattributed.partial":
+		"Not every token could be revoked. Try again.",
 	"agentMembers.title": "Agent members",
 	"agentMembers.description":
 		"AI agents that work in this workspace like any other member: they get tasks, comment and show in the history.",

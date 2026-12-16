@@ -6,6 +6,7 @@ import type {
 	CreateTokenInput,
 	SetAgentWebhookInput,
 	TokenDTO,
+	UnattributedAgentTokenDTO,
 	UpdateAgentInput,
 } from "@ocicat/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,9 @@ export const agentKeys = {
 	list: (ws: string) => ["workspaces", ws, "agents"] as const,
 	tokens: (ws: string, agentId: string) =>
 		["workspaces", ws, "agents", agentId, "tokens"] as const,
+	/** Under `list`: whatever refreshes the agents refreshes it too. */
+	unattributed: (ws: string) =>
+		["workspaces", ws, "agents", "unattributed-tokens"] as const,
 };
 
 const wsPath = (ws: string) => `/workspaces/${encodeURIComponent(ws)}`;
@@ -93,6 +97,35 @@ export function useAgentTokens(ws: string, agentId: string, enabled = true) {
 				await get<TokenDTO[]>(`${agentPath(agentId)}/tokens`, signal),
 				(s) => s.TokenDTO.array(),
 			),
+	});
+}
+
+/** The live agent tokens made before Ocicat recorded who made them (admins only). */
+export function useUnattributedAgentTokens(ws: string | undefined) {
+	return useQuery({
+		queryKey: agentKeys.unattributed(ws ?? ""),
+		enabled: Boolean(ws),
+		queryFn: async ({ signal }) =>
+			checked(
+				await get<UnattributedAgentTokenDTO[]>(
+					`${wsPath(ws ?? "")}/agent-tokens/unattributed`,
+					signal,
+				),
+				(s) => s.UnattributedAgentTokenDTO.array(),
+			),
+	});
+}
+
+/** Revokes one of them through its agent's token route; the lists refresh once settled. */
+export function useRevokeUnattributedToken(ws: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (token: { id: string; agentId: string }) =>
+			api<void>(
+				"DELETE",
+				`${agentPath(token.agentId)}/tokens/${encodeURIComponent(token.id)}`,
+			),
+		onSettled: () => qc.invalidateQueries({ queryKey: agentKeys.list(ws) }),
 	});
 }
 

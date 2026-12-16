@@ -16,6 +16,8 @@ const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
 /** A token as stored: the DTO plus its owner (the secret is never kept, as on the server). */
 export interface FakeToken extends TokenDTO {
 	userId: string;
+	/** Who made it; `null` for a token made with 1.0.0 (unknown). Left out: someone known. */
+	createdBy?: string | null;
 }
 
 /** An MCP session in the server's memory: it belongs to one person in one workspace. */
@@ -69,7 +71,11 @@ export function tokenHandlers(db: FakeDb, h: TokenHandlerHelpers) {
 			};
 		return { ws, userId: me.id };
 	};
-	const toDto = ({ userId: _owner, ...dto }: FakeToken): TokenDTO => dto;
+	const toDto = ({
+		userId: _owner,
+		createdBy: _by,
+		...dto
+	}: FakeToken): TokenDTO => dto;
 
 	return [
 		http.get(`${BASE}/workspaces/:ws/tokens`, ({ params }) => {

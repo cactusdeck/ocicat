@@ -1339,6 +1339,21 @@ const es = {
 	"agents.test.lastCall": "última llamada a las {time}",
 	"agents.test.started": "desde el {date}, {time}",
 	"settings.nav.agentMembers": "Miembros agente",
+	"agentMembers.unattributed.title": "Tokens de agentes sin creador registrado",
+	"agentMembers.unattributed.body":
+		"{count} tokens de agentes se crearon antes de que {app} registrara quién los hizo. Si alguno lo hizo una persona que desactivaste, revócalo.",
+	"agentMembers.unattributed.body.one":
+		"1 token de agente se creó antes de que {app} registrara quién lo hizo. Si lo hizo una persona que desactivaste, revócalo.",
+	"agentMembers.unattributed.meta": "{agent} · creado el {date}",
+	"agentMembers.unattributed.revokeAll": "Revocar todos estos",
+	"agentMembers.unattributed.revokeAllTitle": "¿Revocar estos {count} tokens?",
+	"agentMembers.unattributed.revokeAllTitle.one": "¿Revocar este token?",
+	"agentMembers.unattributed.revokeAllHelp":
+		"Sus agentes pierden el acceso hasta que alguien les cree un token nuevo. No se puede deshacer.",
+	"agentMembers.unattributed.revokeAllConfirm": "Revocar todos",
+	"agentMembers.unattributed.revokedAll": "Tokens revocados",
+	"agentMembers.unattributed.partial":
+		"No se pudieron revocar todos los tokens. Vuelve a intentarlo.",
 	"agentMembers.title": "Miembros agente",
 	"agentMembers.description":
 		"Agentes de IA que trabajan en este espacio como un miembro más: se les asignan tareas, comentan y quedan en el historial.",

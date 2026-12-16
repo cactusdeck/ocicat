@@ -17,6 +17,7 @@ import styles from "./Agents.module.css";
 import { AgentTokens } from "./AgentTokens";
 import { AgentWebhook } from "./AgentWebhook";
 import { TestConnection } from "./TestConnection";
+import { UnattributedTokens } from "./UnattributedTokens";
 
 /** Settings → Agent members (admins): make agents, give them tokens and a webhook, disable them. */
 export default function AgentMembersPage() {
@@ -83,6 +84,7 @@ export default function AgentMembersPage() {
 					</Button>
 				}
 			/>
+			<UnattributedTokens workspaceId={ws} />
 			{agents.isError ? (
 				<ErrorState
 					message={t("agentMembers.loadError")}
