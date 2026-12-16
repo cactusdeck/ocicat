@@ -53,6 +53,8 @@
 	--text-lg: 20px;
 	--text-xl: 24px;
 	--line-height: 1.45;
+	/* Between a field's label and its control. */
+	--field-gap: 6px;
 
 	/* Project palette (names come from the shared COLOR_NAMES): a strong color and its soft tint. */
 	--color-gray: #6b7782;
