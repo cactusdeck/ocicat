@@ -5,6 +5,17 @@ import { Input } from "../../../ui";
 import styles from "./ProjectSettings.module.css";
 
 /**
+ * What was typed in a WIP limit box: a limit, null for none (empty), or undefined when it is not
+ * one (it must be a whole number from 1 to `WIP_LIMIT_MAX`).
+ */
+export function readWipLimit(raw: string): number | null | undefined {
+	const text = raw.trim();
+	if (text === "") return null;
+	const next = Number(text);
+	return WipLimit.safeParse(next).success ? next : undefined;
+}
+
+/**
  * The WIP limit of one status: a number from 1 to 999, empty for no limit. It is saved when the box
  * loses focus or Enter is pressed, and only when the value changed. Whatever is refused (here or by
  * the server) puts the saved value back.
@@ -27,11 +38,10 @@ export function WipLimitField({
 	const [attempt, setAttempt] = useState(0);
 
 	async function commit(raw: string) {
-		const text = raw.trim();
-		const next = text === "" ? null : Number(text);
-		if (next === value) return onInvalid(null);
-		if (next !== null && !WipLimit.safeParse(next).success)
+		const next = readWipLimit(raw);
+		if (next === undefined)
 			return onInvalid(t("statuses.wipInvalid", { max: WIP_LIMIT_MAX }));
+		if (next === value) return onInvalid(null);
 		onInvalid(null);
 		try {
 			await onSave(next);

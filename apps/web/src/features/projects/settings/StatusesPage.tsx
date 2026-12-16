@@ -1,5 +1,4 @@
 import {
-	type ColorName,
 	CreateStatusInput,
 	type StatusCategory,
 	type StatusDTO,
@@ -7,12 +6,11 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateStatus,
-	useDeleteStatus,
 	useMoveStatus,
 	useUpdateStatus,
 } from "../../../api/projects";
-import { type MessageKey, useT } from "../../../i18n";
-import { Button, Dialog, Field, Input, Select, useToast } from "../../../ui";
+import { useT } from "../../../i18n";
+import { Button, Field, Input, Select, useToast } from "../../../ui";
 import { ArrowDownIcon, ArrowUpIcon } from "../../../ui/icons";
 import { ColorPopover } from "../../common/ColorPopover";
 import { FormError } from "../../common/FormError";
@@ -23,18 +21,10 @@ import { useTargetDialog } from "../../common/useTargetDialog";
 import { describeError, validate } from "../../common/validation";
 import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
+import { DeleteStatusDialog } from "./DeleteStatusDialog";
 import styles from "./ProjectSettings.module.css";
+import { CATEGORIES, categoryKey, DEFAULT_COLOR } from "./statusCategories";
 import { WipLimitField } from "./WipLimitField";
-
-const CATEGORIES = ["unstarted", "started", "done", "canceled"] as const;
-const DEFAULT_COLOR: Record<StatusCategory, ColorName> = {
-	unstarted: "gray",
-	started: "amber",
-	done: "green",
-	canceled: "gray",
-};
-const categoryKey = (c: StatusCategory): MessageKey =>
-	`statuses.category.${c}` as MessageKey;
 
 /** The project's statuses by category: rename, recolour, recategorise, reorder, add and delete. */
 export default function StatusesPage() {
@@ -292,74 +282,5 @@ function AddStatus({
 				{t("statuses.add")}
 			</Button>
 		</form>
-	);
-}
-
-function DeleteStatusDialog({
-	control,
-	projectId,
-	statuses,
-}: {
-	control: ReturnType<typeof useTargetDialog<StatusDTO>>;
-	projectId: string;
-	statuses: StatusDTO[];
-}) {
-	const t = useT();
-	const toast = useToast();
-	const remove = useDeleteStatus(projectId);
-	const status = control.item;
-	const options = statuses.filter((s) => s.id !== status?.id);
-	// Another status of the same category first, otherwise the first one there is.
-	const preferred =
-		options.find((s) => s.category === status?.category) ?? options[0];
-	const [replacement, setReplacement] = useState("");
-	const [error, setError] = useState<string | null>(null);
-	useEffect(() => {
-		if (control.open) {
-			setReplacement(preferred?.id ?? "");
-			setError(null);
-		}
-	}, [control.open, preferred?.id]);
-
-	async function confirm() {
-		if (!status || !replacement) return;
-		setError(null);
-		try {
-			await remove.mutateAsync({ id: status.id, replacementId: replacement });
-			toast.show({
-				title: t("statuses.deleted", { name: status.name }),
-				tone: "success",
-			});
-			control.finish();
-		} catch (e) {
-			setError(describeError(e).form ?? null);
-		}
-	}
-
-	return (
-		<Dialog
-			{...control.dialogProps}
-			title={t("statuses.deleteTitle", { name: status?.name ?? "" })}
-			description={t("statuses.deleteHelp", { count: status?.taskCount ?? 0 })}
-			footer={
-				<>
-					<Button onClick={control.close}>{t("common.cancel")}</Button>
-					<Button variant="danger" loading={remove.isPending} onClick={confirm}>
-						{t("statuses.delete")}
-					</Button>
-				</>
-			}
-		>
-			<div className={styles.dialogBody}>
-				<FormError message={error} />
-				<Field label={t("statuses.replacement")}>
-					<Select
-						value={replacement}
-						onValueChange={setReplacement}
-						options={options.map((s) => ({ value: s.id, label: s.name }))}
-					/>
-				</Field>
-			</div>
-		</Dialog>
 	);
 }
