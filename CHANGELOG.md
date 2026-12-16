@@ -37,15 +37,18 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   registrant when someone signs in with Google or GitHub to an account whose address was never
   proven. After a password reset or change, create new tokens and sign MCP clients in again.
 - A password-change link that an administrator creates for someone now records who created it
-  and is checked again when it is used, with the rules that applied when it was created. A link
-  made by a workspace administrator stops working if its person has since joined another
-  workspace, become a workspace administrator or an installation administrator, or been
-  disabled. A link made by an installation administrator only requires that its person is
-  still an active account. Either kind stops working if its creator could no longer create it
-  (demoted or disabled), and a link refused once stays dead. Disabling the creator, removing
-  their installation administrator role, or resetting or changing their password deletes the
-  unused links they created. Links created before this version by
-  an administrator no longer work: create a new one if needed (mailed links are not affected).
+  and is checked again when it is used: it works only if its creator, with the role they hold at
+  that moment (not the one they held when creating it), could still create it for its person.
+  While the creator is a workspace administrator, the link stops working if its person has since
+  joined a workspace the creator does not administer, become a workspace administrator or an
+  installation administrator, or been disabled. While the creator is an installation
+  administrator, the link only requires that its person is still an active account; this also
+  applies to a link made by a workspace administrator who has since become an installation
+  administrator. The link stops working if its creator could no longer create it (demoted or
+  disabled), and a link refused once stays dead. Disabling the creator, removing their
+  installation administrator role, or resetting or changing their password deletes the unused
+  links they created. Links created before this version by an administrator no longer work:
+  create a new one if needed (mailed links are not affected).
   The database gains a column (`password_resets.created_by`), added by the automatic migration.
 - An invitation sent by email no longer shows its link to the person who created it: the link
   reaches only the invited address, so accepting it keeps proving that address. The API answer
