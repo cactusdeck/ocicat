@@ -383,6 +383,28 @@ function isSmtpUrl(value: string): boolean {
 }
 
 /**
+ * Query options of an `OCICAT_SMTP_URL` that nodemailer would apply over the
+ * encryption Ocicat chose for the address (and that the admin screen reports):
+ * the TLS switches, any `tls.` option and a well-known `service`, which brings
+ * its own host, port and TLS settings. Compared without case.
+ */
+const SMTP_TLS_QUERY = new Set([
+	"secure",
+	"requiretls",
+	"ignoretls",
+	"opportunistictls",
+	"service",
+]);
+
+function smtpUrlChangesTls(value: string): boolean {
+	for (const key of new URL(value).searchParams.keys()) {
+		const k = key.toLowerCase();
+		if (SMTP_TLS_QUERY.has(k) || k.startsWith("tls.")) return true;
+	}
+	return false;
+}
+
+/**
  * The image caps V8's old space with `NODE_OPTIONS=--max-old-space-size=512`;
  * a `NODE_OPTIONS` of one's own replaces it. One line for the log when that
  * left the cap out (never changes the value), `null` otherwise.
@@ -411,6 +433,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 			// Never repeat the value: it carries the password.
 			throw new ConfigError(
 				"OCICAT_SMTP_URL is not valid: it must start with smtp:// or smtps:// and name the server. Example: OCICAT_SMTP_URL=smtps://user:password@smtp.example.com:465",
+			);
+		}
+		if (smtpUrlChangesTls(smtpUrl)) {
+			throw new ConfigError(
+				"OCICAT_SMTP_URL must not carry options that change encryption (secure, requireTLS, ignoreTLS, opportunisticTLS, service or tls.*): smtps:// means TLS and smtp:// means STARTTLS. For another kind of connection, remove OCICAT_SMTP_URL and choose it in Administration → Email.",
 			);
 		}
 		smtp = { url: smtpUrl, from };

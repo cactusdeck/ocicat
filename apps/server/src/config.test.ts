@@ -127,6 +127,41 @@ describe("loadConfig", () => {
 		}
 	});
 
+	it("refuses a OCICAT_SMTP_URL whose query changes encryption, without repeating it", () => {
+		for (const query of [
+			"requireTLS=false",
+			"ignoreTLS=true",
+			"opportunisticTLS=true",
+			"secure=false",
+			"tls.rejectUnauthorized=false",
+			"tls.minVersion=TLSv1",
+			"service=Maildev",
+			"name=relay&IGNORETLS=true",
+		]) {
+			let message = "";
+			try {
+				loadConfig({
+					...base,
+					OCICAT_SMTP_URL: `smtp://u:s3cr3t@mail.x.com:587?${query}`,
+					OCICAT_MAIL_FROM: "no-reply@x.com",
+				});
+			} catch (e) {
+				message = (e as Error).message;
+			}
+			expect(message, query).toMatch(/OCICAT_SMTP_URL/);
+			expect(message, query).toMatch(/Administration → Email/);
+			expect(message).not.toContain("s3cr3t");
+		}
+		// Other options of the address are left alone.
+		expect(
+			loadConfig({
+				...base,
+				OCICAT_SMTP_URL: "smtp://u:p@mail.x.com:587?name=relay.x.com",
+				OCICAT_MAIL_FROM: "no-reply@x.com",
+			}).smtp?.url,
+		).toBe("smtp://u:p@mail.x.com:587?name=relay.x.com");
+	});
+
 	it("enables OAuth providers only when both id and secret are set", () => {
 		expect(
 			loadConfig({ ...base, OCICAT_GOOGLE_CLIENT_ID: "id" }).google,
