@@ -114,13 +114,17 @@ Ocicat **no mueve** por ti los adjuntos que ya están en el disco: al activar S3
 
 ### `OCICAT_TRUST_PROXY`
 
-Ocicat necesita saber la dirección real de quien se conecta (para limitar intentos de entrada). Detrás de un proxy, esa dirección llega en la cabecera `X-Forwarded-For`.
+Ocicat necesita saber la dirección real de quien se conecta (para limitar intentos de entrada y peticiones por dirección). Detrás de un proxy, esa dirección llega en la cabecera `X-Forwarded-For`, y Ocicat toma la entrada de más a la derecha, la que añadió el proxy que tiene delante. Quien tenga la confianza de Ocicat para esta cabecera puede elegir la dirección a la que cuentan sus peticiones. **Define esta variable en toda instalación**, según cómo se llega a Ocicat:
 
-- **Sin definir** (vacía): confía en la cabecera solo si la conexión viene de una red privada o local, que es como llega el proxy de una plataforma. Es lo correcto en Coolify, Easypanel y Railway.
-- **`1`**: confía siempre. **Pónla solo si el proxy es la única forma de llegar a Ocicat** y es de confianza. Es lo que hace `docker-compose.yml` con Caddy, porque Ocicat no abre puertos hacia fuera.
-- **`0`**: nunca confía. Úsala si Ocicat es alcanzable directamente desde internet.
+- **`0`**: nunca confía en la cabecera. Ponla si la gente llega a Ocicat directamente, sin un proxy delante, también en una red privada (un servidor de la oficina abierto por su dirección).
+- **`1`**: confía siempre. **Ponla solo si el proxy es la única forma de llegar a Ocicat** y es de confianza. Es lo que hace `docker-compose.yml` con Caddy, porque Ocicat no abre puertos hacia fuera. También es el valor para una plataforma (Coolify, Easypanel, Railway), cuyo proxy es la única entrada al contenedor.
+- **Sin definir** (vacía, el valor por defecto): confía en la cabecera solo si la conexión viene de una dirección de loopback o privada (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `::1`, `fc00::/7`), que es como llega un proxy en el mismo equipo o red. Funciona sin configurar detrás de una plataforma, pero confía en **cualquier cosa** que se conecte desde esas redes, no solo en el proxy.
 
-Con `1` y Ocicat expuesto sin proxy, cualquiera puede inventarse su dirección y saltarse los límites.
+Qué falla cuando el valor no corresponde:
+
+- Con `1` y Ocicat expuesto sin proxy, cualquiera puede inventarse su dirección y saltarse los límites.
+- Sin definir, si la gente u otros servicios llegan a Ocicat directamente desde una red privada o el mismo equipo (los ordenadores de la red de la oficina, otro contenedor), cada uno puede elegir la dirección a la que cuentan sus peticiones: puede saltarse los límites por dirección, o contar sus intentos a nombre de la dirección de otra persona y dejarla fuera un rato. Ahí pon `0`.
+- Con `1` o sin definir detrás de un proxy, lo mismo vale para cualquier cosa que no sea el proxy y llegue al puerto de Ocicat: deja ese puerto al alcance del proxy y de nada más.
 
 ## Cookie de sesión
 

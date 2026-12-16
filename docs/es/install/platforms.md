@@ -22,7 +22,7 @@ La comprobación de salud es `GET /api/v1/health` en el puerto 3000 (responde `{
 
 Los nombres de los menús de cada plataforma cambian con el tiempo; si no encuentras uno, busca su equivalente.
 
-El archivo trae Ocicat solo, con el volumen en `/data` y las variables ya conectadas. La variable `OCICAT_PUBLIC_URL` es obligatoria: la plataforma se negará a arrancar sin ella. `OCICAT_TRUST_PROXY` queda vacía, que es lo correcto detrás de una plataforma (ver [Configuración](configuration.md#ocicat_trust_proxy)).
+El archivo trae Ocicat solo, con el volumen en `/data` y las variables ya conectadas. La variable `OCICAT_PUBLIC_URL` es obligatoria: la plataforma se negará a arrancar sin ella. Define también `OCICAT_TRUST_PROXY=1`: el proxy de la plataforma es la única forma de llegar al contenedor, porque este archivo no abre ningún puerto hacia fuera. Si queda vacía, Ocicat se comporta igual detrás de una plataforma, ya que su proxy se conecta desde una red privada. En los dos casos Ocicat cree la cabecera `X-Forwarded-For` de lo que llegue al puerto 3000, así que no abras ese puerto a nada que no sea el proxy de la plataforma (ver [Configuración](configuration.md#ocicat_trust_proxy)).
 
 ### Coolify
 

@@ -12,8 +12,11 @@ services:
       - "3000"
     environment:
       OCICAT_PUBLIC_URL: ${OCICAT_PUBLIC_URL:?Set OCICAT_PUBLIC_URL, for example https://boards.example.com}
-      # Unset, Ocicat trusts X-Forwarded-For only when it comes from a private
-      # network (the platform's proxy). 1 = always, 0 = never.
+      # Set it in the platform: 1, since the platform's proxy is the only way
+      # to reach this container (this file opens no port to the outside); 0 if
+      # people reach Ocicat directly. Unset, Ocicat trusts X-Forwarded-For from
+      # anything on a private network, not only the platform's proxy, and
+      # whoever it trusts chooses the address the rate limits count them under.
       OCICAT_TRUST_PROXY: ${OCICAT_TRUST_PROXY:-}
       OCICAT_SMTP_URL: ${OCICAT_SMTP_URL:-}
       OCICAT_MAIL_FROM: ${OCICAT_MAIL_FROM:-}

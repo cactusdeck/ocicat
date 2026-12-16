@@ -22,7 +22,7 @@ The health check is `GET /api/v1/health` on port 3000 (it answers `{"ok":true}`)
 
 The menu names of each platform change over time; if you cannot find one, look for its equivalent.
 
-The file brings Ocicat alone, with the volume at `/data` and the variables already wired. The `OCICAT_PUBLIC_URL` variable is required: the platform will refuse to start without it. `OCICAT_TRUST_PROXY` stays empty, which is right behind a platform (see [Configuration](configuration.md#ocicat_trust_proxy)).
+The file brings Ocicat alone, with the volume at `/data` and the variables already wired. The `OCICAT_PUBLIC_URL` variable is required: the platform will refuse to start without it. Also set `OCICAT_TRUST_PROXY=1`: the platform's proxy is the only way to reach the container, because this file opens no port to the outside. Left empty, Ocicat behaves the same behind a platform, since its proxy connects from a private network. Either way Ocicat believes the `X-Forwarded-For` header of whatever reaches port 3000, so do not open that port to anything but the platform's proxy (see [Configuration](configuration.md#ocicat_trust_proxy)).
 
 ### Coolify
 

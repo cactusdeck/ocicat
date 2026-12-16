@@ -70,6 +70,12 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - Webhook addresses: `168.63.129.16`, the address through which Azure virtual machines reach
   their platform services, is now refused like the other cloud metadata addresses, with or
   without the **Local network** mark.
+- `OCICAT_TRUST_PROXY`: left unset (the default, which does not change), Ocicat believes the
+  `X-Forwarded-For` header of any connection from a loopback or private address, so whatever
+  reaches it from such a network, not only a proxy, chooses the address its requests count
+  under for the rate limits. The installation guides, the README and
+  `deploy/docker-compose.platform.yml` now ask you to set it on every installation: `0` when
+  people reach Ocicat directly (also on a private network), `1` when a proxy is the only way in.
 
 ## 1.0.0 — 2026-12-14
 

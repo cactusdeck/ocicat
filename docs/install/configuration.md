@@ -114,13 +114,17 @@ Ocicat **does not move** the attachments already on disk for you: once S3 is on 
 
 ### `OCICAT_TRUST_PROXY`
 
-Ocicat needs to know the real address of whoever connects (to limit sign-in attempts). Behind a proxy, that address arrives in the `X-Forwarded-For` header.
+Ocicat needs to know the real address of whoever connects (to limit sign-in attempts and requests per address). Behind a proxy, that address arrives in the `X-Forwarded-For` header, and Ocicat takes the right-most entry, the one the proxy in front of it added. Whoever Ocicat trusts with this header can choose the address their requests count under. **Set this variable on every installation**, according to how Ocicat is reached:
 
-- **Unset** (empty): it trusts the header only if the connection comes from a private or local network, which is how a platform's proxy arrives. This is right on Coolify, Easypanel and Railway.
-- **`1`**: always trusts it. **Set it only if the proxy is the only way to reach Ocicat** and you trust it. This is what `docker-compose.yml` does with Caddy, because Ocicat opens no port to the outside.
-- **`0`**: never trusts it. Use it if Ocicat is reachable directly from the internet.
+- **`0`**: never trusts the header. Set it when people reach Ocicat directly, without a proxy in front, also on a private network (an office server opened by its address).
+- **`1`**: always trusts it. **Set it only if the proxy is the only way to reach Ocicat** and you trust it. This is what `docker-compose.yml` does with Caddy, because Ocicat opens no port to the outside. It is also the value for a platform (Coolify, Easypanel, Railway), whose proxy is the only way in to the container.
+- **Unset** (empty, the default): trusts the header only when the connection comes from a loopback or private address (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `::1`, `fc00::/7`), which is how a proxy on the same host or network arrives. It works without configuration behind a platform, but it trusts **anything** that connects from those networks, not only the proxy.
 
-With `1` and Ocicat exposed without a proxy, anyone can make up their address and get around the limits.
+What goes wrong when the value does not match:
+
+- With `1` and Ocicat exposed without a proxy, anyone can make up their address and get around the limits.
+- Unset, with people or other services reaching Ocicat directly from a private network or the same host (computers on the office network, another container), each of them can choose the address their requests count under: they can get around the per-address limits, or count their attempts against someone else's address and lock that person out for a while. Set `0` there.
+- With `1` or unset behind a proxy, the same holds for anything other than the proxy that can reach Ocicat's port: keep that port reachable only by the proxy.
 
 ## Session cookie
 
