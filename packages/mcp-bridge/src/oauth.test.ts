@@ -148,6 +148,14 @@ describe("opening the sign-in page", () => {
 		).toBe("D:\\WINNT\\System32\\rundll32.exe");
 	});
 
+	it("falls back to C:\\Windows when SystemRoot is empty, never to a path without a drive", () => {
+		const url = "https://ocicat.example.com/a";
+		for (const SystemRoot of ["", "   "])
+			expect(browserCommand(url, "win32", { SystemRoot })[0]).toBe(
+				"C:\\Windows\\System32\\rundll32.exe",
+			);
+	});
+
 	it("signIn opens an https page and refuses any other one without starting anything", async () => {
 		const { p } = provider();
 		await p.listen();

@@ -113,7 +113,8 @@ export function browserCommand(
 	if (platform === "darwin") return ["open", [url]];
 	if (platform === "win32")
 		return [
-			`${env.SystemRoot ?? "C:\\Windows"}\\System32\\rundll32.exe`,
+			// An empty SystemRoot would leave a path without its drive.
+			`${env.SystemRoot?.trim() || "C:\\Windows"}\\System32\\rundll32.exe`,
 			["url.dll,FileProtocolHandler", url],
 		];
 	return ["xdg-open", [url]];
