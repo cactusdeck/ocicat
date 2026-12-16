@@ -443,6 +443,27 @@ describe("POST /auth/login and /auth/logout", () => {
 		expect((await owner.post("/auth/login", ok)).status).toBe(200);
 	});
 
+	it("a network that floods the sign-in limits is refused alone: another network still signs in", async () => {
+		const t = await makeTestApp();
+		await setupDone(t);
+		const ok = { email: SETUP_BODY.email, password: SETUP_BODY.password };
+		// One IPv6 /48 has used 1,000 /64s (its share of keys) in this window.
+		for (let i = 0; i < 1000; i++)
+			t.limits.loginIp.hit(`2001:db8:9:${i.toString(16)}::/64`);
+		const sameNetwork = await t
+			.client({ ip: "2001:db8:9:ffff::1" })
+			.post<ErrorBody>("/auth/login", ok);
+		expect(sameNetwork.status).toBe(429);
+		expect(sameNetwork.body.error.code).toBe("rate_limited");
+		expect(
+			(await t.client({ ip: "2001:db8:a:1::1" }).post("/auth/login", ok))
+				.status,
+		).toBe(200);
+		expect(
+			(await t.client({ ip: "198.51.100.7" }).post("/auth/login", ok)).status,
+		).toBe(200);
+	});
+
 	it("normalizes the email in the limiter key and resets after the window", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);

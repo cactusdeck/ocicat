@@ -149,4 +149,92 @@ describe("createRateLimiter", () => {
 		limiter.forgive("unknown");
 		expect(limiter.size()).toBe(1);
 	});
+
+	describe("with networks (groupOf)", () => {
+		/** Keys are `<network>/<n>`: the network is the part before the slash. */
+		const make = (opts: { maxKeys: number; maxPerGroup: number }) => {
+			let now = 0;
+			const limiter = createRateLimiter({
+				limit: 2,
+				windowMs: 1000,
+				groupOf: (key) => key.split("/")[0] ?? key,
+				...opts,
+				now: () => now,
+			});
+			return { limiter, tick: (ms: number) => (now += ms) };
+		};
+
+		it("refuses a network past its share of keys, and only that network", () => {
+			const { limiter } = make({ maxKeys: 100, maxPerGroup: 3 });
+			for (let i = 0; i < 3; i++) limiter.hit(`A/${i}`);
+			expect(() => limiter.hit("A/3")).toThrow(OcicatError);
+			limiter.hit("B/0");
+			expect(limiter.size()).toBe(4);
+		});
+
+		it("one network cannot fill the map, so it cannot reset its own counter", () => {
+			const { limiter } = make({ maxKeys: 10, maxPerGroup: 4 });
+			limiter.hit("A/victim");
+			limiter.hit("A/victim");
+			expect(() => limiter.hit("A/victim")).toThrow(OcicatError);
+			for (let i = 0; i < 1000; i++)
+				try {
+					limiter.hit(`A/${i}`);
+				} catch {}
+			expect(() => limiter.hit("A/victim")).toThrow(OcicatError);
+		});
+
+		it("a full map never refuses a new network: the largest network gives up its oldest window", () => {
+			const { limiter, tick } = make({ maxKeys: 7, maxPerGroup: 3 });
+			limiter.hit("L/1");
+			limiter.hit("L/1"); // the legitimate network's counter is spent
+			for (const net of ["A", "B"])
+				for (let i = 0; i < 3; i++) {
+					tick(1);
+					limiter.hit(`${net}/${i}`);
+				}
+			expect(limiter.size()).toBe(7);
+			// Full: a new network still gets in, and the windows of the networks
+			// that hold the most keys make room, oldest first.
+			limiter.hit("C/0");
+			limiter.hit("D/0");
+			expect(limiter.size()).toBe(7);
+			expect(() => limiter.hit("L/1")).toThrow(OcicatError);
+			limiter.hit("A/0"); // evicted: it starts again
+			limiter.hit("A/0");
+			expect(() => limiter.hit("A/0")).toThrow(OcicatError);
+			limiter.hit("B/2");
+			expect(() => limiter.hit("B/2")).toThrow(OcicatError);
+		});
+
+		it("with whenFull: admit, a network past its share passes uncounted", () => {
+			let now = 0;
+			const limiter = createRateLimiter({
+				limit: 1,
+				windowMs: 1000,
+				maxPerGroup: 1,
+				whenFull: "admit",
+				groupOf: (key) => key.split("/")[0] ?? key,
+				now: () => now,
+			});
+			limiter.hit("A/0");
+			limiter.hit("A/1");
+			limiter.hit("A/1");
+			expect(limiter.size()).toBe(1);
+			now = 1000;
+			limiter.hit("A/1");
+			expect(() => limiter.hit("A/1")).toThrow(OcicatError);
+		});
+
+		it("an explicit group wins over groupOf, and clear and forgive keep the count of a network right", () => {
+			const { limiter } = make({ maxKeys: 100, maxPerGroup: 2 });
+			limiter.hit("acct1", "N");
+			limiter.hit("acct2", "N");
+			expect(() => limiter.hit("acct3", "N")).toThrow(OcicatError);
+			limiter.clear("acct1");
+			limiter.hit("acct3", "N");
+			limiter.forgive("acct3");
+			expect(() => limiter.hit("acct4", "N")).toThrow(OcicatError);
+		});
+	});
 });

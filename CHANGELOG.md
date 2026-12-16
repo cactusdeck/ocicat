@@ -120,10 +120,13 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   personal; whoever manages the project or workspace can still edit it. The view menu now
   offers **Delete** to a view's owner in that case, and in an archived project, as the server
   already allowed.
-- Rate limits no longer forget a counter that is still running when many other addresses or
-  accounts are being counted at once. Once a limit holds 50,000 counters, the counters of
-  attempts (sign-in, password reset, invitations, tokens and similar) refuse a new address
-  until an older counter ends, instead of dropping one. Sign-in also counts failed attempts per
+- Rate limits per address now also know the address's network (an IPv4 /24 or an IPv6 /48).
+  One network may hold at most 1,000 counters in each limit (sign-in, password reset,
+  invitations, failed tokens and similar); past that, only that network gets "Too many attempts"
+  (429) until its oldest counter ends. One network therefore can no longer make a limit drop a
+  counter that is still running, its own included. If many networks fill a limit (50,000
+  counters) together, the network with the most counters gives up its oldest one, so the people
+  of other networks are never refused because of it. Sign-in also counts failed attempts per
   address across all accounts: after 100 failures in 15 minutes, that address gets "Too many
   attempts" (429) until the 15 minutes pass. Successful sign-ins do not count.
 - Sign-in now also limits failed attempts per account across all addresses: after 30 failures

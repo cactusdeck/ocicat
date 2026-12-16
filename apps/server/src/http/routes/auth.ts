@@ -23,6 +23,7 @@ import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { clientIp } from "../clientIp";
+import { networkOf } from "../limits";
 import {
 	type AppEnv,
 	clearSessionCookie,
@@ -81,7 +82,7 @@ export function authRoutes({
 		limits.login.hit(pair);
 		if (account !== "") {
 			try {
-				limits.loginAccount.hit(account);
+				limits.loginAccount.hit(account, networkOf(address));
 			} catch (e) {
 				// No password was checked: the address keeps its own budget.
 				limits.login.forgive(pair);

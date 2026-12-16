@@ -1,8 +1,11 @@
 import { OcicatError } from "@ocicat/shared";
 
 export type RateLimiter = {
-	/** Counts a hit for `key`; throws `rate_limited` once the window's limit is spent. */
-	hit(key: string): void;
+	/**
+	 * Counts a hit for `key`; throws `rate_limited` once the window's limit is
+	 * spent. `group` (else `groupOf(key)`) is the network a new window belongs to.
+	 */
+	hit(key: string, group?: string): void;
 	/** Forgets `key` (e.g. after a successful login). */
 	clear(key: string): void;
 	/** Takes back one hit of `key`'s live window (a counted attempt that turned out fine). */
@@ -14,46 +17,113 @@ export type RateLimiter = {
 const SWEEP_EVERY_MS = 60_000;
 
 /**
- * What a full limiter does with a key it is not tracking yet. `refuse`: it is
- * limited (`rate_limited`) until a window expires, so whoever fills the map
- * never resets a live counter (attempt counters). `admit`: it passes without
- * being counted (a fair share of load, where refusing would hurt more).
+ * What a limiter does with a key it cannot track. `refuse`: it is limited
+ * (`rate_limited`) until a window expires, so nobody resets a live counter by
+ * flooding (attempt counters). `admit`: it passes without being counted (a
+ * fair share of load, or a counter that others still bound).
  */
 export type WhenFull = "refuse" | "admit";
+
+/** Keys one network may hold in one limiter, by default. */
+export const MAX_KEYS_PER_GROUP = 1000;
 
 /**
  * Fixed-window, in-memory limiter (single process; the data resets on restart).
  * Expired windows are ignored on read and swept at most once a minute, so the
- * map holds only keys seen within the last window. A live window is never
- * dropped to make room: memory is bounded by `maxKeys` and `whenFull`.
+ * map holds only keys seen within the last window. Memory is bounded by
+ * `maxKeys`.
+ *
+ * With networks (`groupOf`, or the `group` given to `hit`), one network holds
+ * at most `maxPerGroup` live windows; a new key past that gets `whenFull`, and
+ * only that network is affected. So no single network can fill the map, and
+ * none can make room by dropping its own counters. If many networks fill it
+ * together, a new key never gets `whenFull`: the network holding the most
+ * windows gives up its oldest one, so a network with few keys keeps its
+ * counters and is never locked out. Without networks, a full map gives every
+ * new key `whenFull` (keep that for keys that cannot be multiplied, such as
+ * user or token ids).
  */
 export function createRateLimiter(options: {
 	limit: number;
 	windowMs: number;
 	/** Hard cap on tracked keys (default 50,000); expired windows make room first. */
 	maxKeys?: number;
-	/** What a new key gets while the map is full of live windows (default `refuse`). */
+	/** What a key gets when it cannot be tracked (default `refuse`). */
 	whenFull?: WhenFull;
+	/** The network a key belongs to, when `hit` is not told. */
+	groupOf?: (key: string) => string;
+	/** Live windows one network may hold (default MAX_KEYS_PER_GROUP). */
+	maxPerGroup?: number;
 	now?: () => number;
 }): RateLimiter {
 	const now = options.now ?? Date.now;
-	const windows = new Map<string, { start: number; count: number }>();
+	type Window = { start: number; count: number; group: string | undefined };
+	const windows = new Map<string, Window>();
+	/** Each network's windows, oldest first. */
+	const groups = new Map<string, Map<string, Window>>();
+	/** Networks by how many windows they hold, to find the largest at once. */
+	const bySize = new Map<number, Set<string>>();
+	let largest = 0;
 	const maxKeys = options.maxKeys ?? 50_000;
+	const maxPerGroup = options.maxPerGroup ?? MAX_KEYS_PER_GROUP;
 	let lastSweep = now();
+
+	function resize(group: string, from: number, to: number): void {
+		if (from > 0) {
+			const set = bySize.get(from);
+			set?.delete(group);
+			if (set?.size === 0) bySize.delete(from);
+		}
+		if (to > 0) {
+			let set = bySize.get(to);
+			if (!set) {
+				set = new Set();
+				bySize.set(to, set);
+			}
+			set.add(group);
+		}
+		if (to > largest) largest = to;
+		while (largest > 0 && !bySize.has(largest)) largest--;
+	}
+
+	function remove(key: string): void {
+		const w = windows.get(key);
+		if (!w) return;
+		windows.delete(key);
+		if (w.group === undefined) return;
+		const held = groups.get(w.group);
+		if (!held) return;
+		const before = held.size;
+		held.delete(key);
+		if (held.size === 0) groups.delete(w.group);
+		resize(w.group, before, held.size);
+	}
+
+	function add(key: string, w: Window): void {
+		windows.set(key, w);
+		if (w.group === undefined) return;
+		let held = groups.get(w.group);
+		if (!held) {
+			held = new Map();
+			groups.set(w.group, held);
+		}
+		held.set(key, w);
+		resize(w.group, held.size - 1, held.size);
+	}
 
 	function sweep(t: number, force = false): void {
 		if (!force && t - lastSweep < Math.min(SWEEP_EVERY_MS, options.windowMs))
 			return;
 		lastSweep = t;
 		for (const [k, w] of windows) {
-			if (t - w.start >= options.windowMs) windows.delete(k);
+			if (t - w.start >= options.windowMs) remove(k);
 		}
 	}
 
 	function live(key: string, t: number) {
 		const w = windows.get(key);
 		if (w && t - w.start >= options.windowMs) {
-			windows.delete(key);
+			remove(key);
 			return undefined;
 		}
 		return w;
@@ -75,7 +145,14 @@ export function createRateLimiter(options: {
 		);
 	}
 
-	function hit(key: string): void {
+	/** The oldest window of the network holding the most, or undefined. */
+	function crowded(): [string, Window] | undefined {
+		const group = bySize.get(largest)?.values().next().value;
+		if (group === undefined) return undefined;
+		return groups.get(group)?.entries().next().value;
+	}
+
+	function hit(key: string, given?: string): void {
 		const t = now();
 		sweep(t);
 		const w = live(key, t);
@@ -84,22 +161,42 @@ export function createRateLimiter(options: {
 			w.count += 1;
 			return;
 		}
+		const group = given ?? options.groupOf?.(key);
+		if (group !== undefined) {
+			const held = groups.get(group);
+			if (held && held.size >= maxPerGroup) {
+				// A network's windows are in start order: drop its expired ones first.
+				for (const [k, hw] of held) {
+					if (t - hw.start < options.windowMs) break;
+					remove(k);
+				}
+				const first = held.values().next().value;
+				if (held.size >= maxPerGroup) {
+					if (options.whenFull === "admit") return;
+					throw limited(first?.start ?? t, t);
+				}
+			}
+		}
 		if (windows.size >= maxKeys) {
 			sweep(t, true);
 			if (windows.size >= maxKeys) {
-				if (options.whenFull === "admit") return;
-				// Map order is insertion order: the first window is the next to expire.
-				const oldest = windows.values().next();
-				throw limited(oldest.done ? t : oldest.value.start, t);
+				const victim = group === undefined ? undefined : crowded();
+				if (victim) remove(victim[0]);
+				else {
+					if (options.whenFull === "admit") return;
+					// Map order is insertion order: the first window is the next to expire.
+					const oldest = windows.values().next();
+					throw limited(oldest.done ? t : oldest.value.start, t);
+				}
 			}
 		}
-		windows.set(key, { start: t, count: 1 });
+		add(key, { start: t, count: 1, group });
 	}
 
 	return {
 		hit,
 		clear(key) {
-			windows.delete(key);
+			remove(key);
 		},
 		forgive(key) {
 			const w = live(key, now());

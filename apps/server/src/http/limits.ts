@@ -7,13 +7,22 @@ import {
 const WINDOW_MS = 15 * 60 * 1000;
 
 /**
- * Every limiter holds at most 50,000 keys and never drops a live one. Once
- * full, attempt counters refuse new keys (whoever fills the map cannot reset
- * a counter that way); the few that only share out load (`token`,
- * `publicLink`, `unsubscribe`, `upload`) let them through uncounted.
+ * Every limiter holds at most 50,000 keys. Those keyed by address (and
+ * `login`, `loginAccount`) know each key's network (`networkOf`): one network
+ * holds at most 1,000 keys in each, and past that only that network is
+ * refused (or, for `login`, `publicLink` and `unsubscribe`, let through
+ * uncounted). No single network can fill a limiter or reset its own counters;
+ * when many fill one together, the network with the most keys gives up its
+ * oldest, so a network with few keys is never locked out. Those keyed by user
+ * or token id (`token`, `upload`, `passwordChange`, `mailTest`,
+ * `verifyRequest`) cannot be multiplied by a stranger.
  */
 export type Limits = {
-	/** Failed logins per (email + IP). */
+	/**
+	 * Failed logins per (email + IP): 5 every 15 minutes. Let through uncounted
+	 * when its network is past its share: `loginIp` and `loginAccount` still
+	 * bound it.
+	 */
 	login: RateLimiter;
 	/**
 	 * Failed logins per IP, whatever the email: 100 every 15 minutes. Counted up
@@ -82,74 +91,57 @@ export type Limits = {
 };
 
 export function createLimits(now?: () => number): Limits {
-	const make = (limit: number, whenFull?: WhenFull) =>
+	const clock = now ? { now } : {};
+	/** Keyed by address: grouped by its network. */
+	const byIp = (limit: number, windowMs = WINDOW_MS, whenFull?: WhenFull) =>
 		createRateLimiter({
 			limit,
-			windowMs: WINDOW_MS,
+			windowMs,
+			groupOf: networkOf,
 			...(whenFull ? { whenFull } : {}),
-			...(now ? { now } : {}),
+			...clock,
 		});
+	/** Keyed by user or token id. */
+	const byId = (limit: number, windowMs = WINDOW_MS, whenFull?: WhenFull) =>
+		createRateLimiter({
+			limit,
+			windowMs,
+			...(whenFull ? { whenFull } : {}),
+			...clock,
+		});
+	const HOUR = 60 * 60 * 1000;
+	const MINUTE = 60 * 1000;
 	return {
-		login: make(5),
-		loginIp: make(100),
-		loginAccount: createRateLimiter({
-			limit: 30,
-			windowMs: 5 * 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		resetRequest: make(5),
-		resetConfirm: make(10),
-		invitation: make(30),
-		setup: make(10),
-		passwordChange: make(5),
-		oauth: make(30),
-		mailTest: make(5),
-		verifyConfirm: make(10),
-		unsubscribe: make(60, "admit"),
-		publicLink: make(600, "admit"),
-		publicLinkMiss: make(30),
-		verifyRequest: createRateLimiter({
+		// `<email hash>|<address>`: grouped by the address's network.
+		login: createRateLimiter({
 			limit: 5,
-			windowMs: 60 * 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		verifyRequestIp: createRateLimiter({
-			limit: 20,
-			windowMs: 60 * 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		register: createRateLimiter({
-			limit: 20,
-			windowMs: 60 * 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		registerNetwork: createRateLimiter({
-			limit: 60,
-			windowMs: 60 * 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		token: createRateLimiter({
-			limit: 600,
-			windowMs: 60 * 1000,
+			windowMs: WINDOW_MS,
+			groupOf: (key) => networkOf(key.slice(key.lastIndexOf("|") + 1)),
 			whenFull: "admit",
-			...(now ? { now } : {}),
+			...clock,
 		}),
-		badBearer: createRateLimiter({
-			limit: 60,
-			windowMs: 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		githubHook: createRateLimiter({
-			limit: 60,
-			windowMs: 60 * 1000,
-			...(now ? { now } : {}),
-		}),
-		upload: createRateLimiter({
-			limit: 60,
-			windowMs: 60 * 60 * 1000,
-			whenFull: "admit",
-			...(now ? { now } : {}),
-		}),
+		loginIp: byIp(100),
+		// Keyed by account; `hit` is told the network of the address.
+		loginAccount: byId(30, 5 * MINUTE),
+		resetRequest: byIp(5),
+		resetConfirm: byIp(10),
+		invitation: byIp(30),
+		setup: byIp(10),
+		passwordChange: byId(5),
+		oauth: byIp(30),
+		mailTest: byId(5),
+		verifyConfirm: byIp(10),
+		unsubscribe: byIp(60, WINDOW_MS, "admit"),
+		publicLink: byIp(600, WINDOW_MS, "admit"),
+		publicLinkMiss: byIp(30),
+		verifyRequest: byId(5, HOUR),
+		verifyRequestIp: byIp(20, HOUR),
+		register: byIp(20, HOUR),
+		registerNetwork: byIp(60, HOUR),
+		token: byId(600, MINUTE, "admit"),
+		badBearer: byIp(60, MINUTE),
+		githubHook: byIp(60, MINUTE),
+		upload: byId(60, HOUR, "admit"),
 	};
 }
 

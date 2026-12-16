@@ -87,5 +87,6 @@ Ocicat slows down repeated failed sign-ins. Each limit answers “Too many attem
 - **5 failures for one account from one address**, every 15 minutes. That account can still sign in from another address.
 - **100 failures from one address**, whatever the accounts, every 15 minutes. Successful sign-ins do not count, so an office behind one address is not affected by its own people.
 - **30 failures for one account from all addresses together**, every 5 minutes. It slows down someone trying passwords from many addresses at once. While it lasts, the account cannot sign in from any address either, for at most 5 minutes after the attempts stop.
+- **1,000 addresses or accounts counted from one network** (an IPv4 /24 or an IPv6 /48) in each of these limits. Past that, new addresses of that network get “Too many attempts” until its oldest ones end; other networks are not affected.
 
 The address is the one Ocicat sees according to [`OCICAT_TRUST_PROXY`](configuration.md#ocicat_trust_proxy): if it does not trust your proxy, everyone shares the proxy's address and its limits.
