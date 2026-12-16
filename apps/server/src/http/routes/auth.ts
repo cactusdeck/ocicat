@@ -80,9 +80,12 @@ export function authRoutes({
 		const { pair, account } = await loginKeys(body, address);
 		limits.loginIp.hit(address);
 		limits.login.hit(pair);
-		if (account !== "") {
+		const network = networkOf(address);
+		const counted =
+			account !== "" && !limits.loginKnown.knows(account, network);
+		if (counted) {
 			try {
-				limits.loginAccount.hit(account, networkOf(address));
+				limits.loginAccount.hit(account, network);
 			} catch (e) {
 				// No password was checked: the address keeps its own budget.
 				limits.login.forgive(pair);
@@ -93,7 +96,9 @@ export function authRoutes({
 			userAgent: c.req.header("user-agent") ?? "",
 		});
 		limits.login.clear(pair);
-		if (account !== "") limits.loginAccount.clear(account);
+		// Only this success is given back: the failures of others keep counting.
+		if (counted) limits.loginAccount.forgive(account);
+		if (account !== "") limits.loginKnown.remember(account, network);
 		limits.loginIp.forgive(address);
 		// The cookie is about to be replaced: the session it pointed at must not outlive it.
 		if (c.var.actor) await logout(ctx, c.var.actor);

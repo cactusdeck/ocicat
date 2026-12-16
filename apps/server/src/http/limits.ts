@@ -3,6 +3,7 @@ import {
 	type RateLimiter,
 	type WhenFull,
 } from "../rateLimit";
+import { createKnownLogins, type KnownLogins } from "./knownLogins";
 
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -37,6 +38,12 @@ export type Limits = {
 	 * (its own limit is 5).
 	 */
 	loginAccount: RateLimiter;
+	/**
+	 * The networks each account signed in from in the last 30 days: those are
+	 * exempt from `loginAccount` (they keep the per-address limits), so a
+	 * stranger who sets it off cannot keep the owner out.
+	 */
+	loginKnown: KnownLogins;
 	resetRequest: RateLimiter;
 	resetConfirm: RateLimiter;
 	/** Invitation preview and accept by token. */
@@ -123,6 +130,7 @@ export function createLimits(now?: () => number): Limits {
 		loginIp: byIp(100),
 		// Keyed by account; `hit` is told the network of the address.
 		loginAccount: byId(30, 5 * MINUTE),
+		loginKnown: createKnownLogins({ ttlMs: 30 * 24 * HOUR, ...clock }),
 		resetRequest: byIp(5),
 		resetConfirm: byIp(10),
 		invitation: byIp(30),

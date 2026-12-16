@@ -464,6 +464,36 @@ describe("POST /auth/login and /auth/logout", () => {
 		).toBe(200);
 	});
 
+	it("a network the account signed in from in the last 30 days is exempt from the per-account limit", async () => {
+		const t = await makeTestApp();
+		await setupDone(t);
+		const bad = { email: SETUP_BODY.email, password: "bad" };
+		const ok = { email: SETUP_BODY.email, password: SETUP_BODY.password };
+		const home = t.client({ ip: "192.0.2.10" });
+		expect((await home.post("/auth/login", ok)).status).toBe(200);
+		t.clock.now += 29 * 24 * 60 * 60 * 1000;
+		for (let a = 0; a < 6; a++) {
+			const c = t.client({ ip: `198.51.100.${10 + a}` });
+			for (let i = 0; i < 5; i++) await c.post("/auth/login", bad);
+		}
+		// Locked for new networks...
+		expect(
+			(await t.client({ ip: "203.0.113.50" }).post("/auth/login", ok)).status,
+		).toBe(429);
+		// ...but the owner's network still gets in (another address of it too).
+		expect((await home.post("/auth/login", ok)).status).toBe(200);
+		expect(
+			(await t.client({ ip: "192.0.2.11" }).post("/auth/login", ok)).status,
+		).toBe(200);
+		// The exemption lasts 30 days from the last success.
+		t.clock.now += 30 * 24 * 60 * 60 * 1000 + 1;
+		for (let a = 0; a < 6; a++) {
+			const c = t.client({ ip: `198.51.101.${10 + a}` });
+			for (let i = 0; i < 5; i++) await c.post("/auth/login", bad);
+		}
+		expect((await home.post("/auth/login", ok)).status).toBe(429);
+	});
+
 	it("normalizes the email in the limiter key and resets after the window", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);

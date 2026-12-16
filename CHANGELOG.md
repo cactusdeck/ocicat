@@ -130,8 +130,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   address across all accounts: after 100 failures in 15 minutes, that address gets "Too many
   attempts" (429) until the 15 minutes pass. Successful sign-ins do not count.
 - Sign-in now also limits failed attempts per account across all addresses: after 30 failures
-  in 5 minutes, that account gets "Too many attempts" (429) from every address until the
-  5 minutes pass. One address alone cannot set it off. The limits are described in
+  in 5 minutes, that account gets "Too many attempts" (429) from new places until the
+  5 minutes pass. One address alone cannot set it off, and a network (IPv4 /24 or IPv6 /48) the
+  account signed in from successfully in the last 30 days is exempt, so its owner is not kept
+  out (that list is kept in memory and starts empty after a restart). The limits are described in
   [Troubleshooting](docs/install/troubleshooting.md#someone-cannot-sign-in-too-many-attempts).
 - GitHub events address: a notice with no valid signature header, for an integration that does
   not exist or with a declared size over 1 MB is now refused before its body is read or any
