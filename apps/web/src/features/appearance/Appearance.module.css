@@ -181,6 +181,18 @@
 	background: var(--bg-elevated);
 	cursor: pointer;
 }
+/* The color inside follows the box's corners: its radius less the border and the padding. */
+.colorInput::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+.colorInput::-webkit-color-swatch {
+	border: 0;
+	border-radius: calc(var(--radius-2) - 3px);
+}
+.colorInput::-moz-color-swatch {
+	border: 0;
+	border-radius: calc(var(--radius-2) - 3px);
+}
 .hexInput {
 	max-width: 160px;
 	font-family: var(--font-mono);
@@ -250,8 +262,10 @@
 .thumb[data-empty] {
 	width: 96px;
 }
+/* Rounded like the box: its radius less the border and the padding. */
 .thumb img {
 	display: block;
+	border-radius: calc(var(--radius-2) - 4px);
 	width: auto;
 	max-width: 100%;
 	height: 100%;
