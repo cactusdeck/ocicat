@@ -1,0 +1,1 @@
+ALTER TABLE `password_resets` ADD `created_by` text REFERENCES users(id) ON DELETE cascade;

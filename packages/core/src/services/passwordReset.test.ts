@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { memberships, passwordResets } from "../db/schema";
+import { memberships, passwordResets, users } from "../db/schema";
 import {
 	credentialsLeft,
 	makeCredentials,
@@ -14,7 +14,9 @@ import {
 	waitForMail,
 } from "../testing/fixtures";
 import { createTestCtx, type TestCtx } from "../testing/harness";
+import { createUserResetLink, setInstanceAdmin } from "./admin";
 import { login, resolveSession } from "./auth";
+import { setUserDisabled } from "./members";
 import {
 	confirmPasswordReset,
 	createMemberPasswordResetLink,
@@ -471,5 +473,107 @@ describe("createPasswordResetLink permission is re-checked when issuing", () => 
 		release();
 		expect(await settled).toMatchObject({ code: "forbidden" });
 		expect(await ctx.db.select().from(passwordResets)).toHaveLength(0);
+	});
+});
+
+describe("a link an admin created is only as good as their right to create it now", () => {
+	const web = (id: string) =>
+		({ kind: "user", userId: id, via: "web" }) as const;
+
+	async function wsAdminLink() {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		const ws = s.workspace.id;
+		const wsAdmin = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws,
+			userId: wsAdmin.id,
+			role: "admin",
+		});
+		const target = await seedUser(ctx, { email: "t@x.com" });
+		await seedMembership(ctx, { workspaceId: ws, userId: target.id });
+		const { url } = await createPasswordResetLink(
+			ctx,
+			web(wsAdmin.id),
+			target.id,
+		);
+		return { ctx, s, ws, wsAdmin, target, token: tokenFrom(url) };
+	}
+
+	it("still works while nothing changed", async () => {
+		const { ctx, token } = await wsAdminLink();
+		await confirmPasswordReset(ctx, { token, password: PW });
+		await login(ctx, { email: "t@x.com", password: PW }, {});
+	});
+
+	it("dies when its person joins another workspace, becomes an admin or administers the installation", async () => {
+		for (const change of ["joins", "admin", "instance"] as const) {
+			const { ctx, target, ws, token } = await wsAdminLink();
+			if (change === "joins") {
+				const other = await seedWorkspace(ctx);
+				await seedMembership(ctx, { workspaceId: other.id, userId: target.id });
+			} else if (change === "admin")
+				await ctx.db
+					.update(memberships)
+					.set({ role: "admin" })
+					.where(eq(memberships.workspaceId, ws));
+			else
+				await ctx.db
+					.update(users)
+					.set({ isInstanceAdmin: true })
+					.where(eq(users.id, target.id));
+			await expect(
+				confirmPasswordReset(ctx, { token, password: PW }),
+			).rejects.toMatchObject({ code: "expired" });
+			await expect(
+				login(ctx, { email: "t@x.com", password: PW }, {}),
+			).rejects.toMatchObject({ code: "unauthenticated" });
+		}
+	});
+
+	it("dies when the admin who created it is demoted or disabled", async () => {
+		for (const change of ["demoted", "disabled"] as const) {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			const issuer = await seedUser(ctx, { isInstanceAdmin: true });
+			const other = await seedUser(ctx, {
+				email: "b@x.com",
+				isInstanceAdmin: true,
+			});
+			const { url } = await createUserResetLink(ctx, web(issuer.id), other.id);
+			if (change === "demoted")
+				await setInstanceAdmin(ctx, web(s.user.id), issuer.id, {
+					isInstanceAdmin: false,
+				});
+			else await setUserDisabled(ctx, web(s.user.id), issuer.id, true);
+			expect(
+				await ctx.db
+					.select()
+					.from(passwordResets)
+					.where(eq(passwordResets.userId, other.id)),
+			).toEqual([]);
+			await expect(
+				confirmPasswordReset(ctx, { token: tokenFrom(url), password: PW }),
+			).rejects.toMatchObject({ code: "expired" });
+		}
+	});
+
+	it("is checked when used, even if the change never went through a service", async () => {
+		const { ctx, wsAdmin, token } = await wsAdminLink();
+		await ctx.db
+			.update(memberships)
+			.set({ role: "member" })
+			.where(eq(memberships.userId, wsAdmin.id));
+		await expect(
+			confirmPasswordReset(ctx, { token, password: PW }),
+		).rejects.toMatchObject({ code: "expired" });
+	});
+
+	it("a link without its creator (made before they were recorded) no longer works", async () => {
+		const { ctx, token } = await wsAdminLink();
+		await ctx.db.update(passwordResets).set({ createdBy: null });
+		await expect(
+			confirmPasswordReset(ctx, { token, password: PW }),
+		).rejects.toMatchObject({ code: "expired" });
 	});
 });

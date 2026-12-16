@@ -18,7 +18,7 @@ import { runTx } from "../db/tx";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { toMeUserDTO, toWorkspaceDTO } from "./mappers";
-import { createPasswordResetLink } from "./passwordReset";
+import { createPasswordResetLink, dropResetsIssuedBy } from "./passwordReset";
 import { allWorkspaceIds, announceAccessOf, announceMember } from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
@@ -125,6 +125,8 @@ export async function setInstanceAdmin(
 				.set({ isInstanceAdmin })
 				.where(eq(users.id, userId));
 			current = { ...target, isInstanceAdmin };
+			// Reset links they made as installation admin go with the role.
+			if (!isInstanceAdmin) await dropResetsIssuedBy(tx, userId);
 			// An instance admin reads every workspace: tell them in each one.
 			announceAccessOf(tx, ctx, actor, await allWorkspaceIds(tx), userId);
 			await recordAdminEvent(ctx, tx, actor, {

@@ -109,6 +109,10 @@ export const passwordResets = sqliteTable("password_resets", {
 	verifiesEmail: integer("verifies_email", { mode: "boolean" })
 		.notNull()
 		.default(false),
+	/** The admin who created a link handed over by hand; null for a mailed link. Checked again when it is used. */
+	createdBy: text("created_by").references(() => users.id, {
+		onDelete: "cascade",
+	}),
 });
 
 /**

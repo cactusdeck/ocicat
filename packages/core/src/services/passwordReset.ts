@@ -36,11 +36,13 @@ const expired = () =>
  * Replaces any unused reset of the person with a fresh one; returns the URL.
  * `resolveUserId` runs inside the writing transaction, so whatever it checks
  * (permission, state of the target) is still true when the row is written.
+ * `createdBy` is the admin a link is handed to (null for a mailed link).
  */
 async function issueReset(
 	ctx: Ctx,
 	resolveUserId: (tx: Tx) => Promise<string>,
 	verifiesEmail: boolean,
+	createdBy: string | null = null,
 ): Promise<string> {
 	const token = ctx.randomToken();
 	const tokenHash = await ctx.sha256(token);
@@ -60,6 +62,7 @@ async function issueReset(
 			expiresAt: now + RESET_TTL_MS,
 			usedAt: null,
 			verifiesEmail,
+			createdBy,
 		});
 	});
 	return `${ctx.publicUrl}/reset/${token}`;
@@ -268,8 +271,49 @@ export async function createPasswordResetLink(
 				return target;
 			},
 			false,
+			// Not a user: authorizeResetLink has refused already.
+			actor.kind === "user" ? actor.userId : null,
 		),
 	};
+}
+
+/**
+ * Whether the admin who created a hand-over link could still create it for
+ * its person now (same rules, evaluated in `tx`). The person may have joined
+ * another workspace or become an admin, and the creator may have been
+ * demoted or disabled since. A link with no recorded creator fails.
+ */
+async function creatorMayStillReset(
+	ctx: Ctx,
+	tx: Tx,
+	link: { userId: string; createdBy: string | null },
+): Promise<boolean> {
+	if (link.createdBy === null) return false;
+	try {
+		await authorizeResetLink(
+			ctx,
+			{ kind: "user", userId: link.createdBy, via: "web" },
+			link.userId,
+			tx,
+		);
+		return true;
+	} catch (e) {
+		if (e instanceof OcicatError) return false;
+		throw e;
+	}
+}
+
+/**
+ * Deletes the unused hand-over links `userId` created, inside the caller's
+ * transaction: they lose the right to make them (no longer an installation
+ * admin, disabled), so their links go too.
+ */
+export async function dropResetsIssuedBy(tx: Tx, userId: string) {
+	await tx
+		.delete(passwordResets)
+		.where(
+			and(eq(passwordResets.createdBy, userId), isNull(passwordResets.usedAt)),
+		);
 }
 
 export async function confirmPasswordReset(
@@ -308,6 +352,13 @@ export async function confirmPasswordReset(
 			)
 			.returning();
 		if (!claimed) throw expired();
+		// A link handed to an admin holds only while that admin could still
+		// create it for this person; a mailed one went to the person.
+		if (
+			!claimed.verifiesEmail &&
+			!(await creatorMayStillReset(ctx, tx, claimed))
+		)
+			throw expired();
 
 		const [current] = await tx
 			.select({ emailVerifiedAt: users.emailVerifiedAt })

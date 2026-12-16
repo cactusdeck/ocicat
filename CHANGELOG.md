@@ -28,6 +28,13 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   pending authorization codes, not only their other sessions. The same happens to the earlier
   registrant when someone signs in with Google or GitHub to an account whose address was never
   proven. After a password reset or change, create new tokens and sign MCP clients in again.
+- A password-change link that an administrator creates for someone now records who created it
+  and is checked again when it is used: it stops working if its person has since joined another
+  workspace or become an administrator, or if its creator could no longer create it (demoted or
+  disabled). Demoting or disabling an installation administrator also deletes the unused links
+  they created. Links created before this version by an administrator no longer work: create a
+  new one if needed (mailed links are not affected). The database gains a column
+  (`password_resets.created_by`), added by the automatic migration.
 
 ## 1.0.0 — 2026-12-14
 

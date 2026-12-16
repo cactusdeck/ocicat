@@ -107,6 +107,9 @@ export const passwordResets = pgTable("password_resets", {
 	expiresAt: integer("expires_at").notNull(),
 	usedAt: integer("used_at"),
 	verifiesEmail: boolean("verifies_email").notNull().default(false),
+	createdBy: text("created_by").references(() => users.id, {
+		onDelete: "cascade",
+	}),
 });
 
 export const emailVerifications = pgTable("email_verifications", {

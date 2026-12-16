@@ -119,6 +119,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0028_user_content_width",
 		"sql": "ALTER TABLE `users` ADD `content_width` text DEFAULT 'contained' NOT NULL;"
+	},
+	{
+		"tag": "0029_password_reset_issuer",
+		"sql": "ALTER TABLE `password_resets` ADD `created_by` text REFERENCES users(id) ON DELETE cascade;"
 	}
 ],
 	postgres: [
@@ -237,6 +241,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0028_user_content_width",
 		"sql": "ALTER TABLE \"users\" ADD COLUMN \"content_width\" text COLLATE \"C\" DEFAULT 'contained' NOT NULL;"
+	},
+	{
+		"tag": "0029_password_reset_issuer",
+		"sql": "ALTER TABLE \"password_resets\" ADD COLUMN \"created_by\" text COLLATE \"C\";--> statement-breakpoint\nALTER TABLE \"password_resets\" ADD CONSTRAINT \"password_resets_created_by_users_id_fk\" FOREIGN KEY (\"created_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;"
 	}
 ],
 };
