@@ -38,7 +38,7 @@ El token se muestra **una sola vez**, al terminar: cópialo entonces. Puedes rev
 
 Cuando restableces o cambias tu contraseña, o un administrador desactiva tu cuenta, tus tokens y los accesos de tus agentes terminan para siempre: crea tokens nuevos y vuelve a conectar los agentes.
 
-Desactivar una cuenta también revoca, para siempre, los tokens que esa persona creó para los miembros agente de un espacio de trabajo (los agentes siguen activos y conservan los tokens que crearon otros). Un token creado con Ocicat 1.0.0 no tiene registrado quién lo creó y no se revoca así: si desactivas a alguien que creó tokens de agentes antes de actualizar, revoca esos tokens en **Ajustes → Miembros agente**.
+Desactivar una cuenta también revoca, para siempre, los tokens que esa persona creó para los miembros agente de un espacio de trabajo (los agentes siguen activos y conservan los tokens que crearon otros). Un token creado con Ocicat 1.0.0 no tiene registrado quién lo creó y no se revoca así. Mientras quede alguno activo, **Ajustes → Miembros agente** muestra un aviso que los lista, con su agente y cuándo se creó y se usó por última vez cada uno: si alguno lo hizo una persona que desactivaste, revócalo ahí (uno a uno o todos a la vez).
 
 ## Comprueba que funciona
 

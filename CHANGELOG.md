@@ -32,9 +32,11 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   agent are revoked too (the agent stays enabled and keeps the tokens others created), and the
   agent's open connections are closed. Ocicat records who created a token only from this version
   on (the database gains a column, `api_tokens.created_by`, added by the automatic migration):
-  tokens created for an agent with an earlier version are not revoked automatically. After
-  updating, revoke by hand, in Settings > Agent members, the agent tokens that people who are
-  now disabled created before.
+  tokens created for an agent with an earlier version are not revoked automatically. While any
+  of them is still live, Settings > Agent members shows a notice that lists them, with their
+  agent and when each was made and last used: revoke there those that people who are now
+  disabled created, one by one or all at once. Nothing is revoked without asking, and the notice
+  goes away when none are left.
 - Resetting a password (with a mailed link or one an administrator created) and changing it
   from the profile now also revoke the person's personal access tokens, MCP client sign-ins and
   pending authorization codes, not only their other sessions. The same happens to the earlier
