@@ -1,12 +1,14 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
 	apiTokens,
+	invitations,
 	oauthCodes,
 	oauthRefresh,
 	passwordResets,
 } from "../db/schema";
 import type { Tx } from "../db/types";
+import { recordAdminEvent } from "./adminEvents";
 import { revokeUserSessions } from "./auth";
 import { announceAccessOf } from "./realtime";
 
@@ -82,4 +84,44 @@ export async function dropResetsIssuedBy(tx: Tx, userId: string) {
 		.where(
 			and(eq(passwordResets.createdBy, userId), isNull(passwordResets.usedAt)),
 		);
+}
+
+/**
+ * Revokes, inside the caller's transaction, the invitations `userId` created
+ * that could still be accepted (not revoked, not expired and, for email
+ * invitations, not accepted). Run when the account is disabled: an invitation
+ * that only failed while its creator was disabled would work again once the
+ * account is enabled. Enabled again, the person invites anew.
+ */
+export async function revokeInvitationsBy(
+	ctx: Ctx,
+	tx: Tx,
+	userId: string,
+	actor: Actor,
+): Promise<void> {
+	const now = ctx.now();
+	const revoked = await tx
+		.update(invitations)
+		.set({ revokedAt: now })
+		.where(
+			and(
+				eq(invitations.createdBy, userId),
+				isNull(invitations.revokedAt),
+				gt(invitations.expiresAt, now),
+				or(isNull(invitations.email), isNull(invitations.acceptedAt)),
+			),
+		)
+		.returning({
+			id: invitations.id,
+			workspaceId: invitations.workspaceId,
+			email: invitations.email,
+		});
+	for (const inv of revoked)
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "invitation.revoked",
+			workspaceId: inv.workspaceId,
+			projectId: null,
+			targetId: inv.id,
+			data: { email: inv.email },
+		});
 }

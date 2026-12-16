@@ -25,11 +25,11 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   password-reset links, besides closing its sessions. Before, they only stopped working while
   the account was disabled and worked again once it was enabled. Enabling an account (or an
   agent) also revokes any token left from an earlier disable. After enabling an account, its
-  owner creates new tokens and signs their MCP clients in again. What the account created for
-  others is not revoked: its pending invitations stop working (and are not listed) while it is
-  disabled and work again if it is enabled, and the tokens it created for an agent belong to
-  that agent and keep working. If they should not survive, revoke those invitations in
-  Settings > Invitations after enabling the account, and the agent's tokens in
+  owner creates new tokens and signs their MCP clients in again. The invitations the account
+  created that could still be accepted are revoked too, for good: enabling the account does not
+  bring them back, and its owner invites again. Enabling an account that was disabled before
+  this version also revokes the invitations it created. The tokens the account created for an
+  agent belong to that agent and keep working; if they should not survive, revoke them in
   Settings > Agent members.
 - Resetting a password (with a mailed link or one an administrator created) and changing it
   from the profile now also revoke the person's personal access tokens, MCP client sign-ins and

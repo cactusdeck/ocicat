@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import {
+	invitations,
 	memberships,
 	oauthCodes,
 	oauthRefresh,
@@ -17,6 +18,7 @@ import {
 	makeOauthClient,
 	makeOauthCode,
 	makeOauthRefresh,
+	seedInvitation,
 	seedMembership,
 	seedProject,
 	seedSetup,
@@ -403,6 +405,63 @@ describe("setUserDisabled", () => {
 				.from(passwordResets)
 				.where(eq(passwordResets.userId, bob.id)),
 		).toEqual([]);
+	});
+
+	it("revokes the pending invitations the person created, for good: enabling again revives none", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const bob = await add("admin");
+		const now = ctx.now();
+		const day = 24 * 60 * 60 * 1000;
+		const mk = (
+			token: string,
+			extra: Partial<Omit<typeof invitations.$inferInsert, "teamIds">>,
+		) =>
+			seedInvitation(ctx, {
+				workspaceId: ws,
+				createdBy: bob.id,
+				token,
+				expiresAt: now + day,
+				...extra,
+			});
+		const byLink = await mk("link", {});
+		const byEmail = await mk("mail", { email: "x@y.co" });
+		const accepted = await mk("accepted", {
+			email: "z@y.co",
+			acceptedAt: now - 1,
+		});
+		const expired = await mk("expired", { expiresAt: now - 1 });
+		const revoked = await mk("revoked", { revokedAt: now - 5 });
+		const others = await mk("others", { createdBy: ana.id });
+		const revokedAt = async (id: string) =>
+			(await ctx.db.select().from(invitations).where(eq(invitations.id, id)))[0]
+				?.revokedAt;
+
+		await setUserDisabled(ctx, as(ana.id), bob.id, true);
+		await setUserDisabled(ctx, as(ana.id), bob.id, false);
+
+		expect(await revokedAt(byLink.id)).toBe(now);
+		expect(await revokedAt(byEmail.id)).toBe(now);
+		expect(await revokedAt(accepted.id)).toBeNull();
+		expect(await revokedAt(expired.id)).toBeNull();
+		expect(await revokedAt(revoked.id)).toBe(now - 5);
+		expect(await revokedAt(others.id)).toBeNull();
+	});
+
+	it("enabling an account disabled earlier revokes the invitations it created then", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		// Disabled before invitations were revoked on disable: they only slept.
+		const bob = await add("admin", { disabledAt: 1 });
+		const inv = await seedInvitation(ctx, {
+			workspaceId: ws,
+			createdBy: bob.id,
+			expiresAt: ctx.now() + 60_000,
+		});
+		await setUserDisabled(ctx, as(ana.id), bob.id, false);
+		const [row] = await ctx.db
+			.select()
+			.from(invitations)
+			.where(eq(invitations.id, inv.id));
+		expect(row?.revokedAt).toBe(ctx.now());
 	});
 
 	it("enabling an account disabled earlier never revives the tokens it held then", async () => {

@@ -582,6 +582,32 @@ describe("invitations die with their creator's invite right", () => {
 			).toHaveLength(0);
 		});
 	}
+
+	it("creator disabled and enabled again: the invitations stay dead, new ones work", async () => {
+		const c = await withCreatorAdmin();
+		const byEmail = await c.mk("alt@y.co");
+		const open = await c.mk();
+		await setUserDisabled(c.ctx, c.admin, c.creator.id, true);
+		await setUserDisabled(c.ctx, c.admin, c.creator.id, false);
+		for (const inv of [byEmail, open]) {
+			await expectError(
+				previewInvitation(c.ctx, tokenFrom(linkOf(c.ctx, inv))),
+				"expired",
+			);
+			await expectError(
+				acceptInvitation(c.ctx, null, tokenFrom(linkOf(c.ctx, inv)), accept),
+				"expired",
+			);
+		}
+		expect(await listInvitations(c.ctx, c.admin, c.ws.id)).toEqual([]);
+		const fresh = await c.mk();
+		await acceptInvitation(
+			c.ctx,
+			null,
+			tokenFrom(linkOf(c.ctx, fresh)),
+			accept,
+		);
+	});
 });
 
 describe("acceptInvitation", () => {

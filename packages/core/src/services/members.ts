@@ -20,7 +20,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
-import { revokeCredentials } from "./credentials";
+import { revokeCredentials, revokeInvitationsBy } from "./credentials";
 import { toMemberDTO } from "./mappers";
 import {
 	allWorkspaceIds,
@@ -385,9 +385,11 @@ export async function setUserDisabled(
 				.set({ disabledAt: null })
 				.where(eq(users.id, userId));
 			if (target.disabledAt !== null) {
-				// Credentials end for good when an account is disabled; any left
-				// from before (an older version only put them to sleep) end now.
+				// Credentials and invitations end for good when an account is
+				// disabled; any left from before (an older version only put them to
+				// sleep) end now.
 				await revokeCredentials(ctx, tx, userId, { actor });
+				await revokeInvitationsBy(ctx, tx, userId, actor);
 				announceAccessOf(
 					tx,
 					ctx,
@@ -422,8 +424,10 @@ export async function setUserDisabled(
 				.set({ disabledAt: ctx.now() })
 				.where(eq(users.id, userId));
 		// For good: enabling the account later revives none of them. Links
-		// they handed over as an admin go with their rights.
+		// they handed over as an admin, and their pending invitations, go with
+		// their rights.
 		await revokeCredentials(ctx, tx, userId, { actor });
+		await revokeInvitationsBy(ctx, tx, userId, actor);
 		if (target.disabledAt === null) {
 			announceAccessOf(
 				tx,
