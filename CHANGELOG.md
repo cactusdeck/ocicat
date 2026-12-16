@@ -85,6 +85,11 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - MCP tools: `search_issues` now takes at most 10 custom fields in `fields`, and `create_issue`,
   `update_issue` and `bulk_update` at most 20 (as their description already said). A call with
   more is refused with a validation error that says so, before any lookup runs.
+- With a `localhost` (or `127.0.0.1`) `OCICAT_PUBLIC_URL`, the development mode that needs no
+  setup link, Ocicat now listens on `127.0.0.1` only, so other machines on the network cannot
+  reach it. The Docker image is not affected (it still listens on every interface inside the
+  container): there, publish the port on `127.0.0.1` (`-p 127.0.0.1:3000:3000`). Installations
+  with a domain are not affected.
 
 ## 1.0.0 — 2026-12-14
 

@@ -58,7 +58,7 @@ Mira `docker compose logs ocicat`: dice por qué sale. Las causas habituales:
 
 ## La instalación no pide enlace de configuración
 
-Si `OCICAT_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Ocicat **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
+Si `OCICAT_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Ocicat **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador, así que Ocicat escucha entonces solo en `127.0.0.1` y las demás máquinas de tu red no llegan a él. En la imagen de Docker escucha en todas las interfaces dentro del contenedor, y el puerto publicado decide quién llega: publícalo en `127.0.0.1` (`-p 127.0.0.1:3000:3000`), no en todas las direcciones de tu máquina. **Nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
 
 Si no ves la línea `To set up Ocicat, open:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs ocicat`.
 

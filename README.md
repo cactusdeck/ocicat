@@ -85,7 +85,7 @@ pnpm check:docker --postgres        # also deploy/docker-compose.postgres.yml
 
 - `OCICAT_TRUST_PROXY` decides whether the client address comes from the right-most `X-Forwarded-For` hop (used for rate limits). **Set it on every installation**: `0` if people reach Ocicat directly (also on a private network), `1` if a proxy is the only way in. Unset (the default) trusts the header whenever the connection comes from a loopback or private address, which is how a reverse proxy on the same host or network (Caddy, Coolify, Easypanel) reaches Ocicat, but also how any other machine or container on that network does: those can then choose the address their requests count under, get around the per-address limits or use up someone else's. See [Configuration](docs/install/configuration.md#ocicat_trust_proxy).
 - `OCICAT_MIN_FREE_MB` (default 512) is the free space an upload to disk must leave on the volume; lower it only on small volumes.
-- On a fresh instance with a public `OCICAT_PUBLIC_URL`, Ocicat prints one line at boot, `To set up Ocicat, open: <OCICAT_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
+- On a fresh instance with a public `OCICAT_PUBLIC_URL`, Ocicat prints one line at boot, `To set up Ocicat, open: <OCICAT_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed, and Ocicat listens on `127.0.0.1` only (in the Docker image, on the port the container publishes).
 
 ## Contributing
 

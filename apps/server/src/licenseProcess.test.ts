@@ -195,7 +195,8 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 		const dataDir = await prepared({});
 		const port = await freePort();
 		const taken: Server = createServer();
-		await new Promise<void>((r) => taken.listen(port, r));
+		// On 127.0.0.1, where a localhost OCICAT_PUBLIC_URL listens.
+		await new Promise<void>((r) => taken.listen(port, "127.0.0.1", r));
 		try {
 			const p = start(dataDir, port);
 			const startedAt = Date.now();

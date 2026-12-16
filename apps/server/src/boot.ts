@@ -4,7 +4,7 @@ import { getInstance } from "@ocicat/core";
 import { OcicatError } from "@ocicat/shared";
 import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
 import { startHeartbeat } from "./backup";
-import { ConfigError, heapCapWarning, loadConfig } from "./config";
+import { ConfigError, heapCapWarning, listenHost, loadConfig } from "./config";
 import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
 import { startCycleJobs } from "./cycleJobs";
 import { settleDatabaseMark } from "./databaseMark";
@@ -230,15 +230,23 @@ export async function runOcicat(
 	await license.boot();
 	if (stopping) return;
 
-	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
-		console.log(
-			`Ocicat ${ctx.version} listening on port ${info.port} (${config.publicUrl})`,
-		);
-		if (setupToken)
+	const hostname = listenHost(config);
+	const server = serve(
+		{ fetch: app.fetch, port: config.port, hostname },
+		(info) => {
 			console.log(
-				`To set up Ocicat, open: ${config.publicUrl}/setup?token=${setupToken}`,
+				`Ocicat ${ctx.version} listening on port ${info.port} (${config.publicUrl})`,
 			);
-	});
+			if (hostname)
+				console.log(
+					`Development mode (a localhost OCICAT_PUBLIC_URL): only this machine can reach it, on ${hostname}.`,
+				);
+			if (setupToken)
+				console.log(
+					`To set up Ocicat, open: ${config.publicUrl}/setup?token=${setupToken}`,
+				);
+		},
+	);
 	// A port in use (or any server error): the same orderly way out, with 1.
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);

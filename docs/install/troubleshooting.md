@@ -58,7 +58,7 @@ Look at `docker compose logs ocicat`: it says why it exits. The usual causes:
 
 ## The installation does not ask for a setup link
 
-If `OCICAT_PUBLIC_URL` is a `localhost` (or `127.0.0.1`) address, Ocicat **does not ask** for the setup link and anyone who reaches that address can create the first account. It is meant only for development on your own computer: **never expose a `localhost` installation to the internet.** On a server, always use your domain with https.
+If `OCICAT_PUBLIC_URL` is a `localhost` (or `127.0.0.1`) address, Ocicat **does not ask** for the setup link and anyone who reaches that address can create the first account. It is meant only for development on your own computer, so Ocicat then listens on `127.0.0.1` only and other machines on your network cannot reach it. In the Docker image it listens on every interface inside the container, and the published port decides who reaches it: publish it on `127.0.0.1` (`-p 127.0.0.1:3000:3000`), not on every address of your machine. **Never expose a `localhost` installation to the internet.** On a server, always use your domain with https.
 
 If you do not see the `To set up Ocicat, open:` line on an installation with a domain, either it is already set up (the line only appears while the first account is still missing), or the log is long: search for it with `docker compose logs ocicat`.
 

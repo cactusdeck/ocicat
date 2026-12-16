@@ -86,6 +86,21 @@ export function isLocalOrigin(publicUrl: string): boolean {
 	}
 }
 
+/**
+ * The address the server listens on, `undefined` for every interface. A
+ * localhost public URL (development) needs no setup link, so it listens on
+ * 127.0.0.1 only: no other machine can reach it and create the first account.
+ * In the image it listens on every interface, since only the container's
+ * published port reaches it (and Docker decides where that port is open).
+ */
+export function listenHost(
+	config: Pick<Config, "publicUrl" | "inDocker">,
+): string | undefined {
+	return isLocalOrigin(config.publicUrl) && !config.inDocker
+		? "127.0.0.1"
+		: undefined;
+}
+
 const EXAMPLE = "OCICAT_PUBLIC_URL=https://boards.example.com";
 
 function parsePublicUrl(raw: string | undefined): string {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ConfigError,
 	heapCapWarning,
+	listenHost,
 	loadCliConfig,
 	loadConfig,
 	parseS3Config,
@@ -190,6 +191,17 @@ describe("loadConfig", () => {
 			expect(() =>
 				loadConfig({ ...base, OCICAT_EXTENSION_DISABLED: bad }),
 			).toThrow(/OCICAT_EXTENSION_DISABLED.*1.*0/);
+	});
+
+	it("a localhost OCICAT_PUBLIC_URL listens on this machine only, except in the image", () => {
+		const at = (url: string, inDocker = false) =>
+			listenHost({ publicUrl: url, inDocker });
+		expect(at("http://localhost:3000")).toBe("127.0.0.1");
+		expect(at("http://127.0.0.1:3000")).toBe("127.0.0.1");
+		// In a container only its published port reaches it, so it listens on every interface.
+		expect(at("http://localhost:3000", true)).toBeUndefined();
+		expect(at("https://board.mycompany.com")).toBeUndefined();
+		expect(at("https://board.mycompany.com", true)).toBeUndefined();
 	});
 
 	it("OCICAT_IN_DOCKER (set by the image) is on only with 1", () => {
