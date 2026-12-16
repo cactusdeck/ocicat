@@ -213,6 +213,23 @@ describe("POST /oauth/register", () => {
 		expect((await anon.post("/oauth/register", body)).status).toBe(201);
 	});
 
+	it("checks the network first: a refused network spends no address budget", async () => {
+		const t = await makeTestApp();
+		const body = { client_name: "X", redirect_uris: [REDIRECT] };
+		for (let i = 0; i < 60; i++)
+			t.limits.registerNetwork.hit("2001:db8:7::/48");
+		const before = t.limits.register.size();
+		for (let i = 1; i <= 5; i++)
+			expect(
+				(
+					await t
+						.client({ origin: null, ip: `2001:db8:7:${i}::1` })
+						.post("/oauth/register", body)
+				).status,
+			).toBe(429);
+		expect(t.limits.register.size()).toBe(before);
+	});
+
 	it("allows 60 registrations per network (IPv6 /48, IPv4 /24) per hour", async () => {
 		const t = await makeTestApp();
 		const body = { client_name: "X", redirect_uris: [REDIRECT] };

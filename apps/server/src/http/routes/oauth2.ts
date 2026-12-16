@@ -149,8 +149,9 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 	routes.post("/oauth/register", (c) =>
 		oauthResponse(c, async () => {
 			const ip = clientIp(c, config.trustProxy);
-			limits.register.hit(ip);
+			// The network first: a network already refused leaves no key per address.
 			limits.registerNetwork.hit(networkOf(ip));
+			limits.register.hit(ip);
 			let body: unknown;
 			try {
 				body = await readJson(c);
