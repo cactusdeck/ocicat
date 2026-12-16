@@ -2250,9 +2250,7 @@ const es = {
 	"calendar.help":
 		"Arrastra una tarjeta a otro día para cambiar su fecha límite. Con el teclado, usa el menú de la tarjeta.",
 	"calendar.move": "Cambiar de mes",
-	"calendar.prev": "Anterior",
 	"calendar.prev.label": "Mes anterior",
-	"calendar.next": "Siguiente",
 	"calendar.next.label": "Mes siguiente",
 	"calendar.today": "Hoy",
 	"calendar.loadError": "No pudimos cargar el calendario",

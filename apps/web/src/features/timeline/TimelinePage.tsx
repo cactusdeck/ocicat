@@ -13,7 +13,7 @@ import {
 import { useAllTasks, useTaskCounts } from "../../api/search";
 import { todayISO } from "../../api/today";
 import { useLocale, useT } from "../../i18n";
-import { Button, useToast } from "../../ui";
+import { Segmented, useToast } from "../../ui";
 import { announce } from "../common/announce";
 import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
@@ -23,7 +23,7 @@ import { useTargetDialog } from "../common/useTargetDialog";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useProjectRights } from "../projects/useProjectRights";
 import { rangeText, windowOf, yearOf } from "../roadmap/roadmapModel";
-import { ButtonGroup } from "../roadmap/ScrollBox";
+import { Stepper } from "../roadmap/ScrollBox";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider, usePeekOpener } from "../tasks/PeekProvider";
 import taskStyles from "../tasks/Tasks.module.css";
@@ -336,33 +336,27 @@ function Timeline({
 			) : null}
 			{canEdit ? <p className={styles.meta}>{t("timeline.help")}</p> : null}
 			<div className={styles.toolbar}>
-				<ButtonGroup label={t("roadmap.zoom")}>
-					{TIMELINE_ZOOMS.map((z) => (
-						<Button
-							key={z}
-							size="sm"
-							variant={zoom === z ? "primary" : "secondary"}
-							aria-pressed={zoom === z}
-							onClick={() => {
-								setZoom(z);
-								setOffset(0);
-							}}
-						>
-							{t(ZOOM_LABEL[z])}
-						</Button>
-					))}
-				</ButtonGroup>
-				<ButtonGroup label={t("roadmap.move")}>
-					<Button size="sm" onClick={() => setOffset((o) => o - 1)}>
-						{t("roadmap.move.prev")}
-					</Button>
-					<Button size="sm" onClick={() => setOffset(0)}>
-						{t("roadmap.move.today")}
-					</Button>
-					<Button size="sm" onClick={() => setOffset((o) => o + 1)}>
-						{t("roadmap.move.next")}
-					</Button>
-				</ButtonGroup>
+				<Segmented
+					label={t("roadmap.zoom")}
+					value={zoom}
+					onChange={(z) => {
+						setZoom(z as TimelineZoom);
+						setOffset(0);
+					}}
+					options={TIMELINE_ZOOMS.map((z) => ({
+						value: z,
+						label: t(ZOOM_LABEL[z]),
+					}))}
+				/>
+				<Stepper
+					label={t("roadmap.move")}
+					prevLabel={t("roadmap.move.prev")}
+					todayLabel={t("roadmap.move.today")}
+					nextLabel={t("roadmap.move.next")}
+					onPrev={() => setOffset((o) => o - 1)}
+					onToday={() => setOffset(0)}
+					onNext={() => setOffset((o) => o + 1)}
+				/>
 			</div>
 			{ready ? (
 				<FilterBar

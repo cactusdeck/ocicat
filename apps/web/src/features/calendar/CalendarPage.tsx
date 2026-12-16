@@ -17,7 +17,7 @@ import { useWorkspaceTheme } from "../../api/queries";
 import { useAllTasks, useSearchTotal, useTaskCounts } from "../../api/search";
 import { useToday } from "../../api/today";
 import { useLocale, useT } from "../../i18n";
-import { Button, type MenuSelectContext } from "../../ui";
+import type { MenuSelectContext } from "../../ui";
 import { announce } from "../common/announce";
 import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
@@ -25,7 +25,7 @@ import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useProjectRights } from "../projects/useProjectRights";
-import { ButtonGroup } from "../roadmap/ScrollBox";
+import { Stepper } from "../roadmap/ScrollBox";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider, usePeekOpener } from "../tasks/PeekProvider";
 import taskStyles from "../tasks/Tasks.module.css";
@@ -384,25 +384,15 @@ function Calendar({
 				>
 					{monthName}
 				</h2>
-				<ButtonGroup label={t("calendar.move")}>
-					<Button
-						size="sm"
-						aria-label={t("calendar.prev.label")}
-						onClick={() => goTo(addMonths(month, -1))}
-					>
-						{t("calendar.prev")}
-					</Button>
-					<Button size="sm" onClick={() => goTo(thisMonth)}>
-						{t("calendar.today")}
-					</Button>
-					<Button
-						size="sm"
-						aria-label={t("calendar.next.label")}
-						onClick={() => goTo(addMonths(month, 1))}
-					>
-						{t("calendar.next")}
-					</Button>
-				</ButtonGroup>
+				<Stepper
+					label={t("calendar.move")}
+					prevLabel={t("calendar.prev.label")}
+					todayLabel={t("calendar.today")}
+					nextLabel={t("calendar.next.label")}
+					onPrev={() => goTo(addMonths(month, -1))}
+					onToday={() => goTo(thisMonth)}
+					onNext={() => goTo(addMonths(month, 1))}
+				/>
 			</div>
 			{ready ? (
 				<FilterBar

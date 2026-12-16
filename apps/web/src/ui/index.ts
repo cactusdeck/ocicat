@@ -25,6 +25,11 @@ export {
 } from "./MultiPicker";
 export { Popover, type PopoverProps } from "./Popover";
 export { PriorityIcon } from "./PriorityIcon";
+export {
+	Segmented,
+	type SegmentedOption,
+	type SegmentedProps,
+} from "./Segmented";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Spinner, type SpinnerProps } from "./Spinner";
 export { Tabs, type TabsProps } from "./Tabs";

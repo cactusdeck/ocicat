@@ -1,0 +1,45 @@
+.track {
+	display: inline-flex;
+	flex: none;
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius-2);
+	background: var(--bg);
+}
+/* Rounded inside like the frame: its radius less the border and the padding. */
+.segment {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	height: calc(var(--control-h-sm) - 6px);
+	padding: 0 var(--space-3);
+	border: 0;
+	border-radius: calc(var(--radius-2) - 3px);
+	background: transparent;
+	color: var(--text-2);
+	font: inherit;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--duration) ease,
+		color var(--duration) ease;
+}
+.track[data-size="md"] .segment {
+	height: calc(var(--control-h) - 6px);
+}
+.segment svg {
+	flex: none;
+}
+.segment:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.segment[aria-pressed="true"],
+.segment[aria-pressed="true"]:hover {
+	background: var(--accent-soft);
+	color: var(--accent);
+}

@@ -2233,9 +2233,7 @@ const en: Record<keyof typeof es, string> = {
 	"calendar.help":
 		"Drag a card to another day to change its due date. With the keyboard, use the card's menu.",
 	"calendar.move": "Change month",
-	"calendar.prev": "Previous",
 	"calendar.prev.label": "Previous month",
-	"calendar.next": "Next",
 	"calendar.next.label": "Next month",
 	"calendar.today": "Today",
 	"calendar.loadError": "We couldn't load the calendar",

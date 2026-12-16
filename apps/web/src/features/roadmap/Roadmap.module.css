@@ -10,9 +10,37 @@
 	gap: var(--space-3);
 	margin: var(--space-4) 0;
 }
-.group {
+/* The timeline's own controls (scale, then back/today/forward), apart from the view. */
+.toolbarEnd {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	margin-left: auto;
+}
+/* Joined buttons: one frame, shared borders. */
+.stepper {
 	display: inline-flex;
-	gap: var(--space-1);
+	flex: none;
+}
+.stepper > * + * {
+	margin-left: -1px;
+}
+.stepper > :not(:first-child) {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+.stepper > :not(:last-child) {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+.stepper > :hover,
+.stepper > :focus-visible {
+	position: relative;
+	z-index: 1;
+}
+.stepper > [aria-label] {
+	padding: 0 var(--space-2);
 }
 
 /* The box scrolls sideways by itself: the page never does, at 360 px or any other width. */

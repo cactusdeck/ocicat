@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Button } from "../../ui";
+import { ChevronLeftIcon, ChevronRightIcon } from "../../ui/icons";
 import styles from "./Roadmap.module.css";
 
 /**
@@ -26,18 +28,49 @@ export function ScrollBox({
 	);
 }
 
-/** A set of toggle buttons that belong together, named for screen readers. */
-export function ButtonGroup({
+/**
+ * Back, today and forward as one joined piece: arrows for the steps (named for screen readers),
+ * the word for today. Drawn unlike the choices beside it, so the two never read as one row.
+ */
+export function Stepper({
 	label,
-	children,
+	prevLabel,
+	todayLabel,
+	nextLabel,
+	onPrev,
+	onToday,
+	onNext,
 }: {
 	label: string;
-	children: ReactNode;
+	prevLabel: string;
+	todayLabel: string;
+	nextLabel: string;
+	onPrev(): void;
+	onToday(): void;
+	onNext(): void;
 }) {
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: a row of buttons; a fieldset would bring its own box
-		<div role="group" aria-label={label} className={styles.group}>
-			{children}
+		<div role="group" aria-label={label} className={styles.stepper}>
+			<Button
+				size="sm"
+				aria-label={prevLabel}
+				title={prevLabel}
+				onClick={onPrev}
+			>
+				<ChevronLeftIcon />
+			</Button>
+			<Button size="sm" onClick={onToday}>
+				{todayLabel}
+			</Button>
+			<Button
+				size="sm"
+				aria-label={nextLabel}
+				title={nextLabel}
+				onClick={onNext}
+			>
+				<ChevronRightIcon />
+			</Button>
 		</div>
 	);
 }

@@ -10,7 +10,8 @@ import {
 	writeRoadmapView,
 	writeRoadmapZoom,
 } from "../../storage/roadmapPrefs";
-import { Button } from "../../ui";
+import { Segmented } from "../../ui";
+import { TableIcon, TimelineIcon } from "../../ui/icons";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
@@ -23,7 +24,7 @@ import styles from "./Roadmap.module.css";
 import { RoadmapTable } from "./RoadmapTable";
 import { RoadmapTimeline } from "./RoadmapTimeline";
 import { hasBar, windowOf, ZOOMS, type Zoom } from "./roadmapModel";
-import { ButtonGroup } from "./ScrollBox";
+import { Stepper } from "./ScrollBox";
 
 /**
  * `/w/:ws/roadmap`: the workspace's epics (bars from start to due date, with their progress) and
@@ -126,54 +127,47 @@ function Roadmap({ workspaceId, slug }: { workspaceId: string; slug: string }) {
 				{t(isGuest ? "roadmap.help.guest" : "roadmap.help")}
 			</p>
 			<div className={styles.toolbar}>
-				<ButtonGroup label={t("roadmap.view")}>
-					{(["timeline", "table"] as const).map((v) => (
-						<Button
-							key={v}
-							size="sm"
-							variant={view === v ? "primary" : "secondary"}
-							aria-pressed={view === v}
-							onClick={() => chooseView(v)}
-						>
-							{t(
-								v === "timeline"
-									? "roadmap.view.timeline"
-									: "roadmap.view.table",
-							)}
-						</Button>
-					))}
-				</ButtonGroup>
+				<Segmented
+					label={t("roadmap.view")}
+					size="md"
+					value={view}
+					onChange={(v) => chooseView(v as RoadmapView)}
+					options={[
+						{
+							value: "timeline",
+							label: t("roadmap.view.timeline"),
+							icon: <TimelineIcon />,
+						},
+						{
+							value: "table",
+							label: t("roadmap.view.table"),
+							icon: <TableIcon />,
+						},
+					]}
+				/>
 				{view === "timeline" ? (
-					<>
-						<ButtonGroup label={t("roadmap.zoom")}>
-							{ZOOMS.map((z) => (
-								<Button
-									key={z}
-									size="sm"
-									variant={zoom === z ? "primary" : "secondary"}
-									aria-pressed={zoom === z}
-									onClick={() => chooseZoom(z)}
-								>
-									{t(
-										z === "month"
-											? "roadmap.zoom.month"
-											: "roadmap.zoom.quarter",
-									)}
-								</Button>
-							))}
-						</ButtonGroup>
-						<ButtonGroup label={t("roadmap.move")}>
-							<Button size="sm" onClick={() => setOffset((o) => o - 1)}>
-								{t("roadmap.move.prev")}
-							</Button>
-							<Button size="sm" onClick={() => setOffset(0)}>
-								{t("roadmap.move.today")}
-							</Button>
-							<Button size="sm" onClick={() => setOffset((o) => o + 1)}>
-								{t("roadmap.move.next")}
-							</Button>
-						</ButtonGroup>
-					</>
+					<div className={styles.toolbarEnd}>
+						<Segmented
+							label={t("roadmap.zoom")}
+							value={zoom}
+							onChange={(z) => chooseZoom(z as Zoom)}
+							options={ZOOMS.map((z) => ({
+								value: z,
+								label: t(
+									z === "month" ? "roadmap.zoom.month" : "roadmap.zoom.quarter",
+								),
+							}))}
+						/>
+						<Stepper
+							label={t("roadmap.move")}
+							prevLabel={t("roadmap.move.prev")}
+							todayLabel={t("roadmap.move.today")}
+							nextLabel={t("roadmap.move.next")}
+							onPrev={() => setOffset((o) => o - 1)}
+							onToday={() => setOffset(0)}
+							onNext={() => setOffset((o) => o + 1)}
+						/>
+					</div>
 				) : null}
 			</div>
 			{body}
