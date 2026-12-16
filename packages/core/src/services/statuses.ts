@@ -6,6 +6,7 @@ import {
 	type MoveStatusInput,
 	MoveStatusInput as MoveStatusInputSchema,
 	OcicatError,
+	STATUS_CATEGORIES,
 	type StatusCategory,
 	type StatusDTO,
 	type UpdateStatusInput,
@@ -181,7 +182,7 @@ export async function createStatus(
 			tx,
 		);
 		const existing = await tx
-			.select({ position: statuses.position })
+			.select({ position: statuses.position, category: statuses.category })
 			.from(statuses)
 			.where(eq(statuses.projectId, project.id))
 			.orderBy(asc(statuses.position));
@@ -201,7 +202,7 @@ export async function createStatus(
 			name: data.name,
 			category: data.category,
 			color: data.color,
-			position: generateKeyBetween(existing.at(-1)?.position ?? null, null),
+			position: positionInCategory(existing, data.category),
 			createdAt: ctx.now(),
 		} satisfies typeof statuses.$inferInsert;
 		await tx.insert(statuses).values(row);
@@ -262,6 +263,26 @@ export async function updateStatus(
 			announce(tx, projectEvent("statuses", project, actor, ctx));
 		return dtoOf(tx, project.id, status.id);
 	});
+}
+
+/**
+ * Where a new status of `category` goes on the board: right after the last status of its category
+ * (or of an earlier one, when it is the first of its kind), so it lands beside its group, not after
+ * Done and Canceled.
+ */
+function positionInCategory(
+	existing: { position: string; category: StatusCategory }[],
+	category: StatusCategory,
+): string {
+	const rank = (c: StatusCategory) => STATUS_CATEGORIES.indexOf(c);
+	let index = -1;
+	existing.forEach((s, i) => {
+		if (rank(s.category) <= rank(category)) index = i;
+	});
+	return generateKeyBetween(
+		existing[index]?.position ?? null,
+		existing[index + 1]?.position ?? null,
+	);
 }
 
 export async function moveStatus(

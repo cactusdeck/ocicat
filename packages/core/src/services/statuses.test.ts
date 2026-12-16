@@ -54,17 +54,36 @@ describe("completedAtFor", () => {
 });
 
 describe("createStatus / listStatuses", () => {
-	it("adds the status at the end and lists them in order", async () => {
+	it("adds the status at the end of its own category, not after Done and Canceled", async () => {
 		const { ctx, ana, project } = await setupProject();
-		const s = await createStatus(ctx, as(ana.id), project.id, {
+		const before = (await listStatuses(ctx, as(ana.id), project.id)).map(
+			(s) => s.category,
+		);
+		const started = await createStatus(ctx, as(ana.id), project.id, {
 			name: "Bloqueado",
 			category: "started",
 			color: "red",
 		});
-		expect(s.taskCount).toBe(0);
+		expect(started.taskCount).toBe(0);
+		const unstarted = await createStatus(ctx, as(ana.id), project.id, {
+			name: "Ideas",
+			category: "unstarted",
+			color: "gray",
+		});
 		const list = await listStatuses(ctx, as(ana.id), project.id);
-		expect(list.at(-1)?.id).toBe(s.id);
-		expect(list).toHaveLength(6);
+		expect(list).toHaveLength(before.length + 2);
+		const categories = list.map((s) => s.category);
+		// The categories stay in their groups, in order.
+		expect(categories).toEqual(
+			[...categories].sort(
+				(a, b) =>
+					["unstarted", "started", "done", "canceled"].indexOf(a) -
+					["unstarted", "started", "done", "canceled"].indexOf(b),
+			),
+		);
+		const ids = list.map((s) => s.id);
+		expect(ids.indexOf(unstarted.id)).toBe(categories.lastIndexOf("unstarted"));
+		expect(ids.indexOf(started.id)).toBe(categories.lastIndexOf("started"));
 	});
 
 	it("rejects a repeated name ignoring case, with field name", async () => {

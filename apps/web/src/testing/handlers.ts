@@ -1425,7 +1425,22 @@ export function handlersFor(db: FakeDb) {
 				name,
 				category: b.category,
 				color: b.color,
-				position: generateKeyBetween(existing.at(-1)?.position ?? null, null),
+				// Like the server: at the end of its own category, not after Done and Canceled.
+				position: (() => {
+					const sorted = [...existing].sort((x, y) =>
+						x.position < y.position ? -1 : 1,
+					);
+					const rank = (c: string) =>
+						["unstarted", "started", "done", "canceled"].indexOf(c);
+					let at = -1;
+					sorted.forEach((x, i) => {
+						if (rank(x.category) <= rank(b.category)) at = i;
+					});
+					return generateKeyBetween(
+						sorted[at]?.position ?? null,
+						sorted[at + 1]?.position ?? null,
+					);
+				})(),
 				taskCount: 0,
 				wipLimit: null,
 			};
