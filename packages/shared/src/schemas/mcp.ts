@@ -22,6 +22,16 @@ export const MCP_MARK_READ_MAX = 50;
 export const MCP_BULK_MAX = 100;
 const MCP_REFS_MAX = 20;
 const MCP_BODY_MAX = 10_000;
+/** The most custom fields a create or update names, and a search filters by. */
+const MCP_FIELDS_MAX = 20;
+const MCP_FIELD_FILTERS_MAX = 10;
+
+/** A `z.record` refused, with a clear message, past `max` keys. */
+const atMostKeys = (max: number) =>
+	[
+		(record: Record<string, unknown>) => Object.keys(record).length <= max,
+		{ message: `At most ${max} fields.` },
+	] as const;
 
 export const TaskRefInput = z
 	.string()
@@ -71,16 +81,18 @@ export const FieldsInput = z
 		z.string().min(1).max(60),
 		z.union([z.string().max(500), z.number(), z.null()]),
 	)
+	.refine(...atMostKeys(MCP_FIELDS_MAX))
 	.describe(
-		'Custom field values by field name, e.g. {"Severity":"High","Points":3}. Text, number, "2026-03-31", an option name or a person ("me", name, e-mail); null clears. At most 20.',
+		`Custom field values by field name, e.g. {"Severity":"High","Points":3}. Text, number, "2026-03-31", an option name or a person ("me", name, e-mail); null clears. At most ${MCP_FIELDS_MAX}.`,
 	);
 const FieldsFilter = z
 	.record(
 		z.string().min(1).max(60),
 		z.union([z.string().max(200), z.array(z.string().max(200)).max(20)]),
 	)
+	.refine(...atMostKeys(MCP_FIELD_FILTERS_MAX))
 	.describe(
-		'Only tasks whose select or person fields match, e.g. {"Severity":["High","Critical"]}. Needs project.',
+		`Only tasks whose select or person fields match, e.g. {"Severity":["High","Critical"]}. Needs project. At most ${MCP_FIELD_FILTERS_MAX} fields, 20 values each.`,
 	);
 export const CycleRef = z
 	.string()

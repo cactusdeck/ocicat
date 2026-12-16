@@ -1112,6 +1112,18 @@ describe("types, epics, custom fields and templates", () => {
 		});
 		expect(notFilterable.isError).toBe(true);
 		expect(notFilterable.text).toContain("Severity");
+		// Case variants of one name would each resolve again: the filter is bounded.
+		const variants = await call(c, "search_issues", {
+			project: "OPN",
+			fields: Object.fromEntries(
+				Array.from({ length: 11 }, (_, i) => [
+					`${" ".repeat(i)}severity`,
+					"Low",
+				]),
+			),
+		});
+		expect(variants.isError).toBe(true);
+		expect(variants.text).toContain("At most 10 fields");
 	});
 
 	it("bulk_update resolves field names in each task's project", async () => {

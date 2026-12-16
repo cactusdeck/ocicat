@@ -398,6 +398,36 @@ describe("MCP tool inputs", () => {
 		);
 	});
 
+	it("bounds the number of custom fields a call names", () => {
+		const keys = (n: number) =>
+			Object.fromEntries(Array.from({ length: n }, (_, i) => [`F${i}`, "x"]));
+		expect(
+			SearchIssuesInput.safeParse({ project: "PUL", fields: keys(10) }).success,
+		).toBe(true);
+		const tooMany = SearchIssuesInput.safeParse({
+			project: "PUL",
+			fields: keys(11),
+		});
+		expect(tooMany.success).toBe(false);
+		expect(tooMany.error?.issues[0]?.message).toMatch(/at most 10 fields/i);
+		expect(
+			UpdateIssueInput.safeParse({ issue: "PUL-1", fields: keys(20) }).success,
+		).toBe(true);
+		const tooManyValues = UpdateIssueInput.safeParse({
+			issue: "PUL-1",
+			fields: keys(21),
+		});
+		expect(tooManyValues.success).toBe(false);
+		expect(tooManyValues.error?.issues[0]?.message).toMatch(
+			/at most 20 fields/i,
+		);
+		expect(
+			CreateIssueInput.safeParse({
+				issues: [{ project: "PUL", title: "x", fields: keys(21) }],
+			}).success,
+		).toBe(false);
+	});
+
 	it("the other tools parse a typical call", () => {
 		expect(
 			SearchIssuesInput.parse({ query: "login", assignee: "yo" }).limit,

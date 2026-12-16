@@ -82,6 +82,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   `127.0.0.1`, `[::1]`) is the exception: it is sent to unencrypted, and the admin screen now
   shows that connection as **None**. To send without encryption to a server on another host,
   leave `OCICAT_SMTP_URL` unset and choose **None** in **Administration → Email**.
+- MCP tools: `search_issues` now takes at most 10 custom fields in `fields`, and `create_issue`,
+  `update_issue` and `bulk_update` at most 20 (as their description already said). A call with
+  more is refused with a validation error that says so, before any lookup runs.
 
 ## 1.0.0 — 2026-12-14
 
