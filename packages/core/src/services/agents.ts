@@ -11,6 +11,7 @@ import {
 	SetAgentWebhookInput,
 	stripToTokenAlphabet,
 	type TokenDTO,
+	type UnattributedAgentTokenDTO,
 	UpdateAgentInput,
 } from "@ocicat/shared";
 import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
@@ -442,6 +443,42 @@ export async function listAgentTokens(
 		)
 		.orderBy(asc(apiTokens.createdAt), asc(apiTokens.id));
 	return rows.reverse().map((r) => toTokenDTO(r, null));
+}
+
+/**
+ * The live tokens of the workspace's agents whose creator was never recorded
+ * (made with 1.0.0), oldest first: disabling their creator cannot revoke them,
+ * so the workspace's admins review them. Same access as an agent's tokens.
+ */
+export async function listUnattributedAgentTokens(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+): Promise<UnattributedAgentTokenDTO[]> {
+	const session = requireSession(actor);
+	const ws = await resolveWorkspace(ctx.db, workspace);
+	await assertCan(ctx, session, "member.manage", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const rows = await ctx.db
+		.select({ token: apiTokens, agentName: users.name })
+		.from(apiTokens)
+		.innerJoin(users, eq(users.id, apiTokens.userId))
+		.where(
+			and(
+				eq(apiTokens.workspaceId, ws.id),
+				eq(users.kind, "agent"),
+				isNull(apiTokens.createdBy),
+				liveToken(ctx.now()),
+			),
+		)
+		.orderBy(asc(apiTokens.createdAt), asc(apiTokens.id));
+	return rows.map((r) => ({
+		...toTokenDTO(r.token, null),
+		agentId: r.token.userId,
+		agentName: r.agentName,
+	}));
 }
 
 export async function revokeAgentToken(

@@ -1,11 +1,13 @@
-import { createTask, updateTasks } from "@ocicat/core";
+import { apiTokens, createTask, updateTasks } from "@ocicat/core";
 import {
 	AgentDTO,
 	CreatedTokenDTO,
 	type ProjectDetailDTO,
 	type TaskDetailDTO,
 	type TokenDTO,
+	UnattributedAgentTokenDTO,
 } from "@ocicat/shared";
+import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { bearer } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
@@ -255,6 +257,36 @@ describe("agent routes", () => {
 		} finally {
 			warn.mockRestore();
 		}
+	});
+
+	it("GET agent-tokens/unattributed lists the agents' live tokens with no recorded creator, for admins", async () => {
+		const { ana, bea, t, ws, agent } = await withAgent();
+		const path = `/workspaces/${ws.id}/agent-tokens/unattributed`;
+		const made = await ana.post<CreatedTokenDTO>(
+			`/agents/${agent.id}/tokens`,
+			tokenBody(ws.id),
+		);
+		expect((await ana.get<unknown[]>(path)).body).toEqual([]);
+		// As a token made with 1.0.0 would be.
+		await t.ctx.db
+			.update(apiTokens)
+			.set({ createdBy: null })
+			.where(eq(apiTokens.id, made.body.id));
+		const list = await ana.get<unknown[]>(path);
+		expect(list.status).toBe(200);
+		const [only] = UnattributedAgentTokenDTO.array().parse(list.body);
+		expect(only).toMatchObject({
+			id: made.body.id,
+			agentId: agent.id,
+			agentName: "Ada",
+		});
+		expect(JSON.stringify(list.body)).not.toContain(made.body.token);
+		expect((await bea.client.get(path)).status).toBe(403);
+		expect((await t.client().get(path)).status).toBe(401);
+		const res = await t
+			.client({ origin: null })
+			.request("GET", path, undefined, bearer(made.body.token));
+		expect(res.status).toBe(403);
 	});
 
 	it("an agent token cannot manage agents (403 from the allow-list)", async () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ColorName } from "../palette";
 import { trimmed } from "./common";
 import { isValidWebhookUrl } from "./oauth";
+import { TokenDTO } from "./token";
 
 export const AGENT_PROJECTS_MAX = 50;
 
@@ -50,6 +51,18 @@ export const AgentDTO = z.object({
 	tokens: z.number(),
 });
 export type AgentDTO = z.infer<typeof AgentDTO>;
+
+/**
+ * A live token of an agent whose creator was never recorded (made with 1.0.0):
+ * disabling its creator cannot revoke it, so admins review these by hand.
+ */
+export const UnattributedAgentTokenDTO = TokenDTO.extend({
+	agentId: z.string(),
+	agentName: z.string(),
+});
+export type UnattributedAgentTokenDTO = z.infer<
+	typeof UnattributedAgentTokenDTO
+>;
 
 /** `url: null` removes the webhook. http or https; private-network policy is checked in the server. */
 export const SetAgentWebhookInput = z.object({

@@ -13,6 +13,7 @@ import { can } from "../policy";
 import {
 	expectDefined,
 	makeAgentWebhook,
+	makeApiToken,
 	seedMembership,
 	seedProject,
 	seedUser,
@@ -26,6 +27,7 @@ import {
 	enableAgent,
 	listAgents,
 	listAgentTokens,
+	listUnattributedAgentTokens,
 	revokeAgentToken,
 	setAgentWebhook,
 	updateAgent,
@@ -684,5 +686,85 @@ describe("fix round 1", () => {
 		expect(
 			await rejection(disableAgent(ctx, as(ana.id), agent.id)),
 		).toMatchObject({ code: "not_found" });
+	});
+});
+
+describe("agent tokens without a recorded creator", () => {
+	async function legacy() {
+		const s = await setup();
+		const { ctx, ana, bob, ws, make, tokenInput } = s;
+		const ada = await make({ name: "Ada" });
+		const zed = await make({ name: "Zed" });
+		const now = ctx.now();
+		const old = (userId: string, over: Record<string, unknown> = {}) =>
+			makeApiToken(ctx, {
+				userId,
+				workspaceId: ws.id,
+				createdAt: now - 1000,
+				...over,
+			});
+		const live = await old(ada.id, { name: "old ada" });
+		const forever = await old(zed.id, {
+			name: "old zed",
+			createdAt: now - 500,
+			expiresAt: now + 1,
+		});
+		await old(ada.id, { revokedAt: now - 1 });
+		await old(ada.id, { expiresAt: now - 1 });
+		// A person's own old token is not an agent's.
+		await old(bob.id);
+		// A token made now records its creator.
+		await createAgentToken(ctx, as(ana.id), ada.id, tokenInput());
+		// Another workspace's agent.
+		const other = await seedWorkspace(ctx);
+		const far = await seedUser(ctx, { kind: "agent", email: null });
+		await seedMembership(ctx, { workspaceId: other.id, userId: far.id });
+		await makeApiToken(ctx, { userId: far.id, workspaceId: other.id });
+		return { ...s, ada, zed, live, forever };
+	}
+
+	it("lists only the live tokens of this workspace's agents with no creator, oldest first", async () => {
+		const { ctx, ana, ws, ada, zed, live, forever } = await legacy();
+		const list = await listUnattributedAgentTokens(ctx, as(ana.id), ws.id);
+		expect(list.map((x) => [x.id, x.agentId, x.agentName])).toEqual([
+			[live.id, ada.id, "Ada"],
+			[forever.id, zed.id, "Zed"],
+		]);
+		expect(list[0]).toMatchObject({ name: "old ada", revokedAt: null });
+	});
+
+	it("is for the workspace's admins in a browser session only", async () => {
+		const { ctx, ana, bob, ws } = await legacy();
+		expect(
+			await rejection(listUnattributedAgentTokens(ctx, as(bob.id), ws.id)),
+		).toMatchObject({ code: "forbidden" });
+		const own = await createToken(ctx, as(ana.id), ws.id, {
+			workspaceId: ws.id,
+			name: "mine",
+			scope: "write",
+			projectIds: null,
+			expiresInDays: null,
+		});
+		const auth = expectDefined(
+			await authenticateToken(ctx, own.token, ctx.now()),
+		);
+		expect(
+			await rejection(listUnattributedAgentTokens(ctx, auth.actor, ws.id)),
+		).toMatchObject({ code: "forbidden" });
+	});
+
+	it("revoking one through the agent's tokens records it and drops it from the list", async () => {
+		const { ctx, ana, ws, ada, live, forever } = await legacy();
+		const events: string[] = [];
+		ctx.hooks.adminEvents = [
+			async (a) => void events.push(`${a.event.kind}:${a.event.targetId}`),
+		];
+		await revokeAgentToken(ctx, as(ana.id), ada.id, live.id);
+		expect(events).toEqual([`token.revoked:${live.id}`]);
+		expect(
+			(await listUnattributedAgentTokens(ctx, as(ana.id), ws.id)).map(
+				(x) => x.id,
+			),
+		).toEqual([forever.id]);
 	});
 });

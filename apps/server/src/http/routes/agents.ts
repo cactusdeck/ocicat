@@ -7,6 +7,7 @@ import {
 	listAgentSessions,
 	listAgents,
 	listAgentTokens,
+	listUnattributedAgentTokens,
 	resolveWorkspace,
 	revokeAgentToken,
 	setAgentInstructions,
@@ -89,6 +90,16 @@ export function agentRoutes({
 	routes.get("/agents/:id/tokens", async (c) =>
 		c.json(
 			await listAgentTokens(ctx, requireActor(c.var.actor), c.req.param("id")),
+		),
+	);
+
+	routes.get("/workspaces/:ws/agent-tokens/unattributed", async (c) =>
+		c.json(
+			await listUnattributedAgentTokens(
+				ctx,
+				requireActor(c.var.actor),
+				c.req.param("ws"),
+			),
 		),
 	);
 
