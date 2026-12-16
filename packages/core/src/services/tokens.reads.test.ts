@@ -207,6 +207,16 @@ describe("what a token may read in the workspace (R1)", () => {
 			unread: true,
 		});
 		expect(viaSession.unread).toBe(2);
+		// The whole list too: nothing of a project outside the token's list, not even its kind or time.
+		const allViaToken = await listNotifications(w.ctx, w.token, w.ws.id, {});
+		expect(allViaToken.items.map((n) => n.task?.ref)).toEqual(["PUL-1"]);
+		const allViaSession = await listNotifications(
+			w.ctx,
+			w.session,
+			w.ws.id,
+			{},
+		);
+		expect(allViaSession.items).toHaveLength(2);
 	});
 
 	it("relations to a task of an outside project are hidden and only counted", async () => {

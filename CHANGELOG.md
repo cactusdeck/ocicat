@@ -90,6 +90,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   reach it. The Docker image is not affected (it still listens on every interface inside the
   container): there, publish the port on `127.0.0.1` (`-p 127.0.0.1:3000:3000`). Installations
   with a domain are not affected.
+- The notification list asked for with a token limited to some projects now holds only the
+  notices of those projects, as the unread list and count already did. Before, the full list
+  also showed when and of what kind the person's notices about other projects were (without
+  their task).
 
 ## 1.0.0 — 2026-12-14
 

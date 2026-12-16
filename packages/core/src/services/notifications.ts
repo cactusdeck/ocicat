@@ -652,8 +652,10 @@ export async function listNotifications(
 	const q = parseInput(ListNotificationsQuery, query);
 	const { ws, me } = await loadScope(ctx, actor, workspace, ctx.db);
 	const readable = await readableProjectIds(ctx, actor, ws.id);
+	// A token lists only the notices of the projects it can read (as it marks them).
+	const tokenLimited = actor.kind === "user" && actor.token !== undefined;
 	// Nothing unread can be shown or counted without a readable project.
-	if (q.unread && readable.length === 0)
+	if ((q.unread || tokenLimited) && readable.length === 0)
 		return { items: [], unread: 0, nextCursor: null };
 	const visible = new Set(readable);
 	const rows = await ctx.db
@@ -688,7 +690,9 @@ export async function listNotifications(
 							isNull(tasks.deletedAt),
 							inArray(tasks.projectId, readable),
 						)
-					: undefined,
+					: tokenLimited
+						? inArray(tasks.projectId, readable)
+						: undefined,
 			),
 		)
 		.orderBy(desc(notifications.id))
