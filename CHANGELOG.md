@@ -17,7 +17,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   `ocicat-mcp` 1.0.0 were kept per host only and cannot be matched to one address, so they are
   no longer read: after updating, the bridge asks you to sign in once more. The old files in
   `~/.config/ocicat-mcp/` (named after the host alone, such as `ocicat.example.com.json`) can be
-  deleted.
+  deleted. Deleting them does not end those sign-ins: their refresh tokens stay valid on the
+  server until they expire or are revoked. Revoke the old sign-ins in Settings > Agents & MCP,
+  where each one is listed among your tokens under its client's name.
 - Disabling an account now revokes, for good, its personal access tokens, the sign-ins of its
   MCP clients (OAuth authorizations, their refresh tokens and pending codes) and its unused
   password-reset links, besides closing its sessions. Before, they only stopped working while
