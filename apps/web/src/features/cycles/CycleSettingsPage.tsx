@@ -64,6 +64,7 @@ export default function CycleSettingsPage() {
 			) : null}
 			<FormError message={error} />
 			<CheckRow
+				flush
 				checked={project.cyclesEnabled}
 				disabled={readOnly || update.isPending}
 				onChange={(cyclesEnabled) => void save({ cyclesEnabled })}

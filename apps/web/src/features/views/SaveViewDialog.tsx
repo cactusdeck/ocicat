@@ -123,6 +123,7 @@ export function SaveViewDialog({
 				{rename ? null : (
 					<div>
 						<CheckRow
+							flush
 							checked={canShare && shared}
 							onChange={setShared}
 							disabled={!canShare}

@@ -277,7 +277,7 @@ export function ProjectForm({
 					) : null}
 				</fieldset>
 			) : null}
-			<div className={styles.actions}>
+			<div className={styles.actions} data-mode={mode}>
 				{onCancel ? (
 					<Button onClick={onCancel}>{t("common.cancel")}</Button>
 				) : null}

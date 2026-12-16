@@ -282,6 +282,10 @@ a.rowLink:hover {
 	justify-content: flex-end;
 	gap: var(--space-2);
 }
+/* In the project's settings Save sits on the left, like every other settings form. */
+.actions[data-mode="edit"] {
+	justify-content: flex-start;
+}
 
 /* The sidebar shrinks to icons on medium screens: the section keeps only its "+" and the icons. */
 @media (min-width: 640px) and (max-width: 899px) {

@@ -13,6 +13,7 @@ import {
 } from "../../../api/projects";
 import { type MessageKey, useT } from "../../../i18n";
 import { Button, Dialog, Field, Input, Select, useToast } from "../../../ui";
+import { ArrowDownIcon, ArrowUpIcon } from "../../../ui/icons";
 import { ColorPopover } from "../../common/ColorPopover";
 import { FormError } from "../../common/FormError";
 import { InlineName } from "../../common/InlineName";
@@ -135,7 +136,7 @@ export default function StatusesPage() {
 						</h3>
 						<ul className={styles.list}>
 							{group.map((status, index) => (
-								<li key={status.id} className={styles.row}>
+								<li key={status.id} className={styles.statusRow}>
 									<ColorPopover
 										value={status.color}
 										label={t("statuses.colorOf", { name: status.name })}
@@ -194,9 +195,10 @@ export default function StatusesPage() {
 										aria-label={t("statuses.upOf", { name: status.name })}
 										data-move={`${status.id}:up`}
 										disabled={index === 0}
+										title={t("statuses.up")}
 										onClick={() => shift(status, -1)}
 									>
-										{t("statuses.up")}
+										<ArrowUpIcon />
 									</Button>
 									<Button
 										size="sm"
@@ -204,9 +206,10 @@ export default function StatusesPage() {
 										aria-label={t("statuses.downOf", { name: status.name })}
 										data-move={`${status.id}:down`}
 										disabled={index === group.length - 1}
+										title={t("statuses.down")}
 										onClick={() => shift(status, 1)}
 									>
-										{t("statuses.down")}
+										<ArrowDownIcon />
 									</Button>
 									<Button
 										size="sm"

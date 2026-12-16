@@ -1,6 +1,7 @@
+/* Fixed cells from the left edge, so the first icon lines up with the fields above and below. */
 .group {
 	display: grid;
-	grid-template-columns: repeat(8, 1fr);
+	grid-template-columns: repeat(8, 40px);
 	gap: var(--space-1);
 }
 .option {
@@ -26,8 +27,8 @@
 	background: var(--c-soft);
 	color: var(--c);
 }
-@media (max-width: 420px) {
+@media (max-width: 380px) {
 	.group {
-		grid-template-columns: repeat(4, 1fr);
+		grid-template-columns: repeat(6, 40px);
 	}
 }

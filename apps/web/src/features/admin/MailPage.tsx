@@ -322,6 +322,7 @@ function MailForm({ saved }: { saved: SmtpSettingsDTO }) {
 			</Field>
 			{saved.hasPassword ? (
 				<CheckRow
+					flush
 					checked={removePassword}
 					onChange={(checked) => {
 						setRemovePassword(checked);

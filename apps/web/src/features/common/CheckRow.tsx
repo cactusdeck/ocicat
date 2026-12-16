@@ -7,6 +7,7 @@ export function CheckRow({
 	onChange,
 	disabled,
 	describedBy,
+	flush,
 	children,
 }: {
 	checked: boolean;
@@ -14,10 +15,16 @@ export function CheckRow({
 	disabled?: boolean;
 	/** The id of text that explains the box (why it is disabled, say). */
 	describedBy?: string;
+	/** On its own in a form (not in a list of boxes): the box lines up with the fields' left edge. */
+	flush?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<label className={styles.row} data-disabled={disabled || undefined}>
+		<label
+			className={styles.row}
+			data-disabled={disabled || undefined}
+			data-flush={flush || undefined}
+		>
 			<input
 				type="checkbox"
 				className={styles.box}

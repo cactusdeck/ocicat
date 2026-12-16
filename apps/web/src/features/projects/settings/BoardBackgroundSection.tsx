@@ -144,7 +144,7 @@ export function BoardBackgroundSection({
 			{current ? (
 				<div>
 					<Button
-						variant="ghost"
+						variant="secondary"
 						disabled={remove.isPending}
 						onClick={() => void removeIt()}
 					>

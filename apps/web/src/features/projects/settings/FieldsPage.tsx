@@ -17,6 +17,7 @@ import {
 } from "../../../api/customFields";
 import { type MessageKey, useT } from "../../../i18n";
 import { Button, Field, Input, Select, useToast } from "../../../ui";
+import { ArrowDownIcon, ArrowUpIcon } from "../../../ui/icons";
 import { ColorPopover } from "../../common/ColorPopover";
 import { ConfirmDialog } from "../../common/ConfirmDialog";
 import { FormError } from "../../common/FormError";
@@ -160,9 +161,10 @@ export default function FieldsPage() {
 										aria-label={t("fields.upOf", { name: field.name })}
 										data-move={`${field.id}:up`}
 										disabled={index === 0}
+										title={t("fields.up")}
 										onClick={() => shift(field, -1)}
 									>
-										{t("fields.up")}
+										<ArrowUpIcon />
 									</Button>
 									<Button
 										size="sm"
@@ -170,9 +172,10 @@ export default function FieldsPage() {
 										aria-label={t("fields.downOf", { name: field.name })}
 										data-move={`${field.id}:down`}
 										disabled={index === list.length - 1}
+										title={t("fields.down")}
 										onClick={() => shift(field, 1)}
 									>
-										{t("fields.down")}
+										<ArrowDownIcon />
 									</Button>
 									<Button
 										size="sm"

@@ -197,7 +197,7 @@
 	max-width: 160px;
 	font-family: var(--font-mono);
 }
-/* The background tint: a check row, its hint lined up with the label (row padding + box + gap). */
+/* The background tint: a check row (flush), its hint lined up with the label (box + gap). */
 .tint {
 	display: flex;
 	flex-direction: column;
@@ -207,7 +207,7 @@
 .tintHint,
 .tintError {
 	margin: 0;
-	padding-left: calc(var(--space-2) + 16px + var(--space-3));
+	padding-left: calc(16px + var(--space-3));
 	font-size: var(--text-xs);
 	line-height: 1.4;
 	color: var(--text-2);

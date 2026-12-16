@@ -25,11 +25,12 @@
 	flex-direction: column;
 	gap: var(--space-8);
 }
+/* Every tab of the project's settings has the same width, so the fields line up from one to the next. */
 .card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);
-	max-width: 520px;
+	max-width: 720px;
 }
 .wide {
 	max-width: 720px;
@@ -56,6 +57,18 @@
 	border: 1px solid var(--border);
 	border-radius: var(--radius-3);
 	list-style: none;
+	container-type: inline-size;
+}
+/* A status: the same columns on every row (color, name, category, limit, count, up, down, delete). */
+.statusRow {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) 160px 96px 80px auto auto auto;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+}
+.statusRow + .statusRow {
+	border-top: 1px solid var(--border);
 }
 .row {
 	display: flex;
@@ -69,10 +82,11 @@
 }
 .grow {
 	flex: 1;
-	min-width: 140px;
+	min-width: 0;
 }
 .category {
 	width: 160px;
+	min-width: 0;
 }
 .wip {
 	width: 96px;
@@ -82,10 +96,11 @@
 	font-size: var(--text-xs);
 	white-space: nowrap;
 }
+/* The button sits on the fields' line, not on their labels'. */
 .addForm {
 	display: flex;
 	gap: var(--space-2);
-	align-items: flex-start;
+	align-items: flex-end;
 }
 .addForm > :first-child {
 	flex: 1;
@@ -233,4 +248,19 @@
 }
 .freshTitle {
 	font-weight: 600;
+}
+
+/* After .count and .grow, which these refine. */
+.statusRow .count {
+	text-align: right;
+}
+/* Narrow: the row wraps instead of squeezing the name. */
+@container (max-width: 600px) {
+	.statusRow {
+		display: flex;
+		flex-wrap: wrap;
+	}
+	.statusRow .grow {
+		flex: 1 1 140px;
+	}
 }

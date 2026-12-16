@@ -277,6 +277,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 				/>
 				<div className={styles.tint}>
 					<CheckRow
+						flush
 						checked={effectiveTint}
 						onChange={(tintBackgrounds) => set({ tintBackgrounds })}
 						describedBy={
