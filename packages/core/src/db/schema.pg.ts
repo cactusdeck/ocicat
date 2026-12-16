@@ -771,6 +771,7 @@ export const apiTokens = pgTable(
 		lastUsedAt: integer("last_used_at"),
 		expiresAt: integer("expires_at"),
 		revokedAt: integer("revoked_at"),
+		createdBy: text("created_by").references(() => users.id, cascade),
 	},
 	(t) => [
 		index("api_tokens_user_id_idx").on(t.userId),

@@ -105,6 +105,7 @@ describe("createToken", () => {
 		});
 		const [row] = await ctx.db.select().from(apiTokens);
 		expect(row?.userId).toBe(ana.id);
+		expect(row?.createdBy).toBe(ana.id);
 		expect(row?.hash).toBe(await ctx.sha256(made.token));
 		expect(JSON.stringify(row)).not.toContain(parsed?.secret ?? "?");
 		expect(ctx.warnings.join(" ")).not.toContain(parsed?.secret ?? "?");

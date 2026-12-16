@@ -361,6 +361,7 @@ export async function makeApiToken(
 		lastUsedAt: null,
 		expiresAt: null,
 		revokedAt: null,
+		createdBy: null,
 		...input,
 	} satisfies NewApiToken;
 	await ctx.db.insert(apiTokens).values(row);

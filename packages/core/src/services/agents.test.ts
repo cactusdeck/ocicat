@@ -274,6 +274,8 @@ describe("agent tokens", () => {
 			.from(apiTokens)
 			.where(eq(apiTokens.id, t.id));
 		expect(row?.userId).toBe(agent.id);
+		// Recorded: disabling the admin who made it revokes it.
+		expect(row?.createdBy).toBe(ana.id);
 		const auth = expectDefined(
 			await authenticateToken(ctx, t.token, ctx.now()),
 		);

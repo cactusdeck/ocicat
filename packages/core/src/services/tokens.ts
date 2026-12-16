@@ -247,6 +247,8 @@ export async function issueToken(
 							? null
 							: now + data.expiresInDays * DAY_MS,
 					revokedAt: null,
+					// Whoever saw the secret: disabling them revokes it.
+					createdBy: by.kind === "user" ? by.userId : null,
 				};
 				await tx.insert(apiTokens).values(values);
 				await recordAdminEvent(ctx, tx, by, {

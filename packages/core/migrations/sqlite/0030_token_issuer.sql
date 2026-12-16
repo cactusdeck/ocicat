@@ -1,0 +1,1 @@
+ALTER TABLE `api_tokens` ADD `created_by` text REFERENCES users(id) ON DELETE cascade;

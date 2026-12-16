@@ -211,6 +211,13 @@
       "when": 1797389182296,
       "tag": "0029_password_reset_issuer",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1797429000797,
+      "tag": "0030_token_issuer",
+      "breakpoints": true
     }
   ]
 }

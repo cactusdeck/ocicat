@@ -713,6 +713,8 @@ export async function exchangeAuthorizationCode(
 					lastUsedAt: null,
 					expiresAt: now + OAUTH_ACCESS_TTL_MS,
 					revokedAt: null,
+					// The person who approved the sign-in (always the token's own).
+					createdBy: code.userId,
 				});
 				await tx.insert(oauthRefresh).values({
 					hash: refreshHash,

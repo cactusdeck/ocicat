@@ -446,6 +446,9 @@ describe("exchangeAuthorizationCode", () => {
 		});
 		const [row] = await s.ctx.db.select().from(apiTokens);
 		expect(row?.kind).toBe("oauth");
+		// Approved by its own person.
+		expect(row?.createdBy).toBeTruthy();
+		expect(row?.createdBy).toBe(row?.userId);
 		expect(row?.clientId).toBe(s.client.client_id);
 		expect(row?.expiresAt).toBe(s.ctx.now() + 3_600_000);
 		expect(row?.hash).toBe(await s.ctx.sha256(t.access_token));
