@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { matches, notModified } from "../conditional";
 import { type AppEnv, requireActor } from "../session";
+import { uploaderOf } from "../uploadGate";
 
 /** Private to whoever can read the project: the browser may keep it, a shared cache may not. */
 const CACHE = "private, max-age=86400";
@@ -24,10 +25,16 @@ export function boardBackgroundRoutes({
 		const actor = requireActor(c.var.actor);
 		const projectId = c.req.param("id");
 		// Access first: nothing is read for someone who may not manage this.
-		await loadProjectFor(ctx, actor, projectId, "project.manage");
+		const project = await loadProjectFor(
+			ctx,
+			actor,
+			projectId,
+			"project.manage",
+		);
 		// The body goes to the file store as it arrives, never whole in memory.
 		const detail = await uploads.stream(
 			c,
+			{ userId: uploaderOf(actor), workspaceId: project.workspaceId },
 			BOARD_BACKGROUND_MAX_BYTES,
 			(body) =>
 				setBoardBackgroundImage(

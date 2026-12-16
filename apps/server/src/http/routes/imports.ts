@@ -11,6 +11,7 @@ import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
+import { uploaderOf } from "../uploadGate";
 
 /** A review names every project, status and person of the file: bigger than most bodies. */
 const START_BODY_MAX_BYTES = 2 * 1024 * 1024;
@@ -35,6 +36,7 @@ export function importRoutes({
 		const ws = await assertCanImport(ctx, actor, c.req.param("ws"));
 		const job = await uploads.stream(
 			c,
+			{ userId: uploaderOf(actor), workspaceId: ws.id },
 			IMPORT_MAX_BYTES,
 			(body) =>
 				uploadImport(

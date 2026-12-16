@@ -13,6 +13,7 @@ import {
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { type AppEnv, requireActor } from "../session";
+import { uploaderOf } from "../uploadGate";
 
 const PLAIN_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -54,10 +55,11 @@ export function attachmentRoutes({
 		const actor = requireActor(c.var.actor);
 		const taskId = plainId(c.req.param("id"), THAT_TASK);
 		// Access first: nothing is read for someone who cannot write here.
-		await assertCanAttach(ctx, actor, taskId);
+		const { workspaceId } = await assertCanAttach(ctx, actor, taskId);
 		// The body goes to the file store as it arrives, never whole in memory.
 		const attachment = await uploads.stream(
 			c,
+			{ userId: uploaderOf(actor), workspaceId },
 			ATTACHMENT_MAX_BYTES,
 			(body) =>
 				addAttachmentStream(

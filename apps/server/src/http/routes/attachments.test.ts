@@ -548,21 +548,31 @@ describe("attachment upload resources", () => {
 		expect(b.t.ctx.storedFiles.size).toBe(0);
 	});
 
-	it("lets 4 uploads be read at once, answers 429 to the 5th, and frees the slots", async () => {
+	it("lets a person read 2 uploads at once and a workspace 3, answers 429 past them, and frees the slots", async () => {
 		const b = await boot();
 		let pulls = 0;
-		const bodies = Array.from({ length: 4 }, () =>
+		const bodies = Array.from({ length: 3 }, () =>
 			streamBody({ onPull: () => pulls++ }),
 		);
-		const running = bodies.map((x) => post(b, b.ana, b.task.id, x.stream));
-		await until(() => pulls >= 4);
-		const fifth = await post(b, b.ana, b.task.id, new Uint8Array([1]));
-		expect(fifth.status).toBe(429);
-		expect(fifth.headers.get("retry-after")).toBe("2");
-		expect(((await fifth.json()) as ErrBody).error.code).toBe("rate_limited");
+		const running = [
+			post(b, b.ana, b.task.id, bodies[0]?.stream as ReadableStream),
+			post(b, b.ana, b.task.id, bodies[1]?.stream as ReadableStream),
+		];
+		await until(() => pulls >= 2);
+		const third = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(third.status).toBe(429);
+		expect(third.headers.get("retry-after")).toBe("2");
+		expect(((await third.json()) as ErrBody).error.code).toBe("rate_limited");
+		running.push(
+			post(b, b.bea.client, b.task.id, bodies[2]?.stream as ReadableStream),
+		);
+		await until(() => pulls >= 3);
+		// The workspace holds 3 of the 4: its next upload waits for one to end.
+		const fourth = await post(b, b.bea.client, b.task.id, new Uint8Array([1]));
+		expect(fourth.status).toBe(429);
 		for (const x of bodies) x.finish();
 		expect((await Promise.all(running)).map((r) => r.status)).toEqual([
-			201, 201, 201, 201,
+			201, 201, 201,
 		]);
 		const later = await post(b, b.ana, b.task.id, new Uint8Array([1]));
 		expect(later.status).toBe(201);
@@ -584,15 +594,16 @@ describe("attachment upload resources", () => {
 			},
 		]);
 		const stored = b.t.ctx.storedFiles.size;
-		// ...and four stalled clients, with a short deadline for the test, are cut off.
+		// ...and two stalled clients (a person's share of the slots), with a
+		// short deadline for the test, are cut off.
 		let pulls = 0;
-		const bodies = Array.from({ length: 4 }, () =>
+		const bodies = Array.from({ length: 2 }, () =>
 			streamBody({ onPull: () => pulls++ }),
 		);
 		const running = bodies.map((x) => post(b, b.ana, b.task.id, x.stream));
-		await until(() => pulls >= 4);
+		await until(() => pulls >= 2);
 		const answers = await Promise.all(running);
-		expect(answers.map((r) => r.status)).toEqual([408, 408, 408, 408]);
+		expect(answers.map((r) => r.status)).toEqual([408, 408]);
 		const [first] = answers;
 		expect(((await first?.json()) as ErrBody | undefined)?.error.code).toBe(
 			"timeout",
@@ -605,13 +616,13 @@ describe("attachment upload resources", () => {
 	it("frees the slot after a failed or aborted upload", async () => {
 		const b = await boot();
 		let pulls = 0;
-		const bodies = Array.from({ length: 4 }, () =>
+		const bodies = Array.from({ length: 2 }, () =>
 			streamBody({ onPull: () => pulls++ }),
 		);
 		const running = bodies.map((x) =>
 			Promise.resolve(post(b, b.ana, b.task.id, x.stream)).catch(() => null),
 		);
-		await until(() => pulls >= 4);
+		await until(() => pulls >= 2);
 		for (const x of bodies) x.fail();
 		await Promise.all(running);
 		for (let i = 0; i < 5; i++) {

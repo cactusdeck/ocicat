@@ -13,6 +13,7 @@ import { readJson } from "../body";
 import { closingResponse } from "../closing";
 import { languageOf } from "../errors";
 import { type AppEnv, requireActor } from "../session";
+import { uploaderOf } from "../uploadGate";
 
 const instance = { type: "instance" } as const;
 
@@ -91,6 +92,7 @@ export function licenseRoutes({
 		// Read whole before the manager's lock, cut as soon as it passes 10 MB.
 		const bytes = await uploads.read(
 			c,
+			{ userId: uploaderOf(actor), workspaceId: null },
 			MODULE_MAX_BYTES,
 			ATTACHMENT_READ_DEADLINE_MS,
 			() => {

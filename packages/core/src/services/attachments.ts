@@ -126,13 +126,22 @@ const tooManyAttachments = () =>
 		{ field: "file", limit: ATTACHMENTS_MAX_PER_TASK },
 	);
 
-/** Throws unless `actor` may attach to the task (not_found if they cannot see it). */
+/**
+ * Throws unless `actor` may attach to the task (not_found if they cannot see
+ * it); says the task's workspace.
+ */
 export async function assertCanAttach(
 	ctx: Ctx,
 	actor: Actor,
 	taskId: string,
-): Promise<void> {
-	await loadTaskFor(ctx, actor, taskId, "project.write", ctx.db);
+): Promise<{ workspaceId: string }> {
+	const { project } = await loadTaskFor(
+		ctx,
+		actor,
+		taskId,
+		"project.write",
+		ctx.db,
+	);
 	// Checked before the body is read; `addAttachmentStream` checks it again
 	// inside the transaction that writes.
 	const [{ n } = { n: 0 }] = await ctx.db
@@ -140,6 +149,7 @@ export async function assertCanAttach(
 		.from(attachments)
 		.where(eq(attachments.taskId, taskId));
 	if (n >= ATTACHMENTS_MAX_PER_TASK) throw tooManyAttachments();
+	return { workspaceId: project.workspaceId };
 }
 
 /**

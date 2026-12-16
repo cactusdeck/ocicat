@@ -23,6 +23,7 @@ import { type Context, Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
+import { uploaderOf } from "../uploadGate";
 
 /**
  * What an upload is for, from `?purpose=` (none = a logo), read before the body
@@ -93,6 +94,7 @@ export function appearanceRoutes({
 		const purpose = purposeOf(c, false);
 		const data = await uploads.read(
 			c,
+			{ userId: uploaderOf(actor), workspaceId: null },
 			purpose === "login" ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES,
 			ATTACHMENT_READ_DEADLINE_MS,
 			() => {
@@ -151,6 +153,7 @@ export function appearanceRoutes({
 		purposeOf(c, true);
 		const data = await uploads.read(
 			c,
+			{ userId: uploaderOf(actor), workspaceId },
 			BRAND_ASSET_MAX_BYTES,
 			ATTACHMENT_READ_DEADLINE_MS,
 			() => {
