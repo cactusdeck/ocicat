@@ -54,6 +54,18 @@ describe("store", () => {
 		);
 	});
 
+	it("keeps the file name short for a very long host, and still one per address", () => {
+		const long = `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}`;
+		const one = storePath(new URL(`https://${long}.example/mcp`), {}, "/h");
+		const two = storePath(new URL(`https://${long}.example.org/mcp`), {}, "/h");
+		for (const file of [one, two]) {
+			const name = file.slice(file.lastIndexOf("/") + 1);
+			expect(name.length).toBeLessThanOrEqual(64 + 1 + 32 + 5);
+			expect(name).toMatch(/^a{60}\.bbb@[0-9a-f]{32}\.json$/);
+		}
+		expect(one).not.toBe(two);
+	});
+
 	it("never reads a store named after the host alone (written by 1.0.0)", () => {
 		for (const u of [
 			"https://p.example.com/mcp",
