@@ -23,7 +23,7 @@ describe("shell", () => {
 		await expectNoA11yViolations();
 	});
 
-	it("keeps Administración marked on every tab of Administration", async () => {
+	it("keeps the Administration link marked on every tab of Administration", async () => {
 		const ana = makeUser({ isInstanceAdmin: true });
 		const db = { users: [ana], members: { w1: [makeMember(ana, "admin")] } };
 		for (const tab of ["people", "appearance", "mail"]) {
