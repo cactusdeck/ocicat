@@ -17,8 +17,9 @@ import {
 import { runTx } from "../db/tx";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
+import { dropResetsIssuedBy } from "./credentials";
 import { toMeUserDTO, toWorkspaceDTO } from "./mappers";
-import { createPasswordResetLink, dropResetsIssuedBy } from "./passwordReset";
+import { createPasswordResetLink } from "./passwordReset";
 import { allWorkspaceIds, announceAccessOf, announceMember } from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";

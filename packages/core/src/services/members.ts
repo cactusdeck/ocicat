@@ -22,7 +22,6 @@ import { assertCan, assertNoToken } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { revokeCredentials } from "./credentials";
 import { toMemberDTO } from "./mappers";
-import { dropResetsIssuedBy } from "./passwordReset";
 import {
 	allWorkspaceIds,
 	announceAccessOf,
@@ -422,10 +421,9 @@ export async function setUserDisabled(
 				.update(users)
 				.set({ disabledAt: ctx.now() })
 				.where(eq(users.id, userId));
-		// For good: enabling the account later revives none of them.
+		// For good: enabling the account later revives none of them. Links
+		// they handed over as an admin go with their rights.
 		await revokeCredentials(ctx, tx, userId, { actor });
-		// Links they handed over as an admin go with their rights.
-		await dropResetsIssuedBy(tx, userId);
 		if (target.disabledAt === null) {
 			announceAccessOf(
 				tx,

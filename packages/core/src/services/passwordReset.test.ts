@@ -558,6 +558,22 @@ describe("a link an admin created is only as good as their right to create it no
 		}
 	});
 
+	it("dies when the admin who created it recovers their own account", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		const other = await seedUser(ctx, { isInstanceAdmin: true });
+		const { url } = await createUserResetLink(ctx, web(s.user.id), other.id);
+		await requestPasswordReset(ctx, { email: s.input.email });
+		await waitForMail(ctx);
+		await confirmPasswordReset(ctx, {
+			token: tokenFrom(sentLink(ctx, 0)),
+			password: PW,
+		});
+		await expect(
+			confirmPasswordReset(ctx, { token: tokenFrom(url), password: PW }),
+		).rejects.toMatchObject({ code: "expired" });
+	});
+
 	it("is checked when used, even if the change never went through a service", async () => {
 		const { ctx, wsAdmin, token } = await wsAdminLink();
 		await ctx.db

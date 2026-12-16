@@ -303,19 +303,6 @@ async function creatorMayStillReset(
 	}
 }
 
-/**
- * Deletes the unused hand-over links `userId` created, inside the caller's
- * transaction: they lose the right to make them (no longer an installation
- * admin, disabled), so their links go too.
- */
-export async function dropResetsIssuedBy(tx: Tx, userId: string) {
-	await tx
-		.delete(passwordResets)
-		.where(
-			and(eq(passwordResets.createdBy, userId), isNull(passwordResets.usedAt)),
-		);
-}
-
 export async function confirmPasswordReset(
 	ctx: Ctx,
 	input: ResetConfirmInput,

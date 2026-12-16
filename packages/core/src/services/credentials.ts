@@ -14,7 +14,8 @@ import { announceAccessOf } from "./realtime";
  * Ends, inside the caller's transaction, every way back into the account of
  * `userId`: browser sessions (except `keepSessionId`), personal tokens and
  * OAuth authorizations in every workspace, their refresh tokens, authorization
- * codes not yet exchanged and unused password-reset links. Run it whenever the
+ * codes not yet exchanged, unused password-reset links for the person and the
+ * ones they handed over as an admin. Run it whenever the
  * account changes hands or its owner wants intruders out (disable, password
  * reset or change, a provider taking over an unproven address). Nothing here
  * is undone later: enabling the account again or signing in anew asks for new
@@ -57,6 +58,7 @@ export async function revokeCredentials(
 		.where(
 			and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt)),
 		);
+	await dropResetsIssuedBy(tx, userId);
 	const workspaceIds = [...new Set(revoked.map((r) => r.workspaceId))];
 	if (workspaceIds.length > 0)
 		announceAccessOf(
@@ -65,5 +67,19 @@ export async function revokeCredentials(
 			opts.actor ?? { kind: "system" },
 			workspaceIds,
 			userId,
+		);
+}
+
+/**
+ * Deletes the unused hand-over links `userId` created, inside the caller's
+ * transaction: they lose the right to make them (no longer an installation
+ * admin, disabled) or someone else may have used their account, so their
+ * links go too.
+ */
+export async function dropResetsIssuedBy(tx: Tx, userId: string) {
+	await tx
+		.delete(passwordResets)
+		.where(
+			and(eq(passwordResets.createdBy, userId), isNull(passwordResets.usedAt)),
 		);
 }
