@@ -52,9 +52,11 @@ async function boot() {
 			delivery?: string;
 			signature?: string | null;
 			id?: string;
+			headers?: Record<string, string>;
 		} = {},
 	) => {
 		const headers: Record<string, string> = {
+			...opts.headers,
 			"content-type": "application/json",
 			"x-github-event": opts.event ?? "pull_request",
 			"x-github-delivery": opts.delivery ?? `d-${++n}`,
@@ -124,7 +126,11 @@ describe("GitHub events route", () => {
 		const big = `{"x":"${"a".repeat(1024 * 1024 - 7)}"}`;
 		expect(big.length).toBe(1024 * 1024 + 1);
 		expect((await w.deliver(big)).status).toBe(413);
-		expect((await w.deliver(big, { id: "nope" })).status).toBe(413);
+		// The declared size (GitHub always sends it) is checked before the id.
+		const declared = { "content-length": String(big.length) };
+		expect(
+			(await w.deliver(big, { id: "nope", headers: declared })).status,
+		).toBe(413);
 		const fits = `{"x":"${"a".repeat(1024 * 1024 - 8)}"}`;
 		expect((await w.deliver(fits, { event: "issues" })).status).toBe(204);
 	});
@@ -168,6 +174,42 @@ describe("GitHub events route", () => {
 		expect((await w.deliver(pr())).status).toBe(200);
 		w.t.clock.now += 61_000;
 		expect((await w.deliver(pr(), { signature: null })).status).toBe(404);
+	});
+
+	it("a missing signature or an unknown id is refused before the body is read or the secret decrypted", async () => {
+		const w = await boot();
+		const decrypt = vi.spyOn(w.t.ctx.secrets, "decrypt");
+		// A body that never ends: reading it would never answer.
+		const post = (id: string, signature?: string) => {
+			const headers: Record<string, string> = {
+				"content-type": "application/json",
+				"x-github-event": "pull_request",
+				"x-github-delivery": "d-1",
+			};
+			if (signature) headers["x-hub-signature-256"] = signature;
+			return w.t.app.request(
+				`/api/v1/integrations/github/${id}/events`,
+				{
+					method: "POST",
+					headers,
+					body: new ReadableStream<Uint8Array>({ pull() {} }),
+					duplex: "half",
+				} as RequestInit,
+				{ incoming: { socket: { remoteAddress: "140.82.115.9" } } },
+			);
+		};
+		const fake = `sha256=${"0".repeat(64)}`;
+		expect((await post(w.integration.id)).status).toBe(404);
+		expect((await post(w.integration.id, "sha256=00")).status).toBe(404);
+		expect(
+			(await post("00000000-0000-0000-0000-000000000000", fake)).status,
+		).toBe(404);
+		expect(decrypt).not.toHaveBeenCalled();
+		// They count: over the limit, the same requests get 429 at once.
+		for (let i = 0; i < 57; i++) await post(w.integration.id);
+		expect((await post(w.integration.id)).status).toBe(429);
+		expect((await post("nope", fake)).status).toBe(429);
+		expect(decrypt).not.toHaveBeenCalled();
 	});
 
 	it("an unreadable secret is a 404 and one log line, never the secret or the signature", async () => {

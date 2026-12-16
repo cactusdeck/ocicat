@@ -108,6 +108,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   in 5 minutes, that account gets "Too many attempts" (429) from every address until the
   5 minutes pass. One address alone cannot set it off. The limits are described in
   [Troubleshooting](docs/install/troubleshooting.md#someone-cannot-sign-in-too-many-attempts).
+- GitHub events address: a notice with no valid signature header, for an integration that does
+  not exist or with a declared size over 1 MB is now refused before its body is read or any
+  secret is used, and it counts toward the per-address limit at once. Signed notices are still
+  never limited.
 
 ## 1.0.0 — 2026-12-14
 

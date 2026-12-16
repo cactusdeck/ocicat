@@ -17,7 +17,7 @@ import {
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDeps } from "../app";
-import { readBytes, readJson } from "../body";
+import { readBytes, readJson, tooLarge } from "../body";
 import { clientIp } from "../clientIp";
 import { errorIn } from "../errors";
 import { type AppEnv, requireActor } from "../session";
@@ -45,9 +45,9 @@ function signedBy(
  * no Origin; GitHub's signature with the integration's secret is the only
  * proof, checked over the raw bytes before the body is read as JSON. A bad
  * signature and an unknown integration get the very same 404. Only
- * rejections (404, 413) count toward the per-IP limit: a signed delivery is
- * never limited. Managing integrations is for an admin of the workspace with
- * a browser session (tokens are outside the bearer allow-list, and core
+ * rejections (404, 413) count toward the per-IP limit, and those that need
+ * no body are made before it is read: a signed delivery is never limited.
+ * Managing integrations is for an admin of the workspace with a browser session (tokens are outside the bearer allow-list, and core
  * refuses them too).
  */
 export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
@@ -65,6 +65,19 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 	};
 
 	routes.post("/integrations/github/:id/events", async (c) => {
+		// The cheap refusals come first and count at once, so an address over the
+		// limit costs no body read, no decryption and no HMAC: a declared size
+		// over the limit, a missing or malformed signature, an unknown id.
+		const declared = Number(c.req.header("content-length"));
+		if (Number.isInteger(declared) && declared > GITHUB_EVENT_MAX_BYTES) {
+			rejected(c);
+			throw tooLarge();
+		}
+		const signature = c.req.header("x-hub-signature-256");
+		if (!SIGNATURE.test(signature ?? "")) return notFound(c);
+		const id = c.req.param("id");
+		const found = await githubSecretFor(ctx, id);
+		if (!found) return notFound(c);
 		let bytes: Uint8Array;
 		try {
 			bytes = await readBytes(c, GITHUB_EVENT_MAX_BYTES, BODY_DEADLINE_MS);
@@ -72,9 +85,6 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			if (e instanceof HTTPException && e.status === 413) rejected(c);
 			throw e;
 		}
-		const id = c.req.param("id");
-		const found = await githubSecretFor(ctx, id);
-		if (!found) return notFound(c);
 		let secret: string;
 		try {
 			secret = await ctx.secrets.decrypt(found.secretEnc);
@@ -84,8 +94,7 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			);
 			return notFound(c);
 		}
-		if (!signedBy(secret, bytes, c.req.header("x-hub-signature-256")))
-			return notFound(c);
+		if (!signedBy(secret, bytes, signature)) return notFound(c);
 
 		let payload: unknown;
 		try {
