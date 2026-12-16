@@ -44,11 +44,16 @@ function signedBy(
  * GitHub (Integraciones → GitHub). The events address is public: no session,
  * no Origin; GitHub's signature with the integration's secret is the only
  * proof, checked over the raw bytes before the body is read as JSON. A bad
- * signature and an unknown integration get the very same 404. Only
- * rejections (404, 413) count toward the per-IP limit, and those that need
- * no body are made before it is read: a signed delivery is never limited.
- * Managing integrations is for an admin of the workspace with a browser session (tokens are outside the bearer allow-list, and core
- * refuses them too).
+ * signature and an unknown integration get the same 404 status and body, but
+ * not in the same time: an unknown id (or a missing or malformed signature) is
+ * answered at once, while a well-formed signature for an existing integration
+ * waits for the body (up to 10 s and 1 MB, else 408 or 413) before its HMAC is
+ * checked. Integration ids are random, so the difference tells nothing useful.
+ * Only rejections (404, 413) count toward the per-IP limit, and those that
+ * need no body are made before it is read: a signed delivery is never limited.
+ * Managing integrations is for an admin of the workspace with a browser
+ * session (tokens are outside the bearer allow-list, and core refuses them
+ * too).
  */
 export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
