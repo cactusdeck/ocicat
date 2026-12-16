@@ -21,13 +21,13 @@ As a user with `sudo`:
 ```sh
 sudo git clone https://github.com/cactusdeck/ocicat.git /opt/ocicat
 cd /opt/ocicat
-sudo git checkout v1.0.0
+sudo git checkout v1.0.1
 sudo corepack enable
 sudo pnpm install --frozen-lockfile
 sudo pnpm --filter @ocicat/server --filter @ocicat/web build
 ```
 
-Use the newest `v1.0.x` tag instead of `v1.0.0`. The first time, Corepack asks whether to download pnpm: answer yes. The build leaves the server in `apps/server/dist/` (`main.js` and the `cli.js` of `ocicat backup` and `ocicat restore`) and the web interface in `apps/web/dist/`.
+Use the newest `v1.0.x` tag instead of `v1.0.1`. The first time, Corepack asks whether to download pnpm: answer yes. The build leaves the server in `apps/server/dist/` (`main.js` and the `cli.js` of `ocicat backup` and `ocicat restore`) and the web interface in `apps/web/dist/`.
 
 ## A user and a data folder
 
@@ -102,7 +102,7 @@ sudo systemctl enable --now ocicat
 journalctl -u ocicat -n 20
 ```
 
-The log shows `Ocicat 1.0.0 listening on port 3000` and the **setup link** (`To set up Ocicat, open: https://…/setup?token=…`). Open it once the proxy below is working. A new link is made at each start until Ocicat is set up.
+The log shows `Ocicat 1.0.1 listening on port 3000` and the **setup link** (`To set up Ocicat, open: https://…/setup?token=…`). Open it once the proxy below is working. A new link is made at each start until Ocicat is set up.
 
 ### With PM2
 

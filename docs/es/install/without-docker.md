@@ -21,13 +21,13 @@ Como un usuario con `sudo`:
 ```sh
 sudo git clone https://github.com/cactusdeck/ocicat.git /opt/ocicat
 cd /opt/ocicat
-sudo git checkout v1.0.0
+sudo git checkout v1.0.1
 sudo corepack enable
 sudo pnpm install --frozen-lockfile
 sudo pnpm --filter @ocicat/server --filter @ocicat/web build
 ```
 
-Usa la etiqueta `v1.0.x` más reciente en lugar de `v1.0.0`. La primera vez, Corepack pregunta si descarga pnpm: responde que sí. La construcción deja el servidor en `apps/server/dist/` (`main.js` y el `cli.js` de `ocicat backup` y `ocicat restore`) y la interfaz web en `apps/web/dist/`.
+Usa la etiqueta `v1.0.x` más reciente en lugar de `v1.0.1`. La primera vez, Corepack pregunta si descarga pnpm: responde que sí. La construcción deja el servidor en `apps/server/dist/` (`main.js` y el `cli.js` de `ocicat backup` y `ocicat restore`) y la interfaz web en `apps/web/dist/`.
 
 ## Un usuario y una carpeta de datos
 
@@ -102,7 +102,7 @@ sudo systemctl enable --now ocicat
 journalctl -u ocicat -n 20
 ```
 
-El registro muestra `Ocicat 1.0.0 listening on port 3000` y el **enlace de configuración** (`To set up Ocicat, open: https://…/setup?token=…`). Ábrelo cuando el proxy de más abajo ya funcione. Se genera un enlace nuevo en cada arranque hasta que Ocicat queda configurado.
+El registro muestra `Ocicat 1.0.1 listening on port 3000` y el **enlace de configuración** (`To set up Ocicat, open: https://…/setup?token=…`). Ábrelo cuando el proxy de más abajo ya funcione. Se genera un enlace nuevo en cada arranque hasta que Ocicat queda configurado.
 
 ### Con PM2
 

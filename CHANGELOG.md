@@ -2,7 +2,21 @@
 
 All notable changes to Ocicat. The format is one section per version, newest first.
 
-## Unreleased
+## 1.0.1 — 2026-12-16
+
+A security release of Ocicat 1.0. It fixes the problems listed below, and updating is recommended
+for every installation. The database migrations it brings run on their own when Ocicat starts and
+only add columns. After updating:
+
+- Set `OCICAT_TRUST_PROXY` on every installation: `0` when people reach Ocicat directly, `1` when
+  a proxy is the only way in.
+- Open Settings > Agent members: tokens created for agents with 1.0.0 have no recorded creator,
+  and a notice lists them so that you can revoke those that people who are now disabled created.
+- After a password reset or change, create new personal access tokens and sign MCP clients in
+  again: the reset or change now revokes them.
+- Update `ocicat-mcp`; it asks you to sign in once more.
+- An invitation sent by email no longer shows its link to whoever created it. Password-change
+  links that an administrator created with 1.0.0 no longer work: create a new one if needed.
 
 ### Security
 
