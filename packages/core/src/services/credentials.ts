@@ -1,0 +1,69 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import {
+	apiTokens,
+	oauthCodes,
+	oauthRefresh,
+	passwordResets,
+} from "../db/schema";
+import type { Tx } from "../db/types";
+import { revokeUserSessions } from "./auth";
+import { announceAccessOf } from "./realtime";
+
+/**
+ * Ends, inside the caller's transaction, every way back into the account of
+ * `userId`: browser sessions (except `keepSessionId`), personal tokens and
+ * OAuth authorizations in every workspace, their refresh tokens, authorization
+ * codes not yet exchanged and unused password-reset links. Run it whenever the
+ * account changes hands or its owner wants intruders out (disable, password
+ * reset or change, a provider taking over an unproven address). Nothing here
+ * is undone later: enabling the account again or signing in anew asks for new
+ * tokens. Open connections of the revoked tokens are told to check again.
+ */
+export async function revokeCredentials(
+	ctx: Ctx,
+	tx: Tx,
+	userId: string,
+	opts: { keepSessionId?: string; actor?: Actor } = {},
+): Promise<void> {
+	const now = ctx.now();
+	await revokeUserSessions(ctx, userId, opts.keepSessionId, tx);
+	const revoked = await tx
+		.update(apiTokens)
+		.set({ revokedAt: now })
+		.where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
+		.returning({ workspaceId: apiTokens.workspaceId });
+	await tx
+		.update(oauthRefresh)
+		.set({ usedAt: now })
+		.where(
+			and(
+				isNull(oauthRefresh.usedAt),
+				inArray(
+					oauthRefresh.tokenId,
+					tx
+						.select({ id: apiTokens.id })
+						.from(apiTokens)
+						.where(eq(apiTokens.userId, userId)),
+				),
+			),
+		);
+	await tx
+		.update(oauthCodes)
+		.set({ usedAt: now })
+		.where(and(eq(oauthCodes.userId, userId), isNull(oauthCodes.usedAt)));
+	await tx
+		.delete(passwordResets)
+		.where(
+			and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt)),
+		);
+	const workspaceIds = [...new Set(revoked.map((r) => r.workspaceId))];
+	if (workspaceIds.length > 0)
+		announceAccessOf(
+			tx,
+			ctx,
+			opts.actor ?? { kind: "system" },
+			workspaceIds,
+			userId,
+		);
+}

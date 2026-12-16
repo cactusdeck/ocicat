@@ -29,7 +29,7 @@ import {
 	setAgentWebhook,
 	updateAgent,
 } from "./agents";
-import { removeMember } from "./members";
+import { removeMember, setUserDisabled } from "./members";
 import { authenticateToken, createToken } from "./tokens";
 
 /** A browser session (agents and tokens are managed only from one). */
@@ -387,6 +387,15 @@ describe("disableAgent", () => {
 					p.event.workspaceId === ws.id,
 			),
 		).toBe(true);
+	});
+
+	it("an agent disabled from the installation's people list keeps its old tokens revoked once enabled again", async () => {
+		const { ctx, ana, make, tokenInput } = await setup();
+		const agent = await make();
+		const t = await createAgentToken(ctx, as(ana.id), agent.id, tokenInput());
+		await setUserDisabled(ctx, as(ana.id), agent.id, true);
+		await enableAgent(ctx, as(ana.id), agent.id);
+		expect(await authenticateToken(ctx, t.token, ctx.now())).toBeNull();
 	});
 
 	it("is idempotent, admin only, and a failed call announces nothing", async () => {

@@ -17,6 +17,12 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   no longer read: after updating, the bridge asks you to sign in once more. The old files in
   `~/.config/ocicat-mcp/` (named after the host alone, such as `ocicat.example.com.json`) can be
   deleted.
+- Disabling an account now revokes, for good, its personal access tokens, the sign-ins of its
+  MCP clients (OAuth authorizations, their refresh tokens and pending codes) and its unused
+  password-reset links, besides closing its sessions. Before, they only stopped working while
+  the account was disabled and worked again once it was enabled. Enabling an account (or an
+  agent) also revokes any token left from an earlier disable. After enabling an account, its
+  owner creates new tokens and signs their MCP clients in again.
 
 ## 1.0.0 — 2026-12-14
 

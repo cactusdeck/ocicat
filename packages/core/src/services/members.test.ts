@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import {
 	memberships,
+	oauthCodes,
+	oauthRefresh,
+	passwordResets,
 	projectMembers,
 	sessions,
 	teamMembers,
@@ -10,6 +13,10 @@ import {
 	users,
 } from "../db/schema";
 import {
+	makeApiToken,
+	makeOauthClient,
+	makeOauthCode,
+	makeOauthRefresh,
 	seedMembership,
 	seedProject,
 	seedSetup,
@@ -24,7 +31,9 @@ import {
 	setUserDisabled,
 	updateMember,
 } from "./members";
+import { createPasswordResetLink } from "./passwordReset";
 import { getProjectAccess, listProjects } from "./projects";
+import { tokenStillValid } from "./tokenAccess";
 import { createWorkspace } from "./workspaces";
 
 const as = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
@@ -351,6 +360,58 @@ describe("setUserDisabled", () => {
 			.from(users)
 			.where(eq(users.id, bob.id));
 		expect(again?.disabledAt).toBeNull();
+	});
+
+	it("revokes every token, OAuth grant, pending code and reset link for good: enabling again revives none", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const bob = await add("member");
+		const pat = await makeApiToken(ctx, { userId: bob.id, workspaceId: ws });
+		const client = await makeOauthClient(ctx);
+		const grant = await makeApiToken(ctx, {
+			userId: bob.id,
+			workspaceId: ws,
+			kind: "oauth",
+			clientId: client.id,
+			expiresAt: ctx.now() + 60 * 60_000,
+		});
+		const refresh = await makeOauthRefresh(ctx, { tokenId: grant.id });
+		const code = await makeOauthCode(ctx, {
+			clientId: client.id,
+			userId: bob.id,
+			workspaceId: ws,
+		});
+		await createPasswordResetLink(ctx, as(ana.id), bob.id);
+
+		await setUserDisabled(ctx, as(ana.id), bob.id, true);
+		await setUserDisabled(ctx, as(ana.id), bob.id, false);
+
+		for (const id of [pat.id, grant.id])
+			expect(await tokenStillValid(ctx, id)).toBe(false);
+		const [spent] = await ctx.db
+			.select()
+			.from(oauthRefresh)
+			.where(eq(oauthRefresh.hash, refresh.hash));
+		expect(spent?.usedAt).not.toBeNull();
+		const [usedCode] = await ctx.db
+			.select()
+			.from(oauthCodes)
+			.where(eq(oauthCodes.hash, code.hash));
+		expect(usedCode?.usedAt).not.toBeNull();
+		expect(
+			await ctx.db
+				.select()
+				.from(passwordResets)
+				.where(eq(passwordResets.userId, bob.id)),
+		).toEqual([]);
+	});
+
+	it("enabling an account disabled earlier never revives the tokens it held then", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		// Disabled before credentials were revoked on disable: its token only slept.
+		const bob = await add("member", { disabledAt: 1 });
+		const pat = await makeApiToken(ctx, { userId: bob.id, workspaceId: ws });
+		await setUserDisabled(ctx, as(ana.id), bob.id, false);
+		expect(await tokenStillValid(ctx, pat.id)).toBe(false);
 	});
 
 	it("is for instance admins only and rejects unknown users", async () => {

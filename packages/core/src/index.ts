@@ -48,6 +48,7 @@ export * from "./services/auth";
 export * from "./services/boardBackgrounds";
 export * from "./services/claims";
 export * from "./services/comments";
+export * from "./services/credentials";
 export * from "./services/customFields";
 export * from "./services/cycleAccess";
 export { type RollOverResult, rollOverCycles } from "./services/cycleRollover";

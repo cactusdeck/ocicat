@@ -36,6 +36,8 @@ A client that cannot sign in by itself needs a **personal token**. Create one in
 
 The token is shown **once**, when you finish: copy it then. You can revoke it at any time from the same screen, and any agent using it stops working right away. Treat it like a password.
 
+When an administrator disables your account, your tokens and the sign-ins of your agents end for good: if the account is enabled again, create new tokens and sign the agents in again.
+
 ## Check that it works
 
 On **Settings → Agents & MCP**, press **Test connection** and use the client: it shows up in the list as connected, and "Works" appears after the first tool it uses.

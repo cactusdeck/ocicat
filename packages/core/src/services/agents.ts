@@ -27,6 +27,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
+import { revokeCredentials } from "./credentials";
 import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import {
 	announce,
@@ -372,6 +373,9 @@ export async function enableAgent(
 			.update(users)
 			.set({ disabledAt: null })
 			.where(eq(users.id, user.id));
+		// Whoever disabled it (here or from the installation's people list),
+		// nothing it held before comes back.
+		await revokeCredentials(ctx, tx, user.id, { actor: session });
 		announceMember(tx, ctx, session, workspaceId, null);
 		announceAccessOf(tx, ctx, session, [workspaceId], user.id);
 		await recordAdminEvent(ctx, tx, session, {
