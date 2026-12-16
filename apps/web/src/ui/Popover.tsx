@@ -4,30 +4,43 @@ import styles from "./Popover.module.css";
 
 export interface PopoverProps {
 	/** The control that opens it (one element: it receives the open/close behaviour). */
-	trigger: ReactNode;
+	trigger?: ReactNode;
+	/**
+	 * Instead of a trigger: the element it is placed against (one element), when something else
+	 * opens it, such as a menu item. Pass `open`, `onOpenChange` and `onCloseAutoFocus` with it.
+	 */
+	anchor?: ReactNode;
 	children: ReactNode;
 	align?: "start" | "center" | "end";
 	/** Names the panel for screen readers. */
 	"aria-label": string;
 	open?: boolean;
 	onOpenChange?(open: boolean): void;
+	/** Called as it closes; `preventDefault()` keeps focus where it was sent (an anchor has no trigger to go back to). */
+	onCloseAutoFocus?(event: Event): void;
 }
 
 /** A small floating panel anchored to its trigger. Escape or an outside click closes it and focus returns to the trigger. */
 export function Popover({
 	trigger,
+	anchor,
 	children,
 	align = "start",
 	"aria-label": ariaLabel,
 	open,
 	onOpenChange,
+	onCloseAutoFocus,
 }: PopoverProps) {
 	return (
 		<RadixPopover.Root
 			{...(open !== undefined ? { open } : {})}
 			{...(onOpenChange ? { onOpenChange } : {})}
 		>
-			<RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+			{anchor !== undefined ? (
+				<RadixPopover.Anchor asChild>{anchor}</RadixPopover.Anchor>
+			) : (
+				<RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+			)}
 			<RadixPopover.Portal>
 				<RadixPopover.Content
 					className={styles.content}
@@ -35,6 +48,7 @@ export function Popover({
 					sideOffset={4}
 					collisionPadding={8}
 					aria-label={ariaLabel}
+					{...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
 				>
 					{children}
 				</RadixPopover.Content>

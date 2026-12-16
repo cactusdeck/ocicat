@@ -19,6 +19,7 @@
 	scroll-snap-type: x proximity;
 }
 .column {
+	position: relative;
 	display: flex;
 	flex: 0 0 clamp(220px, 58vw, 288px);
 	flex-direction: column;
@@ -137,6 +138,174 @@ button.columnToggle:hover {
 	text-align: center;
 }
 
+/* ---- managing columns (whoever manages the project's statuses) ---- */
+/* The heading with its "⋯": the whole heading is what is dragged. */
+.columnHeadRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-width: 0;
+	padding-right: var(--space-2);
+	border-radius: var(--radius-3) var(--radius-3) 0 0;
+}
+.columnHeadRow > .columnHead {
+	flex: 1;
+	min-width: 0;
+}
+.columnHeadRow[data-column-draggable] {
+	-webkit-touch-callout: none;
+	cursor: grab;
+	user-select: none;
+}
+.columnHeadRow[data-column-draggable] .columnToggle {
+	cursor: inherit;
+}
+.columnHeadRow[data-column-draggable] button.columnToggle {
+	cursor: pointer;
+}
+.columnMenuButton {
+	flex: none;
+	color: var(--text-2);
+}
+.column[data-folded] .columnHeadRow,
+.headCell[data-folded] .columnHeadRow {
+	align-self: stretch;
+	padding-right: 0;
+}
+.column[data-folded] .columnHeadRow {
+	flex: 1;
+	align-items: stretch;
+}
+/* Renaming: the field takes the name's place, its text where the name was. */
+.columnRename {
+	display: block;
+	padding: calc(var(--space-3) - 5px) 0 calc(var(--space-3) - 5px)
+		calc(var(--space-3) - 9px);
+}
+.columnRenameInput {
+	width: 100%;
+	font-weight: 600;
+}
+/* While a column is in the air: its place is a ghost, and a bar shows where it would land. */
+.column[data-column-dragging],
+.headCell[data-column-dragging] {
+	border-style: dashed;
+	opacity: 0.5;
+}
+.column[data-column-drop="before"]::after,
+.column[data-column-drop="after"]::after,
+.headCell[data-column-drop="before"]::after,
+.headCell[data-column-drop="after"]::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 4px;
+	border-radius: 2px;
+	background: var(--accent);
+	pointer-events: none;
+}
+.column[data-column-drop="before"]::after,
+.headCell[data-column-drop="before"]::after {
+	left: calc(var(--space-3) / -2 - 3px);
+}
+.column[data-column-drop="after"]::after,
+.headCell[data-column-drop="after"]::after {
+	right: calc(var(--space-3) / -2 - 3px);
+}
+/* Another group: nothing lands here, and the copy under the pointer says where it may go. */
+.column[data-column-drop="refused"],
+.headCell[data-column-drop="refused"] {
+	border-style: dashed;
+	border-color: var(--danger);
+}
+.columnOverlay {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-3);
+	border: 1px solid var(--accent);
+	border-radius: var(--radius-3);
+	background: var(--surface);
+	box-shadow: var(--shadow-lg);
+	color: var(--text);
+	font-weight: 600;
+	cursor: grabbing;
+}
+.columnOverlayName {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.columnOverlayNote {
+	color: var(--danger);
+	font-size: var(--text-xs);
+	font-weight: 400;
+}
+/* "+ Añadir columna" after the last column: the size of a heading, its edge dashed. */
+.addColumn {
+	display: flex;
+	flex: 0 0 clamp(220px, 58vw, 288px);
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border: 1px dashed var(--border-control);
+	border-radius: var(--radius-3);
+	background: transparent;
+	color: var(--text-2);
+	font: inherit;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+	scroll-snap-align: start;
+}
+.addColumn:hover {
+	border-color: var(--accent);
+	color: var(--text);
+}
+.addColumn[data-state="open"] {
+	border-style: solid;
+	border-color: var(--accent);
+	color: var(--text);
+}
+.addColumn:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+.lanesHead .addColumn {
+	flex-basis: var(--cell-w);
+}
+/* On a project's background it keeps a surface, so its text stays readable. */
+.backdrop .addColumn {
+	background: var(--surface);
+}
+/* What the "⋯" and "+" open: one column of fields, and an add button on the name's line. */
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-3);
+}
+.panelNote {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.addRow {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+.addRow > :first-child {
+	flex: 1;
+	min-width: 0;
+}
+.addRow > button {
+	flex: none;
+	margin-top: calc(var(--text-sm) * var(--line-height) + var(--field-gap));
+}
+
 /* ---- lanes ---- */
 /* With lanes the board scrolls both ways in its own box: the columns' headings stay on top and
    each lane's heading stays on the left while the cells scroll under them. */
@@ -164,6 +333,7 @@ button.columnToggle:hover {
 	background: var(--bg);
 }
 .headCell {
+	position: relative;
 	flex: 0 0 var(--cell-w);
 	border: 1px solid var(--border);
 	border-radius: var(--radius-3);
@@ -423,6 +593,7 @@ h4.laneHead {
 	.card,
 	.dropGap,
 	.column,
+	.headCell,
 	.cell,
 	.lane .laneToggle svg,
 	.overlay .card {

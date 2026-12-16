@@ -503,6 +503,49 @@ const es = {
 	"board.dnd.droppedStatus": "Soltaste {ref} en {status}.",
 	"board.dnd.cancelled": "Cancelaste el movimiento: {ref} sigue en {status}.",
 	"board.dnd.outside": "{ref} no está sobre ninguna columna.",
+	"board.columns.add": "Añadir columna",
+	"board.columns.addButton": "Añadir",
+	"board.columns.addTitle": "Nueva columna",
+	"board.columns.name": "Nombre",
+	"board.columns.namePlaceholder": "Ej.: Bloqueado",
+	"board.columns.group": "Grupo",
+	"board.columns.groupHelp":
+		"El grupo dice si sus tareas están sin empezar, en curso, hechas o canceladas. La columna se añade al final de su grupo.",
+	"board.columns.addLeftOf":
+		"Va a la izquierda de «{name}», en el grupo «{group}».",
+	"board.columns.addRightOf":
+		"Va a la derecha de «{name}», en el grupo «{group}».",
+	"board.columns.added": "Se añadió la columna «{name}»",
+	"board.columns.menu": "Opciones de la columna {name}",
+	"board.columns.addLeft": "Añadir columna a la izquierda",
+	"board.columns.addRight": "Añadir columna a la derecha",
+	"board.columns.rename": "Renombrar",
+	"board.columns.color": "Color",
+	"board.columns.wip": "Límite de tareas",
+	"board.columns.wipHelp": "Déjalo vacío para quitar el límite.",
+	"board.columns.moveLeft": "Mover a la izquierda",
+	"board.columns.moveRight": "Mover a la derecha",
+	"board.columns.refusedTitle": "«{name}» solo se mueve dentro de «{group}»",
+	"board.columns.refusedHelp":
+		"En otro grupo cambiaría el estado de sus tareas. Para cambiarle el grupo, ve a Ajustes del proyecto → Estados.",
+	"board.columns.dnd.pickedUp": "Levantaste la columna {name}.",
+	"board.columns.dnd.before":
+		"La columna {name} iría a la izquierda de {target}.",
+	"board.columns.dnd.after": "La columna {name} iría a la derecha de {target}.",
+	"board.columns.dnd.stays": "La columna {name} está en su sitio.",
+	"board.columns.dnd.refused":
+		"La columna {name} no puede ir junto a {target}: solo se mueve dentro de su grupo, {group}.",
+	"board.columns.dnd.droppedBefore":
+		"Soltaste la columna {name} a la izquierda de {target}.",
+	"board.columns.dnd.droppedAfter":
+		"Soltaste la columna {name} a la derecha de {target}.",
+	"board.columns.dnd.returned":
+		"La columna {name} volvió a su sitio: solo se mueve dentro de su grupo, {group}.",
+	"board.columns.dnd.cancelled":
+		"Cancelaste el movimiento: la columna {name} sigue en su sitio.",
+	"board.columns.dnd.outside":
+		"La columna {name} no está sobre ninguna columna.",
+	"board.columns.dnd.only": "Solo dentro de «{group}»",
 	"tasks.new": "Nueva tarea",
 	"tasks.loadError": "No pudimos cargar las tareas",
 	"tasks.loadMore": "Cargar más",
@@ -627,7 +670,7 @@ const es = {
 	"contentWidth.full": "Ancho completo",
 	"statuses.moved": "{name}: posición {position} de {total}",
 	"statuses.help":
-		"Cada categoría necesita al menos un estado. Las tareas de un estado que se elimina pasan a otro que elijas.",
+		"Cada categoría necesita al menos un estado. Las tareas de un estado que se elimina pasan a otro que elijas. También puedes gestionarlos en el tablero, con el menú «⋯» de cada columna.",
 	"statuses.category.unstarted": "Sin empezar",
 	"statuses.category.started": "En curso",
 	"statuses.category.done": "Hecho",

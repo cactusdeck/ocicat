@@ -25,7 +25,13 @@ import { TypeIcon } from "../tasks/TypeIcon";
 import type { Scope } from "../views/TaskScope";
 import styles from "./Board.module.css";
 import { CardList, LOOK_AHEAD } from "./BoardColumn";
-import { BoardDnd, type DndLanes, useColumnDnd } from "./BoardDnd";
+import {
+	BoardDnd,
+	type DndLanes,
+	useColumnDnd,
+	useColumnDrag,
+} from "./BoardDnd";
+import { AddColumn, ColumnHeading } from "./ColumnHeading";
 import {
 	type Lane,
 	type LaneField,
@@ -396,6 +402,39 @@ function LaneDialog({
 	);
 }
 
+/** A column's heading above the lanes: it folds the column, and moves it (see `ColumnHeading`). */
+function HeadCell({
+	status,
+	open,
+	setOpen,
+	title,
+}: {
+	status: StatusDTO;
+	open: boolean;
+	setOpen(statusId: string, open: boolean): void;
+	title: ReactNode;
+}) {
+	const drag = useColumnDrag(status.id);
+	return (
+		<div
+			className={styles.headCell}
+			style={colorVars(status.color)}
+			data-folded={!open || undefined}
+			data-column-dragging={drag.dragging || undefined}
+			data-column-drop={drag.drop}
+		>
+			<ColumnHeading
+				status={status}
+				title={title}
+				foldable={status.category === "canceled"}
+				open={open}
+				onToggle={() => setOpen(status.id, !open)}
+				drag={drag}
+			/>
+		</div>
+	);
+}
+
 /**
  * The board split into swimlanes (by person or by epic): the columns' headings on top, then a lane
  * per person or epic with a cell per column. Lanes come from the two-level counts, so a lane with
@@ -443,20 +482,25 @@ export function BoardLanes({
 		() => layoutLanes(field, laneCounts, names, t),
 		[field, laneCounts, names, t],
 	);
-	const [openColumns, setOpenColumns] = useState<ReadonlySet<string>>(
+	// What was folded or opened by hand; any other column (one added later too) starts open, and a
+	// canceled one folded.
+	const [folded, setFolded] = useState<ReadonlyMap<string, boolean>>(
+		() => new Map(),
+	);
+	const openColumns = useMemo(
 		() =>
 			new Set(
-				columns.filter((s) => s.category !== "canceled").map((s) => s.id),
+				columns
+					.filter((s) => !(folded.get(s.id) ?? s.category === "canceled"))
+					.map((s) => s.id),
 			),
+		[columns, folded],
 	);
 	const setColumnOpen = useCallback(
 		(statusId: string, open: boolean) =>
-			setOpenColumns((current) => {
-				if (current.has(statusId) === open) return current;
-				const next = new Set(current);
-				if (open) next.add(statusId);
-				else next.delete(statusId);
-				return next;
+			setFolded((current) => {
+				if (current.get(statusId) === !open) return current;
+				return new Map(current).set(statusId, !open);
 			}),
 		[],
 	);
@@ -510,35 +554,16 @@ export function BoardLanes({
 					data-lanes=""
 				>
 					<div className={styles.lanesHead}>
-						{columns.map((status) => {
-							const foldable = status.category === "canceled";
-							const open = openColumns.has(status.id);
-							return (
-								<div
-									key={status.id}
-									className={styles.headCell}
-									style={colorVars(status.color)}
-									data-folded={!open || undefined}
-								>
-									<h2 className={styles.columnHead}>
-										{foldable ? (
-											<button
-												type="button"
-												className={styles.columnToggle}
-												aria-expanded={open}
-												onClick={() => setColumnOpen(status.id, !open)}
-											>
-												{columnHead(status)}
-											</button>
-										) : (
-											<span className={styles.columnToggle}>
-												{columnHead(status)}
-											</span>
-										)}
-									</h2>
-								</div>
-							);
-						})}
+						{columns.map((status) => (
+							<HeadCell
+								key={status.id}
+								status={status}
+								open={openColumns.has(status.id)}
+								setOpen={setColumnOpen}
+								title={columnHead(status)}
+							/>
+						))}
+						<AddColumn />
 					</div>
 					{layout.shown.map((lane, i) => (
 						<LaneRow

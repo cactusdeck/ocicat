@@ -30,6 +30,8 @@ import { BoardColumn, ColumnTitle } from "./BoardColumn";
 import { BoardDnd } from "./BoardDnd";
 import { BoardLanes } from "./BoardLanes";
 import { backdropVars } from "./backdrop";
+import { AddColumn } from "./ColumnHeading";
+import { ColumnToolsProvider } from "./columnTools";
 import { laneFieldOf, PROJECT_LANES } from "./lanes";
 import { useBoardMove } from "./moveCache";
 
@@ -87,6 +89,9 @@ function Board({
 	const archived = project.archivedAt !== null;
 	const background = project.background;
 	const canCreate = rights.write && !archived;
+	// Columns are managed on the board by whoever may manage the statuses (`project.manage`), as
+	// the Statuses tab of the settings is.
+	const manageColumns = rights.manage && !archived;
 	const empty = scope.statuses.every((status) => status.taskCount === 0);
 	const filtered =
 		config.filter.conditions.length > 0 || config.filter.q !== undefined;
@@ -169,8 +174,15 @@ function Board({
 								mover={mover}
 							/>
 						))}
+						<AddColumn />
 					</section>
 				</BoardDnd>
+			);
+		if (manageColumns)
+			body = (
+				<ColumnToolsProvider projectId={project.id} statuses={scope.statuses}>
+					{body}
+				</ColumnToolsProvider>
 			);
 	}
 	return (

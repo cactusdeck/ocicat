@@ -493,6 +493,49 @@ const en: Record<keyof typeof es, string> = {
 	"board.dnd.droppedStatus": "You dropped {ref} in {status}.",
 	"board.dnd.cancelled": "You canceled the move: {ref} is still in {status}.",
 	"board.dnd.outside": "{ref} is not over any column.",
+	"board.columns.add": "Add column",
+	"board.columns.addButton": "Add",
+	"board.columns.addTitle": "New column",
+	"board.columns.name": "Name",
+	"board.columns.namePlaceholder": "E.g. Blocked",
+	"board.columns.group": "Group",
+	"board.columns.groupHelp":
+		"The group says whether its tasks are not started, in progress, done or canceled. The column goes at the end of its group.",
+	"board.columns.addLeftOf":
+		"It goes to the left of “{name}”, in the “{group}” group.",
+	"board.columns.addRightOf":
+		"It goes to the right of “{name}”, in the “{group}” group.",
+	"board.columns.added": "Column “{name}” added",
+	"board.columns.menu": "Options for the {name} column",
+	"board.columns.addLeft": "Add column to the left",
+	"board.columns.addRight": "Add column to the right",
+	"board.columns.rename": "Rename",
+	"board.columns.color": "Colour",
+	"board.columns.wip": "Task limit",
+	"board.columns.wipHelp": "Leave it empty to remove the limit.",
+	"board.columns.moveLeft": "Move left",
+	"board.columns.moveRight": "Move right",
+	"board.columns.refusedTitle": "“{name}” only moves within “{group}”",
+	"board.columns.refusedHelp":
+		"In another group it would change the state of its tasks. To change its group, go to Project settings → Statuses.",
+	"board.columns.dnd.pickedUp": "You picked up the {name} column.",
+	"board.columns.dnd.before":
+		"The {name} column would go to the left of {target}.",
+	"board.columns.dnd.after":
+		"The {name} column would go to the right of {target}.",
+	"board.columns.dnd.stays": "The {name} column is in its place.",
+	"board.columns.dnd.refused":
+		"The {name} column cannot go next to {target}: it only moves within its group, {group}.",
+	"board.columns.dnd.droppedBefore":
+		"You dropped the {name} column to the left of {target}.",
+	"board.columns.dnd.droppedAfter":
+		"You dropped the {name} column to the right of {target}.",
+	"board.columns.dnd.returned":
+		"The {name} column went back to its place: it only moves within its group, {group}.",
+	"board.columns.dnd.cancelled":
+		"Move cancelled: the {name} column stays in its place.",
+	"board.columns.dnd.outside": "The {name} column is not over any column.",
+	"board.columns.dnd.only": "Only within “{group}”",
 	"tasks.new": "New task",
 	"tasks.loadError": "We could not load the tasks",
 	"tasks.loadMore": "Load more",
@@ -615,7 +658,7 @@ const en: Record<keyof typeof es, string> = {
 	"contentWidth.full": "Full width",
 	"statuses.moved": "{name}: position {position} of {total}",
 	"statuses.help":
-		"Every category needs at least one status. Tasks of a deleted status move to another one you choose.",
+		"Every category needs at least one status. Tasks of a deleted status move to another one you choose. You can also manage them on the board, with the “⋯” menu of each column.",
 	"statuses.category.unstarted": "Not started",
 	"statuses.category.started": "In progress",
 	"statuses.category.done": "Done",

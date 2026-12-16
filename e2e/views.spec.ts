@@ -93,9 +93,12 @@ function card(page: Page, ref: string) {
 }
 /** Heading of a column as the page reads it: "Por hacer 3". */
 function headings(page: Page) {
-	return page
-		.locator("section[id^=column-] > h2")
-		.evaluateAll((nodes) => nodes.map((n) => n.textContent?.trim() ?? ""));
+	return (
+		page
+			// The heading, not the column's "⋯" menu next to it (an editor of the statuses has one).
+			.locator("section[id^=column-] h2")
+			.evaluateAll((nodes) => nodes.map((n) => n.textContent?.trim() ?? ""))
+	);
 }
 
 function setup(testInfo: { project: { metadata: unknown } }) {

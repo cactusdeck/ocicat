@@ -13,6 +13,7 @@ import {
 	MouseSensor,
 	type Over,
 	TouchSensor,
+	useDraggable,
 	useDroppable,
 	useSensor,
 	useSensors,
@@ -38,9 +39,11 @@ import {
 	useState,
 } from "react";
 import { useT } from "../../i18n";
+import { colorVars } from "../../ui";
 import type { TaskLookups } from "../tasks/TaskRow";
 import styles from "./Board.module.css";
 import { boardKeyboardCoordinates } from "./boardKeyboard";
+import { type ColumnTools, useColumnTools } from "./columnTools";
 import {
 	columnDropId,
 	type DropColumn,
@@ -131,12 +134,14 @@ const centerOf = (r: {
  * that column the card whose rows it is in, or the nearest card. A column with no cards on screen
  * (empty, folded) answers for itself. A board without lanes is one lane as tall as its columns.
  */
-export const boardCollisions: CollisionDetection = ({
-	droppableContainers,
-	droppableRects,
-	pointerCoordinates,
-	collisionRect,
-}) => {
+export const boardCollisions: CollisionDetection = (args) => {
+	if (isColumnDrag(args.active)) return columnCollisions(args);
+	const {
+		droppableContainers,
+		droppableRects,
+		pointerCoordinates,
+		collisionRect,
+	} = args;
 	const point =
 		pointerCoordinates ?? (collisionRect ? centerOf(collisionRect) : null);
 	if (!point) return [];
@@ -153,7 +158,8 @@ export const boardCollisions: CollisionDetection = ({
 		const data = container.data.current as
 			| { type?: string; statusId?: string; laneKey?: string | null }
 			| undefined;
-		if (!rect || !data?.statusId) continue;
+		// A column's heading takes only a column (see `columnCollisions`).
+		if (!rect || !data?.statusId || data.type === COLUMN_HEAD) continue;
 		const entry = {
 			container,
 			statusId: data.statusId,
@@ -216,6 +222,96 @@ export const boardCollisions: CollisionDetection = ({
 	];
 };
 
+/** The kind of a column's heading for dnd-kit: it is dragged, and other columns are dropped on it. */
+const COLUMN_HEAD = "columnHead";
+/** The id of a column's heading, as a thing to drag and as a place to drop on. */
+export const columnHeadId = (statusId: string) => `column-head:${statusId}`;
+const isColumnDrag = (active: Active | null | undefined) =>
+	(active?.data.current as { type?: string } | undefined)?.type === COLUMN_HEAD;
+const statusIdOf = (item: { data: { current?: unknown } } | null) =>
+	(item?.data.current as { statusId?: string } | undefined)?.statusId;
+
+/**
+ * Which column a dragged column is over: the heading whose width holds the point (a little leeway
+ * covers the gaps between them), whatever its height, so the column's body counts too.
+ */
+const columnCollisions: CollisionDetection = ({
+	droppableContainers,
+	droppableRects,
+	pointerCoordinates,
+	collisionRect,
+}) => {
+	const point =
+		pointerCoordinates ?? (collisionRect ? centerOf(collisionRect) : null);
+	if (!point) return [];
+	let best: DroppableContainer | undefined;
+	let gap = 24;
+	for (const container of droppableContainers) {
+		const rect = droppableRects.get(container.id);
+		const data = container.data.current as { type?: string } | undefined;
+		if (!rect || data?.type !== COLUMN_HEAD) continue;
+		const away = Math.max(rect.left - point.x, point.x - rect.right, 0);
+		if (away <= gap) {
+			best = container;
+			gap = away;
+		}
+	}
+	return best
+		? [{ id: best.id, data: { droppableContainer: best, value: gap } }]
+		: [];
+};
+
+/** Where a dragged column would go, by the column it is over and the half of it. */
+export interface ColumnDrop {
+	/** The column it is over. */
+	statusId: string;
+	/** Its left or right half. */
+	side: "before" | "after";
+	/**
+	 * `move`: it would go after `afterStatusId` (null: first); `stays`: that is where it is;
+	 * `refused`: a column of another group, where it may not go.
+	 */
+	kind: "move" | "stays" | "refused";
+	afterStatusId: string | null;
+}
+
+/**
+ * Where dropping the column `movingId` over the column `overId` (on its `side`) would put it, in a
+ * board ordered as `order`. It moves only within its group: over another group it is refused.
+ */
+export function columnDropOf(
+	order: readonly StatusDTO[],
+	movingId: string,
+	overId: string,
+	side: ColumnDrop["side"],
+): ColumnDrop | null {
+	const moving = order.find((s) => s.id === movingId);
+	const target = order.find((s) => s.id === overId);
+	if (!moving || !target) return null;
+	const base = { statusId: target.id, side };
+	if (target.category !== moving.category)
+		return { ...base, kind: "refused", afterStatusId: null };
+	const others = order.filter((s) => s.id !== moving.id);
+	const at = others.findIndex((s) => s.id === target.id);
+	const afterStatusId =
+		side === "after" ? target.id : (others[at - 1]?.id ?? null);
+	const now = order[order.indexOf(moving) - 1]?.id ?? null;
+	return {
+		...base,
+		kind: target.id === moving.id || afterStatusId === now ? "stays" : "move",
+		afterStatusId,
+	};
+}
+
+interface ColumnDndState {
+	/** Whoever manages the project's statuses can drag its columns. */
+	enabled: boolean;
+	/** Where the dragged column would go (a place to show, or a refusal), or null. */
+	drop: ColumnDrop | null;
+}
+
+const ColumnDnd = createContext<ColumnDndState>({ enabled: false, drop: null });
+
 // The sensors' options are the same objects at every draw: dnd-kit builds each card's listeners
 // from them, and new ones would draw every card again whenever the board draws.
 const MOUSE_OPTIONS = { activationConstraint: { distance: MOUSE_DISTANCE } };
@@ -272,6 +368,10 @@ export function BoardDnd({
 	const infos = useRef(new Map<string, ColumnInfo>());
 	const [activeId, setActiveId] = useState<string | null>(null);
 	const [drop, setDrop] = useState<DropTarget | null>(null);
+	// A column's heading in the air (only where the column tools are: see `useColumnTools`).
+	const tools = useColumnTools();
+	const [activeColumn, setActiveColumn] = useState<string | null>(null);
+	const [columnDrop, setColumnDrop] = useState<ColumnDrop | null>(null);
 	/** What "over" last said, so lifting is not talked over by "over where it already is". */
 	const lastOver = useRef<string | null>(null);
 
@@ -355,6 +455,27 @@ export function BoardDnd({
 			: null;
 		return start ? start.y + event.delta.y : null;
 	};
+	/** Where dropping the dragged column now would put it, by the half of the column it is over. */
+	const resolveColumn = useCallback(
+		(active: Active, over: Over | null, pointerX: number | null) => {
+			const movingId = statusIdOf(active);
+			const overId = statusIdOf(over);
+			if (!tools || !over || !movingId || !overId) return null;
+			const translated = active.rect.current.translated;
+			const x =
+				pointerX ?? (translated ? centerOf(translated).x : over.rect.left);
+			const side =
+				x < over.rect.left + over.rect.width / 2 ? "before" : "after";
+			return columnDropOf(tools.statuses, movingId, overId, side);
+		},
+		[tools],
+	);
+	const pointerXOf = (event: DragMoveEvent | DragOverEvent | DragEndEvent) => {
+		const start = event.activatorEvent
+			? getEventCoordinates(event.activatorEvent)
+			: null;
+		return start ? start.x + event.delta.x : null;
+	};
 
 	// What others do to the project waits while a card is in the air (see `BoardMover.hold`).
 	const releaseHold = useRef<(() => void) | null>(null);
@@ -364,6 +485,11 @@ export function BoardDnd({
 	};
 	useEffect(() => () => releaseHold.current?.(), []);
 	const onDragStart = (event: DragStartEvent) => {
+		if (isColumnDrag(event.active)) {
+			setActiveColumn(statusIdOf(event.active) ?? null);
+			setColumnDrop(null);
+			return;
+		}
 		stopHolding();
 		releaseHold.current = mover.hold(find(String(event.active.id))?.task);
 		setActiveId(String(event.active.id));
@@ -371,6 +497,18 @@ export function BoardDnd({
 	};
 	/** Runs on every move, and when the card comes over something else (that move still sees the old one). */
 	const onDragMove = (event: DragMoveEvent | DragOverEvent) => {
+		if (isColumnDrag(event.active)) {
+			const found = resolveColumn(event.active, event.over, pointerXOf(event));
+			const next = found && found.kind !== "stays" ? found : null;
+			setColumnDrop((prev) =>
+				prev?.statusId === next?.statusId &&
+				prev?.side === next?.side &&
+				prev?.kind === next?.kind
+					? prev
+					: next,
+			);
+			return;
+		}
 		const found = resolve(event.active, event.over, pointerYOf(event));
 		const next =
 			found && !found.same && !found.blocked && !found.placeless
@@ -387,9 +525,26 @@ export function BoardDnd({
 	const finish = () => {
 		setActiveId(null);
 		setDrop(null);
+		setActiveColumn(null);
+		setColumnDrop(null);
 		stopHolding();
 	};
+	/** A column lands where it was shown; over another group it stays, and a toast says why. */
+	const dropColumn = (event: DragEndEvent, tools: ColumnTools) => {
+		const found = resolveColumn(event.active, event.over, pointerXOf(event));
+		const moving = tools.statuses.find(
+			(s) => s.id === statusIdOf(event.active),
+		);
+		if (found && moving) {
+			if (found.kind === "move")
+				tools.move(moving, found.afterStatusId).catch(() => {});
+			else if (found.kind === "refused") tools.refuse(moving);
+		}
+		finish();
+	};
 	const onDragEnd = (event: DragEndEvent) => {
+		if (isColumnDrag(event.active))
+			return tools ? dropColumn(event, tools) : finish();
 		const found = resolve(event.active, event.over, pointerYOf(event));
 		const task = find(String(event.active.id))?.task;
 		if (!found || found.same || found.blocked || found.placeless || !task)
@@ -470,8 +625,67 @@ export function BoardDnd({
 			lastOver.current = text;
 			return text;
 		};
+		/** What is said while a column is in the air (see `columnDropOf`). */
+		const column = tools
+			? (() => {
+					const nameOf = (id: string | undefined) =>
+						tools.statuses.find((s) => s.id === id)?.name ?? "";
+					const groupOf = (id: string | undefined) => {
+						const status = tools.statuses.find((s) => s.id === id);
+						return status ? tools.groupOf(status) : "";
+					};
+					const say = (
+						active: Active,
+						over: Over | null,
+						done: boolean,
+					): string => {
+						const id = statusIdOf(active);
+						const name = nameOf(id);
+						const found = resolveColumn(active, over, null);
+						if (!found) return t("board.columns.dnd.outside", { name });
+						const target = nameOf(found.statusId);
+						if (found.kind === "refused")
+							return done
+								? t("board.columns.dnd.returned", { name, group: groupOf(id) })
+								: t("board.columns.dnd.refused", {
+										name,
+										target,
+										group: groupOf(id),
+									});
+						if (found.kind === "stays")
+							return done
+								? t("board.columns.dnd.cancelled", { name })
+								: t("board.columns.dnd.stays", { name });
+						if (done)
+							return t(
+								found.side === "before"
+									? "board.columns.dnd.droppedBefore"
+									: "board.columns.dnd.droppedAfter",
+								{ name, target },
+							);
+						return t(
+							found.side === "before"
+								? "board.columns.dnd.before"
+								: "board.columns.dnd.after",
+							{ name, target },
+						);
+					};
+					return { nameOf, say };
+				})()
+			: null;
+		const columnOver = (active: Active, over: Over | null) => {
+			const text = column?.say(active, over, false);
+			if (text === undefined || text === lastOver.current) return undefined;
+			lastOver.current = text;
+			return text;
+		};
 		return {
 			onDragStart({ active }) {
+				if (isColumnDrag(active)) {
+					const name = column?.nameOf(statusIdOf(active)) ?? "";
+					lastOver.current = t("board.columns.dnd.stays", { name });
+					return t("board.columns.dnd.pickedUp", { name });
+				}
 				const found = find(String(active.id));
 				if (!found) return undefined;
 				const { ref } = found.task;
@@ -492,9 +706,18 @@ export function BoardDnd({
 					: t("board.dnd.pickedUpStatus", { ref, status });
 			},
 			// A move still sees the card's previous "over" for one step: it only refines a place.
-			onDragMove: (event) => (event.over ? over(event) : undefined),
-			onDragOver: over,
+			onDragMove: (event) =>
+				!event.over
+					? undefined
+					: isColumnDrag(event.active)
+						? columnOver(event.active, event.over)
+						: over(event),
+			onDragOver: (event) =>
+				isColumnDrag(event.active)
+					? columnOver(event.active, event.over)
+					: over(event),
 			onDragEnd({ active, over }) {
+				if (isColumnDrag(active)) return column?.say(active, over, true);
 				const w = where(active, over);
 				if (!w.resolved) return t("board.dnd.outside", { ref: w.ref });
 				// Nothing moved: the reason again.
@@ -511,6 +734,10 @@ export function BoardDnd({
 					: t("board.dnd.droppedStatus", { ref: w.ref, status: w.status });
 			},
 			onDragCancel({ active }) {
+				if (isColumnDrag(active))
+					return t("board.columns.dnd.cancelled", {
+						name: column?.nameOf(statusIdOf(active)) ?? "",
+					});
 				const found = find(String(active.id));
 				return t("board.dnd.cancelled", {
 					ref: found?.task.ref ?? "",
@@ -520,7 +747,7 @@ export function BoardDnd({
 				});
 			},
 		};
-	}, [find, resolve, manual, statuses, lanes, t]);
+	}, [find, resolve, resolveColumn, tools, manual, statuses, lanes, t]);
 
 	const active = activeId ? find(activeId)?.task : undefined;
 	const closed = useCallback(
@@ -534,6 +761,13 @@ export function BoardDnd({
 		() => ({ enabled: mover.canMove, manual, drop, register, closed }),
 		[mover.canMove, manual, drop, register, closed],
 	);
+	const columnState = useMemo<ColumnDndState>(
+		() => ({ enabled: tools !== null, drop: columnDrop }),
+		[tools, columnDrop],
+	);
+	const liftedColumn = activeColumn
+		? tools?.statuses.find((s) => s.id === activeColumn)
+		: undefined;
 	return (
 		<DndContext
 			sensors={sensors}
@@ -548,9 +782,32 @@ export function BoardDnd({
 				screenReaderInstructions: { draggable: t("board.dnd.instructions") },
 			}}
 		>
-			<Dnd.Provider value={state}>{children}</Dnd.Provider>
+			<Dnd.Provider value={state}>
+				<ColumnDnd.Provider value={columnState}>{children}</ColumnDnd.Provider>
+			</Dnd.Provider>
 			<DragOverlay dropAnimation={null}>
-				{active ? (
+				{liftedColumn && tools ? (
+					// A picture of the column's heading; over another group it says where it may go.
+					<div
+						className={styles.columnOverlay}
+						style={colorVars(liftedColumn.color)}
+						aria-hidden="true"
+						inert
+						data-column-overlay=""
+					>
+						<span className={styles.columnOverlayName}>
+							<span className={styles.dot} />
+							<span className={styles.columnName}>{liftedColumn.name}</span>
+						</span>
+						{columnDrop?.kind === "refused" ? (
+							<span className={styles.columnOverlayNote}>
+								{t("board.columns.dnd.only", {
+									group: tools.groupOf(liftedColumn),
+								})}
+							</span>
+						) : null}
+					</div>
+				) : active ? (
 					// A picture of the card, not a second task: hidden from readers, nothing focusable.
 					<ul className={styles.overlay} aria-hidden="true" inert>
 						<TaskCard
@@ -564,6 +821,57 @@ export function BoardDnd({
 			</DragOverlay>
 		</DndContext>
 	);
+}
+
+/**
+ * A column's heading as something to drag, for whoever manages the statuses: pressed with the
+ * mouse (6 px) or a finger (200 ms), never the keyboard, which moves a column with its menu. It is
+ * also where other columns are dropped. Spread `listeners` on the heading and give it `ref`;
+ * `drop` says whether a dragged column would land on its left or right, or is refused there.
+ */
+export function useColumnDrag(statusId: string) {
+	const { enabled, drop } = useContext(ColumnDnd);
+	const id = columnHeadId(statusId);
+	const data = useMemo(() => ({ type: COLUMN_HEAD, statusId }), [statusId]);
+	const drag = useDraggable({ id, data, disabled: !enabled });
+	const target = useDroppable({ id, data, disabled: !enabled });
+	const { setNodeRef: setDragRef, listeners } = drag;
+	const { setNodeRef: setDropRef } = target;
+	const ref = useCallback(
+		(node: HTMLElement | null) => {
+			setDragRef(node);
+			setDropRef(node);
+		},
+		[setDragRef, setDropRef],
+	);
+	const pointer = useMemo(() => {
+		if (!enabled || !listeners) return {};
+		const { onKeyDown: _keyboard, ...rest } = listeners;
+		return Object.fromEntries(
+			Object.entries(rest).map(([name, handler]) => [
+				name,
+				(event: SyntheticEvent<HTMLElement>) => {
+					// Only a press on the heading itself: not in its menu (drawn in a portal, its events
+					// still reach here) nor on a control marked `data-no-column-drag`.
+					const at = event.target as Element;
+					if (
+						!event.currentTarget.contains(at) ||
+						at.closest("[data-no-column-drag]")
+					)
+						return;
+					(handler as (e: SyntheticEvent) => void)(event);
+				},
+			]),
+		);
+	}, [enabled, listeners]);
+	const here = drop?.statusId === statusId ? drop : null;
+	return {
+		enabled,
+		ref,
+		listeners: pointer,
+		dragging: drag.isDragging,
+		drop: here ? (here.kind === "refused" ? "refused" : here.side) : undefined,
+	};
 }
 
 /**

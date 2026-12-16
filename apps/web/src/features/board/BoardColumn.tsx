@@ -16,7 +16,14 @@ import { ErrorState } from "../common/states";
 import type { TaskLookups } from "../tasks/TaskRow";
 import type { Scope } from "../views/TaskScope";
 import styles from "./Board.module.css";
-import { ColumnCards, DraggableCard, DropGap, useColumnDnd } from "./BoardDnd";
+import {
+	ColumnCards,
+	DraggableCard,
+	DropGap,
+	useColumnDnd,
+	useColumnDrag,
+} from "./BoardDnd";
+import { ColumnHeading } from "./ColumnHeading";
 import { liveMoveControl, type MoveControl, moveControl } from "./MoveMenu";
 import type { BoardMover, ColumnField } from "./moveCache";
 
@@ -250,6 +257,7 @@ export function BoardColumn({
 	);
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
 	const dnd = useColumnDnd({ status, tasks, open, setOpen });
+	const drag = useColumnDrag(status.id);
 	const scrollRef = useRef<HTMLDivElement>(null);
 
 	const head = (
@@ -270,22 +278,18 @@ export function BoardColumn({
 			style={colorVars(status.color)}
 			data-folded={!open || undefined}
 			data-empty={(filtered && count === 0) || undefined}
+			data-column-dragging={drag.dragging || undefined}
+			data-column-drop={drag.drop}
 		>
-			<h2 className={styles.columnHead}>
-				{foldable ? (
-					<button
-						type="button"
-						className={styles.columnToggle}
-						aria-expanded={open}
-						aria-controls={bodyId}
-						onClick={() => setOpen((v) => !v)}
-					>
-						{head}
-					</button>
-				) : (
-					<span className={styles.columnToggle}>{head}</span>
-				)}
-			</h2>
+			<ColumnHeading
+				status={status}
+				title={head}
+				foldable={foldable}
+				open={open}
+				onToggle={() => setOpen((v) => !v)}
+				controls={bodyId}
+				drag={drag}
+			/>
 			{open ? (
 				<div id={bodyId} ref={scrollRef} className={styles.columnBody}>
 					<CardList
