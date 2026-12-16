@@ -136,6 +136,29 @@ describe("live connection with a Bearer token", () => {
 		).toBe(true);
 	});
 
+	it("the person's notification count reaches a token for every project, never one limited to some", async () => {
+		const r = await bootRealtime();
+		const limited = await mintToken(r.ana, r.ws.id, {
+			projectIds: [r.open.id],
+		});
+		const all = await mintToken(r.ana, r.ws.id);
+		const sl = await connectToken(r, limited.token);
+		const sa = await connectToken(r, all.token);
+		const browser = await r.connect(r.ana);
+		const event = {
+			type: "notification" as const,
+			workspaceId: r.ws.id,
+			unread: 4,
+		};
+		r.t.ctx.bus.publish([{ event, to: r.admin.userId }]);
+		await sa.next((m) => m.kind === "event" && m.event.type === "notification");
+		await browser.next(
+			(m) => m.kind === "event" && m.event.type === "notification",
+		);
+		await r.flush(sl);
+		expect(sl.eventsOf("notification")).toEqual([]);
+	});
+
 	it("revoking the token says bye token and closes only that token's connections", async () => {
 		const r = await bootRealtime();
 		const a = await mintToken(r.ana, r.ws.id, { name: "A" });

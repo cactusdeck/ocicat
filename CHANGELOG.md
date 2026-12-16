@@ -99,7 +99,9 @@ All notable changes to Ocicat. The format is one section per version, newest fir
 - The notification list asked for with a token limited to some projects now holds only the
   notices of those projects, as the unread list and count already did. Before, the full list
   also showed when and of what kind the person's notices about other projects were (without
-  their task).
+  their task). For the same reason, a live connection (`/api/v1/realtime`) opened with such a
+  token no longer receives the `notification` event, whose unread count covers every project
+  of the person. The API still gives such a token the unread count of its own projects.
 - Shared views: their owner can rename or change one only while they may still share in its
   project or workspace (as when sharing it). Someone made a guest, or who lost the right to
   change the project, can still un-share their view or delete it, and edit it once it is

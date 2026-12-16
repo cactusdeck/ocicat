@@ -387,6 +387,11 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			// A targeted event is the cue to look at this person again.
 			audience.forget(conn.userId, conn.workspaceId);
 			if (!(await stillAllowed(conn))) return;
+			// The unread count covers every project the person can read: a token
+			// limited to some projects is not told it (it asks the API, which
+			// counts only its projects).
+			if (event.type === "notification" && conn.token?.projectIds != null)
+				return;
 			if (
 				event.type !== "notification" &&
 				event.type !== "members" &&
