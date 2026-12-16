@@ -191,6 +191,16 @@ only add columns. After updating:
 
 ### Changed
 
+- Board: whoever manages a project's statuses now manages its columns on the board itself. Add
+  column, after the last one, asks for a name and a group (not started, in progress, done or
+  canceled) and puts the column at the end of that group. The "⋯" menu of each column adds a
+  column to its left or right, renames it, changes its color or task limit, moves it one place
+  within its group and deletes it (its tasks go to the status you choose). A column's heading
+  can also be dragged within its group; dropped in another group it goes back, with a notice,
+  because that would change the state of its tasks. Project settings > Statuses stays as it was.
+  Creating a status through the API (`POST /projects/:id/statuses`) takes an optional
+  `afterStatusId` to place it in one step, right after that status (first with `null`); a place
+  that would split its category or leave it is refused.
 - Profile: a content width for each person, in Settings > Profile. Pages keep a 960 px column
   (1120 px for a task) by default; with Full width they use all the space next to the sidebar.
   It adds one column to the profile (`users.content_width`).
