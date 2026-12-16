@@ -76,6 +76,9 @@ export function canOpenBrowser(
 	return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
 }
 
+/** Only the characters RFC 3986 allows in a URL (unreserved, reserved and `%XX` escapes). */
+const URL_TEXT = /^(?:[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+$/;
+
 /**
  * The sign-in address the server gave, as it may be handed to the system's opener: only https,
  * or http on this machine or on the origin the person accepted with `--allow-http`, and nothing
@@ -90,9 +93,9 @@ export function authorizationHref(url: URL, httpOrigin?: string): string {
 		throw new SignInError(
 			"the server's sign-in address is not https, so it was not opened. Set OCICAT_TOKEN with a token from Settings > Agents instead",
 		);
-	if (/[\s\p{Cc}"]/u.test(url.href))
+	if (!URL_TEXT.test(url.href))
 		throw new SignInError(
-			"the server's sign-in address contains spaces or control characters, so it was not opened",
+			"the server's sign-in address contains characters that are not allowed in an address, so it was not opened",
 		);
 	return url.href;
 }

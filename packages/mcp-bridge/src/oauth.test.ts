@@ -87,6 +87,50 @@ describe("opening the sign-in page", () => {
 			).toThrow(SignInError);
 	});
 
+	it("accepts a real authorization address, its query built with URLSearchParams", () => {
+		const url = new URL("https://ocicat.example.com/oauth/authorize");
+		for (const [k, v] of Object.entries({
+			response_type: "code",
+			client_id: "abc-123",
+			code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+			code_challenge_method: "S256",
+			redirect_uri: "http://127.0.0.1:53123/callback",
+			scope: "read write",
+			state: "x y/é",
+			resource: "https://ocicat.example.com/mcp",
+		}))
+			url.searchParams.set(k, v);
+		expect(authorizationHref(url)).toBe(url.href);
+		expect(href("https://[2001:db8::1]:8443/a?b=c#d")).toBe(
+			"https://[2001:db8::1]:8443/a?b=c#d",
+		);
+		expect(href("https://bücher.example/a")).toBe(
+			"https://xn--bcher-kva.example/a",
+		);
+	});
+
+	it("refuses an address with any character a URL does not allow", () => {
+		for (const u of [
+			"https://x.test/a|b",
+			"https://x.test/a^b",
+			"https://x.test/a%zz",
+			"https://x.test/a%",
+		])
+			expect(() => href(u), u).toThrow(SignInError);
+		for (const bad of [
+			"https://x.test/é",
+			"https://x.test/a<b",
+			"https://x.test/a\\b",
+		])
+			expect(() =>
+				authorizationHref({
+					protocol: "https:",
+					hostname: "x.test",
+					href: bad,
+				} as URL),
+			).toThrow(SignInError);
+	});
+
 	it("starts the opener with an argument vector, never through a shell", () => {
 		const url = "https://ocicat.example.com/x|y^z%PATH%&a=1";
 		expect(browserCommand(url, "darwin", {})).toEqual(["open", [url]]);
