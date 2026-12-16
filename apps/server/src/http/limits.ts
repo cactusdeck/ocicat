@@ -13,24 +13,26 @@ const WINDOW_MS = 15 * 60 * 1000;
  * Every limiter holds at most 50,000 keys. Those keyed by address (and
  * `login`) know each key's network (`networkOf`): one network holds at most
  * 1,000 keys in each, and past that only that network is refused (or, for
- * `publicLink`, `unsubscribe` and the `login` pairs that `loginAccount`
- * counts, let through uncounted). No single network can fill a limiter or
+ * `publicLink`, `unsubscribe` and `login`, let through uncounted: a `login`
+ * pair is then counted by `loginAccount`). No single network can fill a limiter or
  * reset its own counters; when many fill one together, the network with the
  * most keys gives up its oldest, so a network with few keys is never locked
  * out. That eviction drops live per-address counters: whoever fills a limiter
  * from many networks (50 or more) can reset counters of its own addresses that
  * way. `loginAccount` is never evicted (a fixed table, `createSlotLimiter`),
  * so it still bounds a guess against one account from the networks that
- * account has not signed in from. Those keyed by user or token id (`token`,
+ * account has not signed in from, and every attempt whose `login` pair could
+ * not be counted. Those keyed by user or token id (`token`,
  * `upload`, `passwordChange`, `mailTest`, `verifyRequest`) cannot be
  * multiplied by a stranger.
  */
 export type Limits = {
 	/**
 	 * Failed logins per (email + IP): 5 every 15 minutes. When its network is
-	 * past its share, a new pair is let through uncounted if `loginAccount`
-	 * counts it, and refused if not (a network the account signed in from):
-	 * otherwise someone sharing that network could guess past this limit.
+	 * past its share, a new pair is let through uncounted and `loginAccount`
+	 * counts the attempt instead, even from a network the account signed in
+	 * from: someone sharing that network cannot guess past both limits, and
+	 * the owner's attempts there are not refused for the network's sake.
 	 */
 	login: RateLimiter;
 	/**
@@ -43,9 +45,10 @@ export type Limits = {
 	 * Failed logins per account, whatever the address: 30 every 5 minutes, so a
 	 * guess spread over many addresses slows down. Short, so whoever sets it
 	 * off locks the owner out for minutes at most; one address alone cannot
-	 * (its own limit is 5). A fixed table of 65,536 counters: no number of
-	 * other accounts or networks resets one (two accounts that share a counter
-	 * by chance just share the limit).
+	 * (its own limit is 5). Networks in `loginKnown` are exempt, except for
+	 * attempts whose `login` pair could not be counted. A fixed table of 65,536
+	 * counters: no number of other accounts or networks resets one (two
+	 * accounts that share a counter by chance just share the limit).
 	 */
 	loginAccount: SlotLimiter;
 	/**

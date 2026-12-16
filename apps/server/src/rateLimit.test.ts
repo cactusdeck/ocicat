@@ -351,25 +351,21 @@ describe("createRateLimiter", () => {
 			expect(() => limiter.hit("A/1")).toThrow(OcicatError);
 		});
 
-		it("a per-call whenFull wins over the limiter's", () => {
+		it("hit says whether it counted the key", () => {
 			let now = 0;
 			const limiter = createRateLimiter({
-				limit: 1,
+				limit: 2,
 				windowMs: 1000,
 				maxPerGroup: 1,
 				whenFull: "admit",
 				groupOf: (key) => key.split("/")[0] ?? key,
 				now: () => now,
 			});
-			limiter.hit("A/0");
-			limiter.hit("A/1");
-			expect(() => limiter.hit("A/1", undefined, "refuse")).toThrow(
-				OcicatError,
-			);
-			expect(limiter.size()).toBe(1);
+			expect(limiter.hit("A/0")).toBe(true);
+			expect(limiter.hit("A/0")).toBe(true);
+			expect(limiter.hit("A/1")).toBe(false);
 			now = 1000;
-			limiter.hit("A/1", undefined, "refuse");
-			expect(() => limiter.hit("A/1")).toThrow(OcicatError);
+			expect(limiter.hit("A/1")).toBe(true);
 		});
 
 		it("an explicit group wins over groupOf, and clear and forgive keep the count of a network right", () => {

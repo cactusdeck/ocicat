@@ -17,9 +17,10 @@ export type RateLimiter = {
 	/**
 	 * Counts a hit for `key`; throws `rate_limited` once the window's limit is
 	 * spent. `group` (else `groupOf(key)`) is the network a new window belongs
-	 * to; `whenFull`, if given, replaces the limiter's for this hit.
+	 * to. Returns false when the key was let through without being counted
+	 * (`whenFull: "admit"`).
 	 */
-	hit(key: string, group?: string, whenFull?: WhenFull): void;
+	hit(key: string, group?: string): boolean;
 	/** Forgets `key` (e.g. after a successful login). */
 	clear(key: string): void;
 	/** Takes back one hit of `key`'s live window (a counted attempt that turned out fine). */
@@ -157,15 +158,14 @@ export function createRateLimiter(options: {
 		return groups.get(group)?.entries().next().value;
 	}
 
-	function hit(key: string, given?: string, mode?: WhenFull): void {
-		const whenFull = mode ?? options.whenFull;
+	function hit(key: string, given?: string): boolean {
 		const t = now();
 		sweep(t);
 		const w = live(key, t);
 		if (w && w.count >= options.limit) throw limited(w.start, t);
 		if (w) {
 			w.count += 1;
-			return;
+			return true;
 		}
 		const group = given ?? options.groupOf?.(key);
 		if (group !== undefined) {
@@ -178,7 +178,7 @@ export function createRateLimiter(options: {
 				}
 				const first = held.values().next().value;
 				if (held.size >= maxPerGroup) {
-					if (whenFull === "admit") return;
+					if (options.whenFull === "admit") return false;
 					throw limited(first?.start ?? t, t);
 				}
 			}
@@ -189,7 +189,7 @@ export function createRateLimiter(options: {
 				const victim = group === undefined ? undefined : crowded();
 				if (victim) remove(victim[0]);
 				else {
-					if (whenFull === "admit") return;
+					if (options.whenFull === "admit") return false;
 					// Map order is insertion order: the first window is the next to expire.
 					const oldest = windows.values().next();
 					throw limited(oldest.done ? t : oldest.value.start, t);
@@ -197,6 +197,7 @@ export function createRateLimiter(options: {
 			}
 		}
 		add(key, { start: t, count: 1, group });
+		return true;
 	}
 
 	return {

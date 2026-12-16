@@ -494,23 +494,25 @@ describe("POST /auth/login and /auth/logout", () => {
 		expect((await home.post("/auth/login", ok)).status).toBe(429);
 	});
 
-	it("on a network the account signed in from, an email+IP counter that cannot be kept is refused, not let through", async () => {
+	it("on a network the account signed in from, an email+IP counter that cannot be kept is replaced by the per-account one", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);
 		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const ok = { email: SETUP_BODY.email, password: SETUP_BODY.password };
-		expect(
-			(await t.client({ ip: "192.0.2.10" }).post("/auth/login", ok)).status,
-		).toBe(200);
+		for (const ip of ["192.0.2.10", "203.0.113.5"])
+			expect((await t.client({ ip }).post("/auth/login", ok)).status).toBe(200);
 		// The network holds its 1,000 email+IP counters (other emails).
 		for (let i = 0; i < 1000; i++)
 			t.limits.login.hit(`other${i}|192.0.2.${20 + (i % 200)}`);
-		const known = t.client({ ip: "192.0.2.11" });
-		const refused = await known.post<ErrorBody>("/auth/login", bad);
+		// From there, the account's attempts are let through and counted per
+		// account (30 every 5 minutes), although it signed in from there.
+		const neighbour = t.client({ ip: "192.0.2.11" });
+		for (let i = 0; i < 30; i++)
+			expect((await neighbour.post("/auth/login", bad)).status).toBe(401);
+		const refused = await neighbour.post<ErrorBody>("/auth/login", bad);
 		expect(refused.status).toBe(429);
 		expect(refused.body.error.code).toBe("rate_limited");
-		// The per-account limit still counts an account that never signed in
-		// from there: it is let through.
+		// Another account is not affected.
 		expect(
 			(
 				await t
@@ -518,12 +520,12 @@ describe("POST /auth/login and /auth/logout", () => {
 					.post("/auth/login", { email: "nobody@example.com", password: "bad" })
 			).status,
 		).toBe(401);
-		// Other networks are not affected, and the refusals spent no address budget.
+		// Another known network, whose email+IP counter is kept, stays exempt.
 		expect(
-			(await t.client({ ip: "198.51.100.7" }).post("/auth/login", bad)).status,
-		).toBe(401);
-		t.clock.now += 15 * 60 * 1000 + 1;
-		expect((await known.post("/auth/login", ok)).status).toBe(200);
+			(await t.client({ ip: "203.0.113.5" }).post("/auth/login", ok)).status,
+		).toBe(200);
+		t.clock.now += 5 * 60 * 1000 + 1;
+		expect((await neighbour.post("/auth/login", ok)).status).toBe(200);
 	});
 
 	it("an attempt refused by the email+IP or the per-account limit does not spend the address's 100", async () => {
@@ -742,7 +744,7 @@ describe("POST /auth/login and /auth/logout", () => {
 		const original = t.limits.login.hit;
 		t.limits.login.hit = (key: string) => {
 			keys.push(key);
-			original(key);
+			return original(key);
 		};
 		await t.client().post("/auth/login", {
 			email: `${"a".repeat(90_000)}@example.com`,

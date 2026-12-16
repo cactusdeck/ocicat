@@ -136,12 +136,13 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   in 5 minutes, that account gets "Too many attempts" (429) from new places until the
   5 minutes pass. One address alone cannot set it off, and a network (IPv4 /24 or IPv6 /48) the
   account signed in from successfully in the last 30 days is exempt, so its owner is not kept
-  out (that list is kept in memory and starts empty after a restart). On such a network, once
-  it holds its 1,000 per (account, address) counters, a new attempt for that account is refused
-  (429) instead of being let through uncounted. The per-account counters are a fixed table of
-  65,536 that never drops one to make room for others, however many accounts or networks are
-  counted; two accounts that share a counter by chance share its limit. The limits are
-  described in
+  out (that list is kept in memory and starts empty after a restart). An attempt the per
+  (account, address) limit cannot count, because its network already holds 1,000 of those
+  counters, is let through and counted by the per-account limit instead, even from such a
+  network, so those attempts stay within 30 every 5 minutes. The per-account counters are a
+  fixed table of 65,536 that never drops one to make room for others, however many accounts or
+  networks are counted; two accounts that share a counter by chance share its limit. The limits
+  are described in
   [Troubleshooting](docs/install/troubleshooting.md#someone-cannot-sign-in-too-many-attempts).
 - GitHub events address: a notice with no valid signature header, for an integration that does
   not exist or with a declared size over 1 MB is now refused before its body is read or any
