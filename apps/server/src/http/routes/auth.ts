@@ -42,13 +42,13 @@ export function authRoutes({
 
 	// Bounded per-email key: a hash of at most 320 characters, never the raw
 	// (attacker-sized) string. A non-string email falls into the per-IP bucket.
-	async function loginKey(body: LoginInput | null, address: string) {
+	async function loginKeys(body: LoginInput | null, address: string) {
 		const email: unknown = body?.email;
-		const part =
+		const account =
 			typeof email === "string"
 				? await ctx.sha256(normalizeEmail(email).slice(0, 320))
 				: "";
-		return `${part}|${address}`;
+		return { pair: `${account}|${address}`, account };
 	}
 
 	routes.post("/setup", async (c) => {
@@ -76,13 +76,23 @@ export function authRoutes({
 		const body = await readJson<LoginInput>(c);
 		// Counted up front so concurrent guesses cannot slip past the limit.
 		const address = ip(c);
-		const key = await loginKey(body, address);
+		const { pair, account } = await loginKeys(body, address);
 		limits.loginIp.hit(address);
-		limits.login.hit(key);
+		limits.login.hit(pair);
+		if (account !== "") {
+			try {
+				limits.loginAccount.hit(account);
+			} catch (e) {
+				// No password was checked: the address keeps its own budget.
+				limits.login.forgive(pair);
+				throw e;
+			}
+		}
 		const { sessionToken, user } = await login(ctx, body, {
 			userAgent: c.req.header("user-agent") ?? "",
 		});
-		limits.login.clear(key);
+		limits.login.clear(pair);
+		if (account !== "") limits.loginAccount.clear(account);
 		limits.loginIp.forgive(address);
 		// The cookie is about to be replaced: the session it pointed at must not outlive it.
 		if (c.var.actor) await logout(ctx, c.var.actor);

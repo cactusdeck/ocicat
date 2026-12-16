@@ -21,6 +21,13 @@ export type Limits = {
 	 * address from trying many accounts or filling the `login` map.
 	 */
 	loginIp: RateLimiter;
+	/**
+	 * Failed logins per account, whatever the address: 30 every 5 minutes, so a
+	 * guess spread over many addresses slows down. Short, so whoever sets it
+	 * off locks the owner out for minutes at most; one address alone cannot
+	 * (its own limit is 5).
+	 */
+	loginAccount: RateLimiter;
 	resetRequest: RateLimiter;
 	resetConfirm: RateLimiter;
 	/** Invitation preview and accept by token. */
@@ -80,6 +87,11 @@ export function createLimits(now?: () => number): Limits {
 	return {
 		login: make(5),
 		loginIp: make(100),
+		loginAccount: createRateLimiter({
+			limit: 30,
+			windowMs: 5 * 60 * 1000,
+			...(now ? { now } : {}),
+		}),
 		resetRequest: make(5),
 		resetConfirm: make(10),
 		invitation: make(30),

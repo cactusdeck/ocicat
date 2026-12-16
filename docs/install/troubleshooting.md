@@ -77,3 +77,13 @@ For security, Ocicat does not send webhooks to private addresses, to `http://` o
 ## The disk is filling up
 
 Ocicat refuses file uploads when less than `OCICAT_MIN_FREE_MB` is free (512 MB by default) and says so. Free up space, delete old backups in `/data/backups` or `/data/before-restore-*` that you no longer need, or move the attachments to S3 ([Configuration](configuration.md#moving-from-disk-to-s3)).
+
+## Someone cannot sign in: “Too many attempts”
+
+Ocicat slows down repeated failed sign-ins. Each limit answers “Too many attempts” (429) until its time passes; nobody needs to unlock anything:
+
+- **5 failures for one account from one address**, every 15 minutes. That account can still sign in from another address.
+- **100 failures from one address**, whatever the accounts, every 15 minutes. Successful sign-ins do not count, so an office behind one address is not affected by its own people.
+- **30 failures for one account from all addresses together**, every 5 minutes. It slows down someone trying passwords from many addresses at once. While it lasts, the account cannot sign in from any address either, for at most 5 minutes after the attempts stop.
+
+The address is the one Ocicat sees according to [`OCICAT_TRUST_PROXY`](configuration.md#ocicat_trust_proxy): if it does not trust your proxy, everyone shares the proxy's address and its limits.

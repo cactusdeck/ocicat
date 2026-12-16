@@ -77,3 +77,13 @@ Por seguridad, Ocicat no envía webhooks a direcciones privadas, a `http://` ni 
 ## Se me llena el disco
 
 Ocicat rechaza subir archivos cuando queda menos de `OCICAT_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuration.md#pasar-de-disco-a-s3)).
+
+## Alguien no puede entrar: «Demasiados intentos»
+
+Ocicat frena los inicios de sesión fallidos repetidos. Cada límite responde «Demasiados intentos» (429) hasta que pasa su tiempo; nadie tiene que desbloquear nada:
+
+- **5 fallos de una cuenta desde una dirección**, cada 15 minutos. Esa cuenta puede seguir entrando desde otra dirección.
+- **100 fallos desde una dirección**, sean de las cuentas que sean, cada 15 minutos. Los inicios de sesión correctos no cuentan, así que a una oficina detrás de una sola dirección no la frena su propia gente.
+- **30 fallos de una cuenta desde todas las direcciones juntas**, cada 5 minutos. Frena a quien prueba contraseñas desde muchas direcciones a la vez. Mientras dura, la cuenta tampoco puede entrar desde ninguna dirección, como mucho 5 minutos después de que paren los intentos.
+
+La dirección es la que ve Ocicat según [`OCICAT_TRUST_PROXY`](configuration.md#ocicat_trust_proxy): si no confía en tu proxy, todos comparten la dirección del proxy y sus límites.

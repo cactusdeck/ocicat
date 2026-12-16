@@ -412,6 +412,37 @@ describe("POST /auth/login and /auth/logout", () => {
 		expect((await c.post("/auth/login", ok)).status).toBe(200);
 	});
 
+	it("limits failures per account across addresses to 30 in 5 minutes, without burning the owner's own budget", async () => {
+		const t = await makeTestApp();
+		await setupDone(t);
+		const bad = { email: SETUP_BODY.email, password: "bad" };
+		const ok = { email: SETUP_BODY.email, password: SETUP_BODY.password };
+		// Six addresses, five failures each: the account's 30.
+		for (let a = 0; a < 6; a++) {
+			const c = t.client({ ip: `198.51.100.${10 + a}` });
+			for (let i = 0; i < 5; i++)
+				expect((await c.post("/auth/login", bad)).status).toBe(401);
+			// A blocked address adds nothing to the account's count.
+			expect((await c.post("/auth/login", bad)).status).toBe(429);
+		}
+		const owner = t.client({ ip: "198.51.100.99" });
+		for (let i = 0; i < 6; i++) {
+			const res = await owner.post<ErrorBody>("/auth/login", ok);
+			expect(res.status).toBe(429);
+			expect(res.body.error.details?.retryAfterSeconds).toBeLessThanOrEqual(
+				5 * 60,
+			);
+		}
+		// Another account is not affected.
+		const other = await t
+			.client({ ip: "198.51.100.10" })
+			.post("/auth/login", { email: "nobody@example.com", password: "bad" });
+		expect(other.status).toBe(401);
+		// Five minutes later the owner signs in: the refusals did not spend their address's budget.
+		t.clock.now += 5 * 60 * 1000 + 1;
+		expect((await owner.post("/auth/login", ok)).status).toBe(200);
+	});
+
 	it("normalizes the email in the limiter key and resets after the window", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);

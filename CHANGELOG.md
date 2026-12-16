@@ -104,6 +104,10 @@ All notable changes to Ocicat. The format is one section per version, newest fir
   until an older counter ends, instead of dropping one. Sign-in also counts failed attempts per
   address across all accounts: after 100 failures in 15 minutes, that address gets "Too many
   attempts" (429) until the 15 minutes pass. Successful sign-ins do not count.
+- Sign-in now also limits failed attempts per account across all addresses: after 30 failures
+  in 5 minutes, that account gets "Too many attempts" (429) from every address until the
+  5 minutes pass. One address alone cannot set it off. The limits are described in
+  [Troubleshooting](docs/install/troubleshooting.md#someone-cannot-sign-in-too-many-attempts).
 
 ## 1.0.0 — 2026-12-14
 
