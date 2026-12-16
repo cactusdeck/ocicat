@@ -8,6 +8,7 @@ import { useLocale, useT } from "../../i18n";
 import { Button, useToast } from "../../ui";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDate } from "../common/dates";
+import { ErrorState } from "../common/states";
 import { useTargetDialog } from "../common/useTargetDialog";
 import { describeError } from "../common/validation";
 import styles from "./Agents.module.css";
@@ -16,7 +17,7 @@ import { tokenLabel } from "./connect";
 /**
  * The live agent tokens made before Ocicat recorded who made them (1.0.0): disabling their
  * creator cannot revoke them, so the admin decides. Nothing is revoked without asking; the
- * notice goes away when none are left.
+ * notice goes away only when the server says none are left (a failed check says so).
  */
 export function UnattributedTokens({ workspaceId }: { workspaceId: string }) {
 	const t = useT();
@@ -28,8 +29,20 @@ export function UnattributedTokens({ workspaceId }: { workspaceId: string }) {
 	const all = useTargetDialog<UnattributedAgentTokenDTO[]>();
 	const [dialogError, setDialogError] = useState<string | null>(null);
 	const list = tokens.data;
-	if (!list || list.length === 0) return null;
 	const titleId = `unattributed-tokens-${workspaceId}`;
+	if (tokens.isError)
+		return (
+			<section className={styles.unattributed} aria-labelledby={titleId}>
+				<h2 id={titleId} className={styles.panelTitle}>
+					{t("agentMembers.unattributed.title")}
+				</h2>
+				<ErrorState
+					message={t("agentMembers.unattributed.loadError")}
+					onRetry={() => tokens.refetch()}
+				/>
+			</section>
+		);
+	if (!list || list.length === 0) return null;
 
 	async function revokeOne() {
 		const token = one.item;
@@ -50,15 +63,19 @@ export function UnattributedTokens({ workspaceId }: { workspaceId: string }) {
 	async function revokeAll() {
 		const chosen = all.item ?? [];
 		setDialogError(null);
-		let failed = false;
+		const left: UnattributedAgentTokenDTO[] = [];
 		for (const token of chosen) {
 			try {
 				await revoke.mutateAsync(token);
 			} catch {
-				failed = true;
+				left.push(token);
 			}
 		}
-		if (failed) {
+		if (left.length > 0) {
+			// The dialog now covers only those still live: its title and a retry.
+			all.openFor(left)({
+				triggerRef: { current: all.dialogProps.returnFocusTo.current },
+			});
 			setDialogError(t("agentMembers.unattributed.partial"));
 			return;
 		}
@@ -114,7 +131,10 @@ export function UnattributedTokens({ workspaceId }: { workspaceId: string }) {
 						<Button
 							size="sm"
 							variant="ghost"
-							aria-label={t("agents.revokeOf", { name: token.name })}
+							aria-label={t("agentMembers.unattributed.revokeOf", {
+								token: token.name,
+								agent: token.agentName,
+							})}
 							onClick={opening(one, token)}
 						>
 							{t("agents.revoke")}

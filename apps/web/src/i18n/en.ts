@@ -1336,6 +1336,9 @@ const en: Record<keyof typeof es, string> = {
 	"agentMembers.unattributed.body.one":
 		"1 agent token was created before {app} recorded who made it. If it was made by someone you have disabled, revoke it.",
 	"agentMembers.unattributed.meta": "{agent} · created {date}",
+	"agentMembers.unattributed.revokeOf": "Revoke {token} of {agent}",
+	"agentMembers.unattributed.loadError":
+		"We could not check for agent tokens with no recorded creator.",
 	"agentMembers.unattributed.revokeAll": "Revoke all of these",
 	"agentMembers.unattributed.revokeAllTitle": "Revoke these {count} tokens?",
 	"agentMembers.unattributed.revokeAllTitle.one": "Revoke this token?",

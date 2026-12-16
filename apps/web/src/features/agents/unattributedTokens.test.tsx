@@ -90,6 +90,49 @@ describe("agent tokens with no recorded creator", () => {
 		await expectNoA11yViolations();
 	});
 
+	it("names the agent on each Revoke button, so two tokens with one name are told apart", async () => {
+		await renderApp(PAGE, {
+			db: {
+				agents,
+				tokens: [token("k1", "a1", "CI"), token("k2", "a2", "CI")],
+			},
+		});
+		const notice = await screen.findByRole("region", { name: NOTICE });
+		expect(
+			within(notice).getByRole("button", { name: "Revocar CI de Robo" }),
+		).toBeInTheDocument();
+		expect(
+			within(notice).getByRole("button", { name: "Revocar CI de Lupa" }),
+		).toBeInTheDocument();
+	});
+
+	it("says so, with a retry, when the list cannot be loaded: it never just goes away", async () => {
+		const { user, db } = await renderApp(PAGE, {
+			db: {
+				agents,
+				tokens: [token("k1", "a1", "Server box")],
+				failures: {
+					"GET /workspaces/w1/agent-tokens/unattributed": {
+						status: 500,
+						code: "internal",
+						message: "Algo salió mal",
+					},
+				},
+			},
+		});
+		const notice = await screen.findByRole("region", { name: NOTICE });
+		expect(
+			await within(notice).findByText(
+				"No pudimos comprobar si hay tokens de agentes sin creador registrado.",
+			),
+		).toBeInTheDocument();
+		delete db.failures["GET /workspaces/w1/agent-tokens/unattributed"];
+		await user.click(
+			within(notice).getByRole("button", { name: "Reintentar" }),
+		);
+		expect(await within(notice).findByText("Server box")).toBeInTheDocument();
+	});
+
 	it("revokes one after the usual confirmation, and the count follows", async () => {
 		const { user, db } = await renderApp(PAGE, {
 			db: {
@@ -99,7 +142,9 @@ describe("agent tokens with no recorded creator", () => {
 		});
 		const notice = await screen.findByRole("region", { name: NOTICE });
 		await user.click(
-			within(notice).getByRole("button", { name: "Revocar Server box" }),
+			within(notice).getByRole("button", {
+				name: "Revocar Server box de Robo",
+			}),
 		);
 		const dialog = await screen.findByRole("dialog");
 		expect(dialog).toHaveTextContent("¿Revocar el token «Server box»?");
@@ -176,5 +221,19 @@ describe("agent tokens with no recorded creator", () => {
 		).toBeInTheDocument();
 		expect(db.tokens.find((t) => t.id === "k1")?.revokedAt).not.toBeNull();
 		expect(db.tokens.find((t) => t.id === "k2")?.revokedAt).toBeNull();
+		// The dialog now covers only what is left, and trying again asks only for that.
+		await waitFor(() =>
+			expect(dialog).toHaveTextContent("¿Revocar este token?"),
+		);
+		delete db.failures["DELETE /agents/a2/tokens/x"];
+		await user.click(
+			within(dialog).getByRole("button", { name: "Revocar todos" }),
+		);
+		await waitFor(() =>
+			expect(db.tokens.find((t) => t.id === "k2")?.revokedAt).not.toBeNull(),
+		);
+		expect(
+			db.calls.filter((c) => c.path === "/agents/a1/tokens/k1"),
+		).toHaveLength(1);
 	});
 });

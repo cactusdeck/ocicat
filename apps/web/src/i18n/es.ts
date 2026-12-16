@@ -1345,6 +1345,9 @@ const es = {
 	"agentMembers.unattributed.body.one":
 		"1 token de agente se creó antes de que {app} registrara quién lo hizo. Si lo hizo una persona que desactivaste, revócalo.",
 	"agentMembers.unattributed.meta": "{agent} · creado el {date}",
+	"agentMembers.unattributed.revokeOf": "Revocar {token} de {agent}",
+	"agentMembers.unattributed.loadError":
+		"No pudimos comprobar si hay tokens de agentes sin creador registrado.",
 	"agentMembers.unattributed.revokeAll": "Revocar todos estos",
 	"agentMembers.unattributed.revokeAllTitle": "¿Revocar estos {count} tokens?",
 	"agentMembers.unattributed.revokeAllTitle.one": "¿Revocar este token?",
