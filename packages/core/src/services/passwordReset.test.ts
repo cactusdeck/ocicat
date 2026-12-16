@@ -574,6 +574,26 @@ describe("a link an admin created is only as good as their right to create it no
 		).rejects.toMatchObject({ code: "expired" });
 	});
 
+	it("once refused, stays dead even if the reason goes away", async () => {
+		const { ctx, wsAdmin, token } = await wsAdminLink();
+		const demote = (role: "member" | "admin") =>
+			ctx.db
+				.update(memberships)
+				.set({ role })
+				.where(eq(memberships.userId, wsAdmin.id));
+		await demote("member");
+		await expect(
+			confirmPasswordReset(ctx, { token, password: PW }),
+		).rejects.toMatchObject({ code: "expired" });
+		await demote("admin");
+		await expect(
+			confirmPasswordReset(ctx, { token, password: PW }),
+		).rejects.toMatchObject({ code: "expired" });
+		await expect(
+			login(ctx, { email: "t@x.com", password: PW }, {}),
+		).rejects.toMatchObject({ code: "unauthenticated" });
+	});
+
 	it("is checked when used, even if the change never went through a service", async () => {
 		const { ctx, wsAdmin, token } = await wsAdminLink();
 		await ctx.db

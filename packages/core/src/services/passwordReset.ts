@@ -325,7 +325,7 @@ export async function confirmPasswordReset(
 
 	const passwordHash = await ctx.hasher.hash(password);
 
-	await runTx(ctx, async (tx) => {
+	const outcome = await runTx(ctx, async (tx) => {
 		// Claiming the row (unused and unexpired) is atomic: only one caller wins.
 		const [claimed] = await tx
 			.update(passwordResets)
@@ -340,12 +340,14 @@ export async function confirmPasswordReset(
 			.returning();
 		if (!claimed) throw expired();
 		// A link handed to an admin holds only while that admin could still
-		// create it for this person; a mailed one went to the person.
+		// create it for this person; a mailed one went to the person. A refused
+		// link stays claimed: returning (not throwing) commits the claim, so it
+		// cannot work later if the reason for refusing it goes away.
 		if (
 			!claimed.verifiesEmail &&
 			!(await creatorMayStillReset(ctx, tx, claimed))
 		)
-			throw expired();
+			return "refused" as const;
 
 		const [current] = await tx
 			.select({ emailVerifiedAt: users.emailVerifiedAt })
@@ -367,7 +369,9 @@ export async function confirmPasswordReset(
 		// Recovering the account shuts out whoever may have been in it: every
 		// session, token and agent sign-in, not only the browser ones.
 		await revokeCredentials(ctx, tx, user.id);
+		return "done" as const;
 	});
+	if (outcome === "refused") throw expired();
 }
 
 /**
