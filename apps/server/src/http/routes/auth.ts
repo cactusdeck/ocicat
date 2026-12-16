@@ -83,7 +83,10 @@ export function authRoutes({
 		const counted =
 			account !== "" && !limits.loginKnown.knows(account, network);
 		try {
-			limits.login.hit(pair);
+			// Past its network's share of counters, a pair is let through uncounted
+			// only while the per-account limit still counts it; on a network the
+			// account signed in from (exempt from that limit) it is refused.
+			limits.login.hit(pair, undefined, counted ? "admit" : "refuse");
 			try {
 				if (counted) limits.loginAccount.hit(account);
 			} catch (e) {

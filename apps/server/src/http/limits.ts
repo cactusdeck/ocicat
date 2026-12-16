@@ -13,22 +13,24 @@ const WINDOW_MS = 15 * 60 * 1000;
  * Every limiter holds at most 50,000 keys. Those keyed by address (and
  * `login`) know each key's network (`networkOf`): one network holds at most
  * 1,000 keys in each, and past that only that network is refused (or, for
- * `login`, `publicLink` and `unsubscribe`, let through uncounted). No single
- * network can fill a limiter or reset its own counters; when many fill one
- * together, the network with the most keys gives up its oldest, so a network
- * with few keys is never locked out. That eviction drops live per-address
- * counters: whoever fills a limiter from many networks (50 or more) can reset
- * counters of its own addresses that way, so the per-address sign-in limits
- * are bounded in the end by `loginAccount`, which is never evicted (a fixed
- * table, `createSlotLimiter`). Those keyed by user or token id (`token`,
+ * `publicLink`, `unsubscribe` and the `login` pairs that `loginAccount`
+ * counts, let through uncounted). No single network can fill a limiter or
+ * reset its own counters; when many fill one together, the network with the
+ * most keys gives up its oldest, so a network with few keys is never locked
+ * out. That eviction drops live per-address counters: whoever fills a limiter
+ * from many networks (50 or more) can reset counters of its own addresses that
+ * way. `loginAccount` is never evicted (a fixed table, `createSlotLimiter`),
+ * so it still bounds a guess against one account from the networks that
+ * account has not signed in from. Those keyed by user or token id (`token`,
  * `upload`, `passwordChange`, `mailTest`, `verifyRequest`) cannot be
  * multiplied by a stranger.
  */
 export type Limits = {
 	/**
-	 * Failed logins per (email + IP): 5 every 15 minutes. Let through uncounted
-	 * when its network is past its share: `loginIp` and `loginAccount` still
-	 * bound it.
+	 * Failed logins per (email + IP): 5 every 15 minutes. When its network is
+	 * past its share, a new pair is let through uncounted if `loginAccount`
+	 * counts it, and refused if not (a network the account signed in from):
+	 * otherwise someone sharing that network could guess past this limit.
 	 */
 	login: RateLimiter;
 	/**

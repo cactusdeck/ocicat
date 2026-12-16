@@ -16,9 +16,10 @@ function rateLimited(ms: number): OcicatError {
 export type RateLimiter = {
 	/**
 	 * Counts a hit for `key`; throws `rate_limited` once the window's limit is
-	 * spent. `group` (else `groupOf(key)`) is the network a new window belongs to.
+	 * spent. `group` (else `groupOf(key)`) is the network a new window belongs
+	 * to; `whenFull`, if given, replaces the limiter's for this hit.
 	 */
-	hit(key: string, group?: string): void;
+	hit(key: string, group?: string, whenFull?: WhenFull): void;
 	/** Forgets `key` (e.g. after a successful login). */
 	clear(key: string): void;
 	/** Takes back one hit of `key`'s live window (a counted attempt that turned out fine). */
@@ -156,7 +157,8 @@ export function createRateLimiter(options: {
 		return groups.get(group)?.entries().next().value;
 	}
 
-	function hit(key: string, given?: string): void {
+	function hit(key: string, given?: string, mode?: WhenFull): void {
+		const whenFull = mode ?? options.whenFull;
 		const t = now();
 		sweep(t);
 		const w = live(key, t);
@@ -176,7 +178,7 @@ export function createRateLimiter(options: {
 				}
 				const first = held.values().next().value;
 				if (held.size >= maxPerGroup) {
-					if (options.whenFull === "admit") return;
+					if (whenFull === "admit") return;
 					throw limited(first?.start ?? t, t);
 				}
 			}
@@ -187,7 +189,7 @@ export function createRateLimiter(options: {
 				const victim = group === undefined ? undefined : crowded();
 				if (victim) remove(victim[0]);
 				else {
-					if (options.whenFull === "admit") return;
+					if (whenFull === "admit") return;
 					// Map order is insertion order: the first window is the next to expire.
 					const oldest = windows.values().next();
 					throw limited(oldest.done ? t : oldest.value.start, t);
