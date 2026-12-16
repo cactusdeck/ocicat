@@ -464,6 +464,52 @@ describe("setUserDisabled", () => {
 		expect(row?.revokedAt).toBe(ctx.now());
 	});
 
+	it("revokes the tokens the person created for agents, for good, and leaves the agents and others' tokens alone", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const bob = await add("admin");
+		const agent = await add("member", { kind: "agent", email: null });
+		const byBob = await makeApiToken(ctx, {
+			userId: agent.id,
+			workspaceId: ws,
+			createdBy: bob.id,
+		});
+		const byAna = await makeApiToken(ctx, {
+			userId: agent.id,
+			workspaceId: ws,
+			createdBy: ana.id,
+		});
+		// Created before the creator was recorded: not revoked by this.
+		const unrecorded = await makeApiToken(ctx, {
+			userId: agent.id,
+			workspaceId: ws,
+		});
+
+		await setUserDisabled(ctx, as(ana.id), bob.id, true);
+		await setUserDisabled(ctx, as(ana.id), bob.id, false);
+
+		expect(await tokenStillValid(ctx, byBob.id)).toBe(false);
+		expect(await tokenStillValid(ctx, byAna.id)).toBe(true);
+		expect(await tokenStillValid(ctx, unrecorded.id)).toBe(true);
+		const [stillAgent] = await ctx.db
+			.select()
+			.from(users)
+			.where(eq(users.id, agent.id));
+		expect(stillAgent?.disabledAt).toBeNull();
+	});
+
+	it("enabling an account disabled earlier revokes the agent tokens it created", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const bob = await add("admin", { disabledAt: 1 });
+		const agent = await add("member", { kind: "agent", email: null });
+		const byBob = await makeApiToken(ctx, {
+			userId: agent.id,
+			workspaceId: ws,
+			createdBy: bob.id,
+		});
+		await setUserDisabled(ctx, as(ana.id), bob.id, false);
+		expect(await tokenStillValid(ctx, byBob.id)).toBe(false);
+	});
+
 	it("enabling an account disabled earlier never revives the tokens it held then", async () => {
 		const { ctx, ana, ws, add } = await setupWs();
 		// Disabled before credentials were revoked on disable: its token only slept.

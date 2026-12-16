@@ -125,3 +125,46 @@ export async function revokeInvitationsBy(
 			data: { email: inv.email },
 		});
 }
+
+/**
+ * Revokes, inside the caller's transaction, the live tokens `userId` created
+ * for someone else (an agent's tokens made by an admin): that person saw
+ * their secrets. Run when the account is disabled, and when an account
+ * disabled before this was recorded is enabled. The agents keep their other
+ * tokens and stay enabled; their open connections are told to check again.
+ * Tokens created before the creator was recorded (`created_by` null) are not
+ * covered.
+ */
+export async function revokeTokensIssuedBy(
+	ctx: Ctx,
+	tx: Tx,
+	userId: string,
+	actor: Actor,
+): Promise<void> {
+	const revoked = await tx
+		.update(apiTokens)
+		.set({ revokedAt: ctx.now() })
+		.where(and(eq(apiTokens.createdBy, userId), isNull(apiTokens.revokedAt)))
+		.returning({
+			id: apiTokens.id,
+			userId: apiTokens.userId,
+			workspaceId: apiTokens.workspaceId,
+			name: apiTokens.name,
+			kind: apiTokens.kind,
+		});
+	const told = new Set<string>();
+	for (const token of revoked) {
+		const key = `${token.userId} ${token.workspaceId}`;
+		if (!told.has(key)) {
+			told.add(key);
+			announceAccessOf(tx, ctx, actor, [token.workspaceId], token.userId);
+		}
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "token.revoked",
+			workspaceId: token.workspaceId,
+			projectId: null,
+			targetId: token.id,
+			data: { name: token.name, kind: token.kind, ownerId: token.userId },
+		});
+	}
+}

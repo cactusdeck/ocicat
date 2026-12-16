@@ -5,6 +5,7 @@ import type { Actor } from "../ctx";
 import { projects, taskLabels, tasks, users } from "../db/schema";
 import {
 	invitationLink,
+	makeApiToken,
 	seedLabel,
 	seedMembership,
 	seedTask,
@@ -675,6 +676,22 @@ describe("people, teams, invitations and admin announce access changes", () => {
 		w.ctx.published.splice(0);
 		await setUserDisabled(w.ctx, w.actor, w.bob.id, false);
 		expect(w.ctx.published).toHaveLength(2);
+	});
+
+	it("disabling a person tells the agents whose tokens they created, in those tokens' workspace", async () => {
+		const w = await world();
+		const agent = await seedUser(w.ctx, { kind: "agent", email: null });
+		await seedMembership(w.ctx, { workspaceId: w.ws.id, userId: agent.id });
+		await makeApiToken(w.ctx, {
+			userId: agent.id,
+			workspaceId: w.ws.id,
+			createdBy: w.bob.id,
+		});
+		await setUserDisabled(w.ctx, w.actor, w.bob.id, true);
+		const toAgent = w.ctx.published.filter((i) => i.to === agent.id);
+		expect(
+			toAgent.map((i) => (i.event as { workspaceId: string }).workspaceId),
+		).toEqual([w.ws.id]);
 	});
 
 	it("setInstanceAdmin tells the person in every workspace, only when it changes", async () => {
