@@ -12,6 +12,7 @@ export { Dialog, type DialogProps } from "./Dialog";
 export { Field, type FieldProps, useFieldControl } from "./Field";
 export { IconPicker, type IconPickerProps } from "./IconPicker";
 export { Input, type InputProps } from "./Input";
+export { LoadingArea, type LoadingAreaProps } from "./LoadingArea";
 export {
 	LOADING_ASSEMBLY_MS,
 	LOADING_DELAY_MS,
@@ -48,4 +49,5 @@ export {
 	type ToastTone,
 	useToast,
 } from "./Toast";
+export { type DelayedLoader, useDelayedLoader } from "./useDelayedLoader";
 export { type MenuDialog, useMenuDialog } from "./useMenuDialog";
