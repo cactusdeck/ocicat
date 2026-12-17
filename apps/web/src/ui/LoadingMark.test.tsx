@@ -54,6 +54,9 @@ function nearAnEdge(polygons: Point[][], p: Point, tolerance: number) {
 	);
 }
 
+/** How far each cheek reaches past the middle of the muzzle, under the other one. */
+const MUZZLE_OVERLAP = 0.3;
+
 const mark = OCICAT_CAT.map(parse);
 const pieces = LOADING_PIECES.map(parse);
 
@@ -66,13 +69,35 @@ describe("LoadingMark", () => {
 				const p: Point = [xi / 10, yi / 10];
 				if (nearAnEdge([...mark, ...pieces], p, 0.02)) continue;
 				const inMark = mark.some((polygon) => inside(polygon, p));
-				const holders = pieces.filter((polygon) => inside(polygon, p)).length;
-				expect(holders, `point ${p}`).toBeLessThanOrEqual(1);
-				expect(holders === 1, `point ${p}`).toBe(inMark);
+				const holders = pieces.filter((polygon) => inside(polygon, p));
+				// The two cheeks overlap on purpose in a band down the middle of the muzzle.
+				const inBand = Math.abs(p[0] - 12) < MUZZLE_OVERLAP;
+				if (inBand && holders.length === 2)
+					expect(holders, `point ${p}`).toEqual([pieces[3], pieces[4]]);
+				else expect(holders.length, `point ${p}`).toBeLessThanOrEqual(1);
+				expect(holders.length > 0, `point ${p}`).toBe(inMark);
 				checked++;
 			}
 		}
 		expect(checked).toBeGreaterThan(50_000);
+	});
+
+	it("the cheeks overlap down the middle of the muzzle, so no gap shows while the second lands", () => {
+		const [, , , left, right] = pieces as [
+			Point[],
+			Point[],
+			Point[],
+			Point[],
+			Point[],
+		];
+		for (let y = 12.7; y < 19.9; y += 0.1) {
+			expect(inside(left, [12 + MUZZLE_OVERLAP - 0.02, y]), `left ${y}`).toBe(
+				true,
+			);
+			expect(inside(right, [12 - MUZZLE_OVERLAP + 0.02, y]), `right ${y}`).toBe(
+				true,
+			);
+		}
 	});
 
 	it("every corner of the mark is a corner of a piece", () => {

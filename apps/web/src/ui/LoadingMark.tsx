@@ -11,14 +11,16 @@ import styles from "./LoadingMark.module.css";
  * their union equal to the brand mark. The mark's two polygons overlap in two places: a sliver at
  * the outer corner of each eye (the cheek's tip runs up into the ear), shared out half to the ear
  * and half to the cheek; and the nose, which rises into the brow and goes with the cheeks (the brow
- * keeps a notch for it). So no two pieces overlap and every corner of the mark is kept.
+ * keeps a notch for it). Every corner of the mark is kept, and no two pieces overlap except the
+ * cheeks: each reaches 0.3 past the middle of the muzzle, under the other, so no gap opens there
+ * while the second one lands.
  */
 export const LOADING_PIECES = [
 	"5,11 5.6,4.6 10,8 8.4,11.6 6.2,12.7 5.1,10.4",
 	"14,8 15.6,11.6 17.8,12.7 18.9,10.4 19,11 18.4,4.6",
 	"10,8 14,8 15.6,11.6 13.3,13.5 13,12.6 11,12.6 10.7,13.5 8.4,11.6",
-	"12,20 9.8,19.7 6.6,17.6 4.4,14 5.016,10.834 5,11 5.1,10.4 6.2,12.7 8.7,14.6 10.7,13.5 11,12.6 12,12.6",
-	"12,12.6 13,12.6 13.3,13.5 15.3,14.6 17.8,12.7 18.9,10.4 19,11 18.984,10.834 19.6,14 17.4,17.6 14.2,19.7 12,20",
+	"12,20 9.8,19.7 6.6,17.6 4.4,14 5.016,10.834 5,11 5.1,10.4 6.2,12.7 8.7,14.6 10.7,13.5 11,12.6 12.3,12.6 12.3,19.959",
+	"11.7,12.6 13,12.6 13.3,13.5 15.3,14.6 17.8,12.7 18.9,10.4 19,11 18.984,10.834 19.6,14 17.4,17.6 14.2,19.7 12,20 11.7,19.959",
 ] as const satisfies readonly [string, string, string, string, string];
 
 /** Nothing is drawn for a load shorter than this. */
