@@ -1,5 +1,6 @@
 import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
+import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTask } from "../../testing/fixtures";
 import {
@@ -7,6 +8,7 @@ import {
 	renderApp,
 	toastAction,
 } from "../../testing/render";
+import { server } from "../../testing/server";
 
 const TODO = "p1-s1";
 const DOING = "p1-s2";
@@ -426,5 +428,35 @@ describe("task side panel details", () => {
 		});
 		await panel();
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list?peek=PUL-1"));
+	});
+});
+
+describe("task side panel loading", () => {
+	it("a slow task shows the loading mark in the panel, with the reference as its title", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: tasks() },
+		});
+		const link = await screen.findByRole("link", {
+			name: "Prepare the launch",
+		});
+		server.use(
+			http.get(
+				"*/api/v1/workspaces/:ws/tasks/PUL-1",
+				() => new Promise(() => {}),
+			),
+		);
+		await user.click(link);
+		const dialog = await screen.findByRole("dialog", { name: "PUL-1" });
+		const started = performance.now();
+		expect(
+			within(dialog).queryByRole("status", { name: "Cargando" }),
+		).toBeNull();
+		const mark = await within(dialog).findByRole(
+			"status",
+			{ name: "Cargando" },
+			{ timeout: 2000 },
+		);
+		expect(performance.now() - started).toBeGreaterThanOrEqual(250);
+		expect(mark.querySelectorAll("polygon")).toHaveLength(5);
 	});
 });

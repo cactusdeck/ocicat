@@ -7,9 +7,8 @@ import {
 	wasDeletedHere,
 } from "../../api/tasks";
 import { useT } from "../../i18n";
-import { Button, useToast } from "../../ui";
+import { Button, LoadingArea, useDelayedLoader, useToast } from "../../ui";
 import { CloseIcon } from "../../ui/icons";
-import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useShell } from "../shell/ShellContext";
 import { DeletedPanel, useDeletedByOther } from "./TaskDeleted";
@@ -52,6 +51,11 @@ export function TaskPeek({
 	const task = query.data;
 	const renamed = task !== undefined && task.ref !== reference;
 	const deletedBy = useDeletedByOther(query.isError ? task : undefined);
+	const workspaceId = workspace?.id;
+	// The task on its way: the loading mark after the delay, held until it has formed.
+	const loader = useDelayedLoader(
+		reference !== null && !query.isError && (!task || renamed),
+	);
 	useEffect(() => {
 		if (reference === null) forgetDeletedHere();
 	}, [reference]);
@@ -78,7 +82,7 @@ export function TaskPeek({
 		body = (
 			<div aria-busy="true">
 				<Bar title={reference ?? t("peek.loading")} />
-				<Skeleton width="60%" height={20} />
+				<LoadingArea workspaceId={workspaceId} />
 			</div>
 		);
 	} else if (query.isError && deletedBy) {
@@ -99,11 +103,11 @@ export function TaskPeek({
 				)}
 			</>
 		);
-	} else if (!task || renamed) {
+	} else if (!task || renamed || loader.blocking) {
 		body = (
 			<div aria-busy="true">
 				<Bar title={reference ?? t("peek.loading")} />
-				<Skeleton width="60%" height={20} />
+				<LoadingArea visible={loader.visible} workspaceId={workspaceId} />
 			</div>
 		);
 	} else {
@@ -112,7 +116,7 @@ export function TaskPeek({
 				fallback={
 					<div aria-busy="true">
 						<Bar title={task.ref} />
-						<Skeleton width="60%" height={20} />
+						<LoadingArea workspaceId={workspaceId} />
 					</div>
 				}
 			>

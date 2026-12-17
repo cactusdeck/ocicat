@@ -78,10 +78,14 @@ describe("the installation's image on the entry screens", () => {
 			],
 		] as const) {
 			const { view } = await renderApp(path, { db });
-			await waitFor(() => expect(panel(), path).not.toBeNull());
+			await waitFor(() => expect(panel(), path).not.toBeNull(), {
+				timeout: 3000,
+			});
 			view.unmount();
 		}
-	});
+		// Five screens; in this environment each first load passes 300 ms, so each one shows the
+		// loading mark and keeps it until it has formed (~1.2 s per screen).
+	}, 20_000);
 
 	it("ignores a value that is not a /brand/ path, so nothing odd reaches the style", async () => {
 		for (const loginImage of [

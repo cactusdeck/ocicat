@@ -2,16 +2,16 @@ import { Navigate, Outlet, useLocation } from "react-router";
 import { ApiError } from "../../api/client";
 import { useInstance, useMe } from "../../api/queries";
 import { useT } from "../../i18n";
-import { Button, Spinner } from "../../ui";
+import { Button, LoadingArea, useDelayedLoader } from "../../ui";
 import styles from "./guards.module.css";
 import { loginUrl } from "./next";
 
-export function ScreenLoading() {
-	return (
-		<div className={styles.center}>
-			<Spinner size={20} />
-		</div>
-	);
+/**
+ * The whole screen while it loads: the loading mark in the middle. `visible` comes from a caller
+ * that owns the loading flag (`useDelayedLoader`); without it the mark waits the usual delay.
+ */
+export function ScreenLoading({ visible }: { visible?: boolean } = {}) {
+	return <LoadingArea visible={visible} className={styles.center} />;
 }
 
 export function ScreenError({ onRetry }: { onRetry(): void }) {
@@ -28,7 +28,9 @@ export function ScreenError({ onRetry }: { onRetry(): void }) {
 export function InstanceGate() {
 	const instance = useInstance();
 	const { pathname } = useLocation();
-	if (instance.isPending) return <ScreenLoading />;
+	const loader = useDelayedLoader(instance.isPending);
+	if (loader.blocking || instance.isPending)
+		return <ScreenLoading visible={loader.visible} />;
 	if (instance.isError)
 		return <ScreenError onRetry={() => instance.refetch()} />;
 	if (!instance.data.setupDone && pathname !== "/setup") {
@@ -41,10 +43,11 @@ export function InstanceGate() {
 export function RequireSession() {
 	const me = useMe();
 	const { pathname, search } = useLocation();
+	const loader = useDelayedLoader(me.isPending);
 	if (me.error instanceof ApiError && me.error.status === 401) {
 		return <Navigate to={loginUrl(pathname + search)} replace />;
 	}
-	if (me.isPending) return <ScreenLoading />;
+	if (loader.blocking) return <ScreenLoading visible={loader.visible} />;
 	if (me.isError) return <ScreenError onRetry={() => me.refetch()} />;
 	return <Outlet />;
 }

@@ -1,7 +1,9 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { http } from "msw";
 import { describe, expect, it } from "vitest";
-import { makeMember, makeUser } from "../../testing/fixtures";
+import { makeMember, makeUser, makeWorkspace } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { server } from "../../testing/server";
 
 describe("shell", () => {
 	it("has landmarks, one h1 and marks the current page", async () => {
@@ -105,5 +107,32 @@ describe("shell", () => {
 		await user.click(await screen.findByRole("option", { name: "Invitado" }));
 		await screen.findByRole("heading", { name: "Inicia sesión" });
 		expect(path()).toBe("/login?next=%2Fw%2Facme%2Fsettings%2Fmembers");
+	});
+
+	it("a slow screen change shows the loading mark after 300 ms, not before", async () => {
+		// An installation admin opens a space they do not belong to: the shell asks for it first.
+		const ana = makeUser({ isInstanceAdmin: true });
+		const other = makeWorkspace({ id: "w2", slug: "other", name: "Other" });
+		await renderApp("/w/other", {
+			db: {
+				users: [ana],
+				workspaces: [makeWorkspace(), other],
+				members: { w1: [makeMember(ana, "admin")], w2: [] },
+			},
+		});
+		server.use(
+			http.get("*/api/v1/workspaces/other", () => new Promise(() => {})),
+		);
+		const main = await screen.findByRole("main");
+		const started = performance.now();
+		expect(within(main).queryByRole("status", { name: "Cargando" })).toBeNull();
+		const mark = await within(main).findByRole(
+			"status",
+			{ name: "Cargando" },
+			{ timeout: 2000 },
+		);
+		expect(performance.now() - started).toBeGreaterThanOrEqual(250);
+		// The Ocicat mark, not the small spinner.
+		expect(mark.querySelectorAll("polygon")).toHaveLength(5);
 	});
 });

@@ -4,7 +4,7 @@ import { Navigate } from "react-router";
 import { fetchMe, queryKeys } from "../../api/queries";
 import { useT } from "../../i18n";
 import { readLastWorkspace } from "../../storage/lastWorkspace";
-import { Spinner } from "../../ui";
+import { LoadingArea, useDelayedLoader } from "../../ui";
 import { EmptyState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import styles from "./Shell.module.css";
@@ -20,15 +20,12 @@ export default function RootRedirect() {
 		refetchOnMount: "always",
 	});
 	useDocumentTitle(t("shell.noWorkspace.title"));
-	// The spinner is for arriving here (the fresh read above), not for every later refetch.
+	// The loading mark is for arriving here (the fresh read above), not for every later refetch.
 	const arriving = useRef(true);
 	if (!me.isFetching) arriving.current = false;
-	if (me.isFetching && arriving.current) {
-		return (
-			<div className={styles.loading}>
-				<Spinner size={20} />
-			</div>
-		);
+	const loader = useDelayedLoader(me.isFetching && arriving.current);
+	if (loader.blocking) {
+		return <LoadingArea visible={loader.visible} className={styles.loading} />;
 	}
 	const workspaces = me.data?.workspaces ?? [];
 	const last = readLastWorkspace();

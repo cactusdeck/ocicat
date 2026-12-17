@@ -26,7 +26,7 @@ import {
 	readLastWorkspace,
 	writeLastWorkspace,
 } from "../../storage/lastWorkspace";
-import { BrandMark, Button, Spinner } from "../../ui";
+import { BrandMark, Button, LoadingArea, useDelayedLoader } from "../../ui";
 import {
 	BoxIcon,
 	ChartIcon,
@@ -88,6 +88,8 @@ export default function Shell() {
 	const outsiderView = useWorkspace(requested, outsider);
 	const asInstanceAdmin = outsider && outsiderView.data !== undefined;
 	const checkingOutsider = outsider && outsiderView.isPending;
+	// Held until the mark has formed once it shows (and nothing while the check is quick).
+	const outsiderLoader = useDelayedLoader(checkingOutsider);
 	const missing =
 		Boolean(requested) && !found && !asInstanceAdmin && !checkingOutsider;
 	const navigate = useNavigate();
@@ -317,16 +319,21 @@ export default function Shell() {
 						<main id="main" className={styles.main} tabIndex={-1}>
 							<ConnectionNotice />
 							<LiveFocusKeeper />
-							{missing ? (
+							{outsiderLoader.blocking ? (
+								<MainLoading
+									visible={outsiderLoader.visible}
+									workspaceId={workspaceId}
+								/>
+							) : missing ? (
 								<NotFound />
-							) : checkingOutsider ? (
-								<MainLoading />
 							) : (
 								<>
 									{asInstanceAdmin && value.workspace ? (
 										<AsAdminBanner slug={value.workspace.slug} />
 									) : null}
-									<Suspense fallback={<MainLoading />}>
+									<Suspense
+										fallback={<MainLoading workspaceId={workspaceId} />}
+									>
 										<Outlet />
 									</Suspense>
 								</>
@@ -339,10 +346,22 @@ export default function Shell() {
 	);
 }
 
-function MainLoading() {
+/**
+ * The main area while a screen loads. A Suspense fallback leaves `visible` out: it only waits the
+ * delay (it is gone as soon as its chunk arrives, so it cannot be held).
+ */
+function MainLoading({
+	visible,
+	workspaceId,
+}: {
+	visible?: boolean;
+	workspaceId: string | undefined;
+}) {
 	return (
-		<div className={styles.loading}>
-			<Spinner size={20} />
-		</div>
+		<LoadingArea
+			visible={visible}
+			workspaceId={workspaceId}
+			className={styles.loading}
+		/>
 	);
 }

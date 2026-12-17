@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { useConfirmEmailVerification } from "../../api/auth";
 import { ApiError } from "../../api/client";
 import { useT } from "../../i18n";
-import { Button, Spinner } from "../../ui";
+import { Button, LoadingArea, useDelayedLoader } from "../../ui";
 import { FormError } from "../common/FormError";
 import { describeError } from "../common/validation";
 import { NOTIFICATION_SETTINGS } from "../settings/notificationsAnchor";
@@ -21,6 +21,8 @@ export default function VerifyEmailPage() {
 	const confirm = useConfirmEmailVerification();
 	const { mutate } = confirm;
 	const asked = useRef(false);
+	// Once the mark shows it stays until it has formed, then the answer replaces it.
+	const loader = useDelayedLoader(!confirm.isSuccess && !confirm.isError);
 
 	useEffect(() => {
 		// Once per page, also when React runs effects twice in development.
@@ -28,6 +30,14 @@ export default function VerifyEmailPage() {
 		asked.current = true;
 		mutate(token);
 	}, [mutate, token]);
+
+	if (loader.blocking) {
+		return (
+			<AuthLayout title={t("auth.verifyEmail.checking")}>
+				<LoadingArea visible={loader.visible} className={styles.checking} />
+			</AuthLayout>
+		);
+	}
 
 	if (confirm.isSuccess) {
 		return (
@@ -55,23 +65,14 @@ export default function VerifyEmailPage() {
 		);
 	}
 
-	if (confirm.isError) {
-		return (
-			<AuthLayout title={t("auth.verifyEmail.errorTitle")}>
-				<div className={styles.form}>
-					<FormError message={describeError(confirm.error).form} />
-					<Button variant="primary" onClick={() => mutate(token)}>
-						{t("common.retry")}
-					</Button>
-				</div>
-			</AuthLayout>
-		);
-	}
-
+	// Not loading, not done: it failed.
 	return (
-		<AuthLayout title={t("auth.verifyEmail.checking")}>
-			<div className={styles.center} aria-busy="true">
-				<Spinner size={20} />
+		<AuthLayout title={t("auth.verifyEmail.errorTitle")}>
+			<div className={styles.form}>
+				<FormError message={describeError(confirm.error).form} />
+				<Button variant="primary" onClick={() => mutate(token)}>
+					{t("common.retry")}
+				</Button>
 			</div>
 		</AuthLayout>
 	);

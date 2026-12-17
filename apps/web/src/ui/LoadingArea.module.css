@@ -1,4 +1,5 @@
-.area {
+/* No specificity: the caller's class (its own height or layout) wins. */
+:where(.area) {
 	display: grid;
 	place-items: center;
 	flex: 1;
