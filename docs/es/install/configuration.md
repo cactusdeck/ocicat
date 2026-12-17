@@ -235,6 +235,18 @@ Los fondos, bordes y textos grises toman un matiz suave del acento: un acento na
 
 Sin imagen, las pantallas de entrada quedan como siempre: la tarjeta centrada.
 
+## Animación de carga
+
+Cuando algo tarda en cargar (al abrir la app, al cambiar de pantalla, una tarea en el panel lateral), Ocicat muestra su gato armándose pieza a pieza con el color de acento. En **Administración → Apariencia**, el administrador de la instalación puede cambiarlo por una imagen propia, en **Animación de carga**, y verla moverse en la vista previa antes de guardar.
+
+- **Formato**: un GIF, WebP o PNG animado (APNG), o una imagen fija PNG, JPEG o WebP, de **hasta 1 MB** y de **hasta 8000 × 8000 píxeles** (en un GIF también cuenta cada fotograma). Se reconoce por su contenido, no por el nombre del archivo. SVG y Lottie no se aceptan. El GIF se acepta **solo aquí**: un GIF subido como animación de carga no puede elegirse como logo, favicon ni imagen de inicio de sesión.
+- **Cuándo se ve**: como el gato, solo si la carga dura más de 300 ms; una vez que aparece, se queda alrededor de un segundo, para que no parpadee.
+- **Por espacio**: cada espacio puede elegir la suya en **Ajustes → Apariencia**, o heredar la de la instalación («Usar los de la instalación» vuelve a heredarla). La de un espacio se ve en las cargas dentro de ese espacio. Al abrir la app, y en todas las pantallas antes de entrar, se ve siempre la de la instalación: la página ya la trae antes de que llegue el JavaScript.
+- **Menos movimiento**: si la persona pidió a su sistema reducir el movimiento, la animación no se reproduce: en su lugar se ve el logo quieto, con un pulso suave.
+- **Es pública**, como los logos: se sirve en `/brand/<id>` sin sesión. Viaja con los logos en las copias.
+
+Sin imagen, queda el gato.
+
 ## Solo para pruebas
 
 Estas dos variables existen para las pruebas automáticas de Ocicat (las e2e del correo), que no pueden esperar minutos. **No las pongas en una instalación de verdad**: sin ellas, Ocicat usa los valores pensados para el uso real. Si una no es un número entero válido, Ocicat no arranca y lo dice en una línea.

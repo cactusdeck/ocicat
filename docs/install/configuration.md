@@ -235,6 +235,18 @@ The backgrounds, borders and gray text take a soft shade of the accent, so an or
 
 Without an image, the entry screens stay as they were: the card centered.
 
+## Loading animation
+
+When something takes a while to load (opening the app, changing screens, a task in the side panel), Ocicat shows its cat assembling piece by piece in the accent color. In **Administration → Appearance**, the installation administrator can replace it with an image of their own, under **Loading animation**, and see it play in the preview before saving.
+
+- **Format**: an animated GIF, WebP or PNG (APNG), or a still PNG, JPEG or WebP, **up to 1 MB** and **up to 8000 × 8000 pixels** (for a GIF, each frame counts too). It is recognized by its content, not by the file name. SVG and Lottie are not accepted. GIF is accepted **only here**: a GIF uploaded as the loading animation cannot be chosen as a logo, the favicon or the sign-in image.
+- **When it shows**: like the cat, only when a load lasts more than 300 ms; once shown, it stays about a second, so it never flashes.
+- **Per workspace**: each workspace can choose its own in **Settings → Appearance**, or inherit the installation's (“Use the installation's” goes back to inheriting). A workspace's animation shows in the loads inside that workspace. Opening the app, and every screen before signing in, always show the installation's: before the JavaScript arrives, the page itself already carries it.
+- **Less motion**: if the person asked their system for reduced motion, the animation is not played: the still logo shows instead, pulsing gently.
+- **It is public**, like the logos: it is served at `/brand/<id>` without a session. It travels with the logos in backups.
+
+Without an image, the cat stays.
+
 ## For tests only
 
 These two variables exist for Ocicat's automated tests (the mail end-to-end ones), which cannot wait for minutes. **Do not set them on a real installation**: without them, Ocicat uses the values meant for real use. If one is not a valid integer, Ocicat does not start and says so in one line.

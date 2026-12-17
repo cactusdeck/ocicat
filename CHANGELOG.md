@@ -206,6 +206,10 @@ only add columns. After updating:
   It adds one column to the profile (`users.content_width`).
 - Appearance: the tint of the backgrounds now follows the accent color, and an option turns the
   tint off. Before, the backgrounds kept a fixed green hue whatever the accent.
+- Appearance: a loading animation of your own. In Administration > Appearance (and in each
+  space's Settings > Appearance, which may inherit it), an animated GIF, WebP or PNG of up to
+  1 MB replaces the cat while something loads; the page carries the installation's before the
+  JavaScript arrives. GIF is taken only there, never as a logo or favicon.
 - Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
   page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
   do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;
