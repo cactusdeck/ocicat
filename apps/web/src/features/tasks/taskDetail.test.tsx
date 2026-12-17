@@ -7,6 +7,7 @@ import {
 	makeTask,
 	makeUser,
 } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import {
 	expectNoA11yViolations,
 	renderApp,
@@ -423,6 +424,7 @@ describe("task detail", () => {
 	});
 
 	it("shows a guest everything but lets them change nothing", async () => {
+		keepMoreDetailsOpen();
 		await open({
 			...asGuest,
 			relations: [
@@ -498,6 +500,7 @@ describe("task detail", () => {
 	});
 
 	it("labels the task from the workspace labels", async () => {
+		keepMoreDetailsOpen();
 		const { db, user } = await open({
 			labels: [makeLabel({ id: "l1", name: "Bug" })],
 		});
@@ -509,6 +512,7 @@ describe("task detail", () => {
 	});
 
 	it("stops at 20 labels in the side panel and says why", async () => {
+		keepMoreDetailsOpen();
 		const many = Array.from({ length: 21 }, (_, i) =>
 			makeLabel({
 				id: `l${i}`,
@@ -578,6 +582,7 @@ describe("task detail", () => {
 	});
 
 	it("refreshes the old and the new parent when a task changes parent", async () => {
+		keepMoreDetailsOpen();
 		const { user, go, db } = await renderApp("/w/acme/t/PUL-1", {
 			db: {
 				tasks: [

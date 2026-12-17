@@ -8,10 +8,11 @@ import {
 	within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useDeleteTask, useRestoreTask } from "../../api/tasks";
 import { showActivity } from "../../testing/activityTab";
 import { makeEvent, makeTask, makeUser } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import { renderApp } from "../../testing/render";
 import { installFakeApi, installRealtime } from "../../testing/server";
 
@@ -74,6 +75,8 @@ afterEach(() => {
 });
 
 describe("type in the properties panel", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	it("shows the type and changes it", async () => {
 		const { db, user } = await open();
 		const select = await screen.findByRole("combobox", { name: "Tipo" });
@@ -115,6 +118,8 @@ describe("type in the properties panel", () => {
 });
 
 describe("epic in the properties panel", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	it("offers only the epics of the project, and 'Sin épica'", async () => {
 		const { user } = await open();
 		const trigger = await screen.findByRole("button", { name: /Épica/ });
@@ -271,6 +276,8 @@ describe("rows and cards", () => {
 });
 
 describe("a sub-task shows its parent's epic", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	/** PUL-6 is a sub-task of PUL-3 (a story of the epic PUL-2) with no epic of its own. */
 	const withChild = () => [
 		...tasks(),
@@ -453,6 +460,8 @@ describe("history lines", () => {
 });
 
 describe("an epic in the trash", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	const live = (op: "deleted" | "restored"): LiveEvent => ({
 		type: "task",
 		op,

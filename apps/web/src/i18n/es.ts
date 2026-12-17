@@ -815,6 +815,7 @@ const es = {
 	"task.createdBy": "Creada por {name}, {when}",
 	"task.unknownPerson": "Alguien del equipo",
 	"task.properties": "Propiedades",
+	"task.moreDetails": "Más detalles",
 	"task.subtasks": "Sub-tareas",
 	"task.subtasks.progress": "{done} de {total} terminadas",
 	"task.subtasks.add": "Añadir sub-tarea",

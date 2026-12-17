@@ -13,6 +13,7 @@ import {
 	makeTask,
 	makeUser,
 } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 import { ariaKeys, formatKeys } from "../../ui/shortcutKeys";
 import { SHORTCUTS, setShortcutsEnabled, shortcutsEnabled } from "./shortcuts";
@@ -357,6 +358,7 @@ describe("single-key shortcuts", () => {
 	});
 
 	it("the fields of a task show the key that reaches them and declare it", async () => {
+		keepMoreDetailsOpen();
 		const { user } = await open();
 		await user.click(
 			await screen.findByRole("link", { name: "Prepare the launch" }),

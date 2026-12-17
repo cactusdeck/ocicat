@@ -805,6 +805,7 @@ const en: Record<keyof typeof es, string> = {
 	"task.createdBy": "Created by {name}, {when}",
 	"task.unknownPerson": "Someone on the team",
 	"task.properties": "Properties",
+	"task.moreDetails": "More details",
 	"task.subtasks": "Sub-tasks",
 	"task.subtasks.progress": "{done} of {total} done",
 	"task.subtasks.add": "Add sub-task",

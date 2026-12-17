@@ -150,10 +150,6 @@
 	align-items: flex-start;
 	gap: var(--space-2);
 }
-/* Lined up with the properties above it. */
-.page .follow {
-	padding: 0 var(--space-4);
-}
 .followHint {
 	margin: 0;
 	color: var(--text-2);
@@ -382,11 +378,48 @@
 	padding: var(--space-2);
 }
 
-/* ---- properties ---- */
+/* ---- properties: the column beside the document ---- */
 .props {
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-5);
+	min-width: 0;
+}
+.primary,
+.more {
+	display: flex;
+	flex-direction: column;
 	gap: var(--space-4);
+	min-width: 0;
+}
+/* «Más detalles»: a quiet row that opens the rest, under a rule. */
+.moreToggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	width: 100%;
+	margin-top: var(--space-1);
+	padding: var(--space-3) 0 0;
+	border: 0;
+	border-top: 1px solid var(--border);
+	background: none;
+	color: var(--text-2);
+	font: inherit;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+}
+.moreToggle:hover {
+	color: var(--text);
+}
+.moreChevron {
+	flex: none;
+	transition: transform var(--duration) ease;
+}
+.moreToggle[aria-expanded="true"] .moreChevron {
+	transform: rotate(180deg);
 }
 .assignees {
 	display: flex;
@@ -490,9 +523,88 @@
 	}
 }
 
-/* Wraps one property for the shortcuts: it must not change the layout. */
+/* One property of the column (and the mark the shortcuts look for). */
 .property {
-	display: contents;
+	min-width: 0;
+}
+
+/*
+ * Narrow (the layout under 840 px): the column turns into a strip of compact controls under the
+ * title. The four main properties, «Más detalles» and «Seguir» flow as chips; their labels stay for
+ * the screen reader. Opened, the rest of the properties come below the strip with their labels.
+ */
+@container task-layout (max-width: 839.98px) {
+	.props {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.primary {
+		display: contents;
+	}
+	.primary > .property {
+		flex: none;
+		max-width: 100%;
+	}
+	.primary > .property label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.primary > .property :is(button, [role="combobox"]) {
+		width: auto;
+		max-width: 100%;
+		height: var(--control-h-sm);
+		font-size: var(--text-sm);
+	}
+	.moreToggle {
+		width: auto;
+		height: var(--control-h-sm);
+		margin: 0;
+		padding: 0 var(--space-2) 0 var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-1);
+		gap: var(--space-1);
+	}
+	.moreToggle:hover {
+		background: var(--surface-2);
+	}
+	.props .follow {
+		flex-direction: row;
+		align-items: center;
+	}
+	.props .followHint {
+		display: none;
+	}
+	/* The ★ of the main assignee waits with the rest, under «Más detalles». */
+	.assignees {
+		display: none;
+	}
+	.props[data-more="open"] .assignees {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		flex-basis: 100%;
+		order: 1;
+		gap: var(--space-1) var(--space-3);
+		margin: var(--space-2) 0 0;
+	}
+	.more {
+		display: grid;
+		flex-basis: 100%;
+		order: 2;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: var(--space-4);
+		margin-top: var(--space-2);
+	}
+	.created {
+		flex-basis: 100%;
+		order: 3;
+	}
 }
 
 /* ---- somebody else changed the task while a draft is open ---- */

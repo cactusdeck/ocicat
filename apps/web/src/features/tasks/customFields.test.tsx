@@ -1,6 +1,6 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { showActivity } from "../../testing/activityTab";
 import {
 	makeEvent,
@@ -9,6 +9,7 @@ import {
 	makeTask,
 	makeUser,
 } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 import { installRealtime } from "../../testing/server";
 
@@ -87,6 +88,8 @@ afterEach(() => {
 });
 
 describe("custom fields in the properties panel", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	it("shows a control for each kind with the task's values", async () => {
 		await open({
 			fieldValues: {
@@ -234,6 +237,8 @@ describe("custom fields in the properties panel", () => {
 });
 
 describe("a fields event from another tab", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	const fieldsEvent = (): LiveEvent => ({
 		type: "project",
 		op: "fields",

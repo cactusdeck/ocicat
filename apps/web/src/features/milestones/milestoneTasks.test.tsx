@@ -1,8 +1,9 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { showActivity } from "../../testing/activityTab";
 import { makeEvent, makeMilestone, makeUser } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 import { installRealtime } from "../../testing/server";
@@ -27,6 +28,8 @@ const optionNames = () =>
 	screen.getAllByRole("option").map((o) => o.textContent);
 
 describe("the Hito field of a task", () => {
+	beforeEach(keepMoreDetailsOpen);
+
 	it("offers the open milestones by date and none, and changes the task at once", async () => {
 		const { user, db } = await renderApp("/w/acme/t/PUL-6", {
 			db: milestoneDb(),
@@ -361,6 +364,7 @@ describe("live changes of milestones", () => {
 	});
 
 	it("moves a task in the open panel to its new milestone", async () => {
+		keepMoreDetailsOpen();
 		const rt = installRealtime();
 		const { db } = await renderApp("/w/acme/t/PUL-6", { db: milestoneDb() });
 		const field = await screen.findByRole("combobox", { name: "Hito" });

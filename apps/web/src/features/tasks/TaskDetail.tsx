@@ -293,20 +293,6 @@ export function TaskDetail({
 			/>
 		</>
 	);
-	const properties = (
-		<aside className={styles.side} aria-label={t("task.properties")}>
-			<TaskProperties
-				task={task}
-				project={project}
-				people={people ?? []}
-				labels={labelsQuery.data ?? []}
-				workspaceId={workspaceId}
-				readOnly={readOnly}
-				onChange={(patch) => void save(patch)}
-			/>
-		</aside>
-	);
-
 	// Following is reading: a guest or an archived project can follow too.
 	const follow = (
 		<div className={styles.follow}>
@@ -322,6 +308,21 @@ export function TaskDetail({
 				className={styles.followHint}
 			/>
 		</div>
+	);
+
+	const properties = (
+		<aside className={styles.side} aria-label={t("task.properties")}>
+			<TaskProperties
+				task={task}
+				project={project}
+				people={people ?? []}
+				labels={labelsQuery.data ?? []}
+				workspaceId={workspaceId}
+				readOnly={readOnly}
+				onChange={(patch) => void save(patch)}
+				followSlot={follow}
+			/>
+		</aside>
 	);
 
 	return (
@@ -414,7 +415,6 @@ export function TaskDetail({
 				<div className={styles.stack}>
 					{description}
 					{properties}
-					{follow}
 					{rest}
 				</div>
 			) : (
@@ -423,10 +423,7 @@ export function TaskDetail({
 						{description}
 						{rest}
 					</div>
-					<div className={styles.sideColumn}>
-						{properties}
-						{follow}
-					</div>
+					<div className={styles.sideColumn}>{properties}</div>
 				</div>
 			)}
 			<SaveAsTemplateDialog task={task} {...templateDialog.dialogProps} />
