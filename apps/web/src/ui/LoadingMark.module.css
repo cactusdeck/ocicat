@@ -56,6 +56,12 @@
 	animation: seal 1.8s infinite;
 }
 
+/* Every part starts this far into the loop: where the boot mark of index.html was (LoadingMark). */
+.mark,
+.mark * {
+	animation-delay: var(--loading-offset, 0ms);
+}
+
 @keyframes mark {
 	0%,
 	83.333% {

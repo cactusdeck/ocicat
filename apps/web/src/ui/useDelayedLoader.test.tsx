@@ -85,6 +85,62 @@ describe("useDelayedLoader", () => {
 	});
 });
 
+/** The boot mark of index.html, `elapsed` ms into its animation (delay included). */
+function bootMark(elapsed: number) {
+	const root = document.createElement("div");
+	root.id = "root";
+	root.innerHTML = "<div data-boot><svg data-boot-mark></svg></div>";
+	const mark = root.querySelector("[data-boot-mark]") as Element;
+	Object.assign(mark, { getAnimations: () => [{ currentTime: elapsed }] });
+	document.body.append(root);
+	return () => root.remove();
+}
+
+describe("useDelayedLoader taking over from the boot mark", () => {
+	it("already visible: shows at once and holds from when the boot mark appeared", () => {
+		// The boot mark appeared at 300 ms and has been up 800 ms: 100 ms of the hold are left.
+		const remove = bootMark(1100);
+		const { result, rerender } = setup(true);
+		remove();
+		expect(result.current).toEqual({ blocking: true, visible: true });
+		rerender({ loading: false });
+		advance(99);
+		expect(result.current).toEqual({ blocking: true, visible: true });
+		advance(1);
+		expect(result.current).toEqual({ blocking: false, visible: false });
+	});
+
+	it("not yet visible: waits only the rest of the delay", () => {
+		const remove = bootMark(200);
+		const { result } = setup(true);
+		remove();
+		expect(result.current.visible).toBe(false);
+		advance(99);
+		expect(result.current.visible).toBe(false);
+		advance(1);
+		expect(result.current).toEqual({ blocking: true, visible: true });
+	});
+
+	it("only the first wait is shortened", () => {
+		const remove = bootMark(200);
+		const { result, rerender } = setup(true);
+		remove();
+		rerender({ loading: false });
+		advance(1000);
+		rerender({ loading: true });
+		advance(299);
+		expect(result.current.visible).toBe(false);
+		advance(1);
+		expect(result.current.visible).toBe(true);
+	});
+
+	it("a loader that starts later ignores a boot mark that is no longer there", () => {
+		const { result } = setup(true);
+		advance(100);
+		expect(result.current.visible).toBe(false);
+	});
+});
+
 describe("LoadingArea", () => {
 	it("without visible, draws the mark only after 300 ms", () => {
 		render(<LoadingArea />);

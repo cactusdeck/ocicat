@@ -108,6 +108,24 @@ describe("LoadingMark", () => {
 		expect(seal).toHaveAttribute("fill", "var(--accent-contrast)");
 	});
 
+	it("starts at the moment of the loop the boot mark of index.html is at", () => {
+		const root = document.createElement("div");
+		root.innerHTML = "<svg data-boot-mark></svg>";
+		const boot = root.firstElementChild as Element;
+		// 300 ms of delay, then 2 loops and 500 ms.
+		Object.assign(boot, {
+			getAnimations: () => [{ currentTime: 300 + 3600 + 500 }],
+		});
+		document.body.append(root);
+		const { container } = render(<LoadingMark />);
+		root.remove();
+		const svg = container.querySelector("svg") as SVGSVGElement;
+		expect(svg.style.getPropertyValue("--loading-offset")).toBe("-500ms");
+		const { container: later } = render(<LoadingMark />);
+		const fresh = later.querySelector("svg") as SVGSVGElement;
+		expect(fresh.style.getPropertyValue("--loading-offset")).toBe("");
+	});
+
 	it("says it is loading, once", () => {
 		const { unmount } = render(<LoadingMark />);
 		expect(screen.getAllByRole("status")).toHaveLength(1);

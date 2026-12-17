@@ -1,5 +1,7 @@
+import { type CSSProperties, useState } from "react";
 import { useT } from "../i18n";
 import { OCICAT_CAT } from "./BrandMark";
+import { bootMarkElapsed } from "./bootMark";
 import styles from "./LoadingMark.module.css";
 
 /**
@@ -55,6 +57,17 @@ export function LoadingMark({
 	decorative = false,
 }: LoadingMarkProps) {
 	const t = useT();
+	// Taking over from the boot mark of index.html: start at the same moment of the loop.
+	const [offset] = useState(() => {
+		const elapsed = bootMarkElapsed();
+		return elapsed !== null && elapsed > LOADING_DELAY_MS
+			? Math.round((elapsed - LOADING_DELAY_MS) % LOADING_LOOP_MS)
+			: 0;
+	});
+	const style: CSSProperties & { "--loading-offset"?: string } = {
+		color: "var(--accent)",
+	};
+	if (offset > 0) style["--loading-offset"] = `${-offset}ms`;
 	const a11y = decorative
 		? ({ "aria-hidden": true } as const)
 		: ({ role: "status", "aria-label": t("ui.spinner.label") } as const);
@@ -62,7 +75,7 @@ export function LoadingMark({
 		<span className={styles.wrap} {...a11y}>
 			<svg
 				className={styles.mark}
-				style={{ color: "var(--accent)" }}
+				style={style}
 				width={size}
 				height={size}
 				viewBox="0 0 24 24"
