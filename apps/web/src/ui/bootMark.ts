@@ -17,3 +17,18 @@ export function bootMarkElapsed(): number | null {
 	}
 	return null;
 }
+
+/**
+ * The address of the installation's own animation `index.html` drew before the JavaScript, read
+ * once as the app starts (React replaces `#root`, and the image with it, on its first render): the
+ * loaders show it until `ocicat.json` says which one to show.
+ */
+const BOOT_CUSTOM_IMAGE =
+	typeof document === "undefined"
+		? null
+		: (document.querySelector("[data-boot-custom]")?.getAttribute("src") ??
+			null);
+
+export function bootCustomImage(): string | null {
+	return BOOT_CUSTOM_IMAGE;
+}

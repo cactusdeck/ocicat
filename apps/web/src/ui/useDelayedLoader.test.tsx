@@ -9,6 +9,7 @@ import {
 	vi,
 } from "vitest";
 import { activateLocale } from "../i18n";
+import { themedQueries } from "../testing/themedQueries";
 import { LoadingArea } from "./LoadingArea";
 import { useDelayedLoader } from "./useDelayedLoader";
 
@@ -160,7 +161,7 @@ describe("useDelayedLoader taking over from the boot mark", () => {
 
 describe("LoadingArea", () => {
 	it("without visible, draws the mark only after 300 ms", () => {
-		render(<LoadingArea />);
+		render(<LoadingArea />, { wrapper: themedQueries().wrapper });
 		expect(screen.queryByRole("status")).toBeNull();
 		advance(299);
 		expect(screen.queryByRole("status")).toBeNull();
@@ -171,7 +172,9 @@ describe("LoadingArea", () => {
 	});
 
 	it("with visible, follows it", () => {
-		const { rerender } = render(<LoadingArea visible={false} />);
+		const { rerender } = render(<LoadingArea visible={false} />, {
+			wrapper: themedQueries().wrapper,
+		});
 		advance(1000);
 		expect(screen.queryByRole("status")).toBeNull();
 		rerender(<LoadingArea visible />);

@@ -23,6 +23,7 @@ import { useFormErrors } from "../common/useFormErrors";
 import { validate } from "../common/validation";
 import { AccentField } from "./AccentField";
 import styles from "./Appearance.module.css";
+import { LoadingAnimationField } from "./LoadingAnimationField";
 import { LoginImageField } from "./LoginImageField";
 import { LogoField } from "./LogoField";
 import { PrioritiesField } from "./PrioritiesField";
@@ -37,6 +38,8 @@ interface Draft {
 	logoDarkId: string | null;
 	faviconId: string | null;
 	loginImageId: string | null;
+	/** null = the cat; in a space, the installation's animation. */
+	loadingAnimationId: string | null;
 	/** null = a space inherits the installation's choice. */
 	tintBackgrounds: boolean | null;
 	priorities: PrioritiesAppearance;
@@ -55,6 +58,8 @@ export type AppearanceScope =
 				accent: string;
 				tintBackgrounds: boolean;
 				logo: { light: string | null; dark: string | null };
+				/** The installation's loading animation (`/brand/<id>`), or null for the cat. */
+				loadingAnimation: string | null;
 				priorities: PrioritiesAppearance;
 			};
 	  };
@@ -66,6 +71,7 @@ const FIELDS = [
 	"logoDarkId",
 	"faviconId",
 	"loginImageId",
+	"loadingAnimationId",
 	"tintBackgrounds",
 	"priorities",
 	"weekStartsOn",
@@ -84,6 +90,7 @@ function draftOf(scope: AppearanceScope): Draft {
 		logoDarkId: scope.saved.logoDarkId,
 		faviconId: null,
 		loginImageId: null,
+		loadingAnimationId: scope.saved.loadingAnimationId,
 		tintBackgrounds: scope.saved.tintBackgrounds,
 		priorities: scope.inherited.priorities,
 		weekStartsOn: 1,
@@ -108,6 +115,8 @@ function changes(
 		patch.logoLightId = draft.logoLightId;
 	if (draft.logoDarkId !== saved.logoDarkId)
 		patch.logoDarkId = draft.logoDarkId;
+	if (draft.loadingAnimationId !== saved.loadingAnimationId)
+		patch.loadingAnimationId = draft.loadingAnimationId;
 	if (draft.tintBackgrounds !== saved.tintBackgrounds)
 		patch.tintBackgrounds = draft.tintBackgrounds;
 	if (scope.kind === "instance") {
@@ -346,6 +355,12 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 							onChange={(id) => set({ loginImageId: id })}
 							error={form.fieldErrors.loginImageId}
 						/>
+						<LoadingAnimationField
+							key={`loading-${epoch}`}
+							value={draft.loadingAnimationId}
+							onChange={(id) => set({ loadingAnimationId: id })}
+							error={form.fieldErrors.loadingAnimationId}
+						/>
 						<PrioritiesField
 							value={draft.priorities}
 							onChange={(priorities) => set({ priorities })}
@@ -370,30 +385,42 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 						</Field>
 					</>
 				) : (
-					<div>
-						<Button
-							disabled={
-								draft.accent === null &&
-								draft.tintBackgrounds === null &&
-								draft.logoLightId === null &&
-								draft.logoDarkId === null
-							}
-							onClick={() => {
-								set({
-									accent: null,
-									accentText: "",
-									tintBackgrounds: null,
-									logoLightId: null,
-									logoDarkId: null,
-								});
-								setEpoch((n) => n + 1);
-								// The button disables itself: keep the keyboard in the form.
-								form.formRef.current?.focus();
-							}}
-						>
-							{t("appearance.useInstance")}
-						</Button>
-					</div>
+					<>
+						<LoadingAnimationField
+							key={`loading-${epoch}`}
+							value={draft.loadingAnimationId}
+							onChange={(id) => set({ loadingAnimationId: id })}
+							workspaceId={scope.workspaceId}
+							inherited={scope.inherited.loadingAnimation}
+							error={form.fieldErrors.loadingAnimationId}
+						/>
+						<div>
+							<Button
+								disabled={
+									draft.accent === null &&
+									draft.tintBackgrounds === null &&
+									draft.logoLightId === null &&
+									draft.logoDarkId === null &&
+									draft.loadingAnimationId === null
+								}
+								onClick={() => {
+									set({
+										accent: null,
+										accentText: "",
+										tintBackgrounds: null,
+										logoLightId: null,
+										logoDarkId: null,
+										loadingAnimationId: null,
+									});
+									setEpoch((n) => n + 1);
+									// The button disables itself: keep the keyboard in the form.
+									form.formRef.current?.focus();
+								}}
+							>
+								{t("appearance.useInstance")}
+							</Button>
+						</div>
+					</>
 				)}
 				<div className={styles.formActions}>
 					<Button

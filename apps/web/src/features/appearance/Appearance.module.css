@@ -326,6 +326,17 @@
 	align-items: center;
 	gap: var(--space-3);
 }
+/* The loader in miniature, as a full area shows it: the mark (or the uploaded image) in the middle. */
+.loadingPreview {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 192px;
+	height: 108px;
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius-2);
+	background: var(--bg);
+}
 .loginImageNone {
 	color: var(--text-2);
 	font-size: var(--text-xs);

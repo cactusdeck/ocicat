@@ -179,6 +179,20 @@
 	}
 }
 
+/* An uploaded animation plays as it is, in a box a little larger than the mark (most carry a margin). */
+.custom {
+	display: block;
+	object-fit: contain;
+}
+/* Under reduced motion it is not played: the still brand mark (the logo, without the name), pulsing. */
+.still {
+	display: inline-flex;
+	animation: pulse 2.4s ease-in-out infinite;
+}
+.still [data-brand-text] {
+	display: none;
+}
+
 @keyframes pulse {
 	50% {
 		opacity: 0.55;
@@ -186,7 +200,8 @@
 }
 /* biome-ignore-start lint/complexity/noImportantStyles: must beat the global reduced-motion reset */
 @media (prefers-reduced-motion: reduce) {
-	.mark {
+	.mark,
+	.still {
 		animation: pulse 2.4s ease-in-out infinite !important;
 	}
 }

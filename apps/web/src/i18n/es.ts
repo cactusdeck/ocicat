@@ -1873,6 +1873,13 @@ const es = {
 	"appearance.loginImage.hint":
 		"PNG, JPEG o WebP, de hasta 2 MB y 8000 × 8000 píxeles. Se ve junto a la tarjeta en pantallas de 900 px o más. Es pública: una foto puede llevar dentro el lugar donde se hizo (EXIF); quítalo antes de subirla.",
 	"appearance.loginImage.tooBig": "El archivo pesa demasiado (máximo 2 MB)",
+	"appearance.loadingAnimation": "Animación de carga",
+	"appearance.loadingAnimation.hint":
+		"Se ve cuando algo tarda en cargar. Sube un GIF, WebP o PNG animado (o una imagen fija PNG, JPEG o WebP) de hasta 1 MB; SVG y Lottie no sirven. Sin imagen, se ve el gato que se arma con el color de acento. A quien pidió menos movimiento en su sistema le mostramos el logo quieto. Es pública, como los logos.",
+	"appearance.loadingAnimation.none": "Sin imagen: el gato animado",
+	"appearance.loadingAnimation.inherited": "Usa la de la instalación",
+	"appearance.loadingAnimation.tooBig": "El archivo pesa más de 1 MB",
+	"appearance.loadingAnimation.badType": "Usa un GIF, WebP, PNG o JPEG",
 	"appearance.logo.hint":
 		"PNG, JPEG o WebP, de hasta 512 KB y 8000 × 8000 píxeles.",
 	"appearance.logo.choose": "Elegir archivo",

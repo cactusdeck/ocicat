@@ -1,8 +1,10 @@
 import { type CSSProperties, useState } from "react";
+import { useOcicatJson, useWorkspaceTheme } from "../api/queries";
 import { useT } from "../i18n";
-import { OCICAT_CAT } from "./BrandMark";
-import { bootMarkElapsed } from "./bootMark";
+import { BrandMark, OCICAT_CAT } from "./BrandMark";
+import { bootCustomImage, bootMarkElapsed } from "./bootMark";
 import styles from "./LoadingMark.module.css";
+import { useReducedMotion } from "./useReducedMotion";
 
 /**
  * The Ocicat cat of `BrandMark` (`OCICAT_CAT`) cut into five pieces on the same 24-unit tile, in
@@ -44,21 +46,57 @@ const PIECE_CLASSES = [
 	styles.piece5,
 ];
 
+/** An uploaded animation is drawn this much larger than the mark: most carry their own margin. */
+export const LOADING_IMAGE_SCALE = 1.6;
+
 export interface LoadingMarkProps {
 	size?: number;
 	/** Hides it from assistive tech when the surrounding area already says it is busy. */
 	decorative?: boolean;
+	/** Inside a space: its own loading animation, else the installation's. */
+	workspaceId?: string | undefined;
+	/**
+	 * Shows this image instead of the theme's (a preview of a draft): a path, or null for the cat.
+	 * Left out, the theme decides.
+	 */
+	image?: string | null | undefined;
+}
+
+/**
+ * The installation's uploaded loading animation, or a space's own inside it (`/brand/<id>`, with
+ * the theme version as the boot page writes it, so the browser keeps one copy playing), or null.
+ * Until `ocicat.json` arrives, the one `index.html` drew before the JavaScript.
+ */
+function useLoadingAnimation(workspaceId: string | undefined): string | null {
+	const instance = useOcicatJson().data;
+	const workspace = useWorkspaceTheme(workspaceId).data;
+	const theme =
+		workspace && workspace.workspaceId === workspaceId
+			? workspace
+			: instance?.theme;
+	if (!theme) return bootCustomImage();
+	return theme.loadingAnimation
+		? `${theme.loadingAnimation}?v=${theme.version}`
+		: null;
 }
 
 /**
  * The loading animation: the tile appears in the accent color, then the cat unfolds on it piece by
  * piece, holds, fades and starts again. Under reduced motion it is the whole mark, gently pulsing.
+ * An installation or a space may replace it with an uploaded image (an animated GIF, WebP or PNG),
+ * which plays as it is; under reduced motion that one is not played: the still brand mark (the
+ * logo, or the cat) pulses in its place.
  */
 export function LoadingMark({
 	size = 40,
 	decorative = false,
+	workspaceId,
+	image,
 }: LoadingMarkProps) {
 	const t = useT();
+	const fromTheme = useLoadingAnimation(workspaceId);
+	const custom = image === undefined ? fromTheme : image;
+	const reduced = useReducedMotion();
 	// Taking over from the boot mark of index.html: start at the same moment of the loop.
 	const [offset] = useState(() => {
 		const elapsed = bootMarkElapsed();
@@ -73,6 +111,30 @@ export function LoadingMark({
 	const a11y = decorative
 		? ({ "aria-hidden": true } as const)
 		: ({ role: "status", "aria-label": t("ui.spinner.label") } as const);
+	if (custom) {
+		const box = Math.round(size * LOADING_IMAGE_SCALE);
+		return (
+			<span className={styles.wrap} {...a11y}>
+				{reduced ? (
+					<span className={styles.still} data-loading-still="">
+						<BrandMark
+							size={Math.round(size / 1.2)}
+							workspaceId={workspaceId}
+						/>
+					</span>
+				) : (
+					<img
+						className={styles.custom}
+						src={custom}
+						alt=""
+						width={box}
+						height={box}
+						data-loading-custom=""
+					/>
+				)}
+			</span>
+		);
+	}
 	return (
 		<span className={styles.wrap} {...a11y}>
 			<svg

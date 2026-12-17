@@ -15,7 +15,11 @@ export interface LoadingAreaProps {
 }
 
 /** A full-area box, busy, with the loading mark in its middle once it is due. */
-export function LoadingArea({ visible, className }: LoadingAreaProps) {
+export function LoadingArea({
+	visible,
+	workspaceId,
+	className,
+}: LoadingAreaProps) {
 	const own = useDelayedLoader(visible === undefined);
 	const show = visible ?? own.visible;
 	return (
@@ -23,7 +27,7 @@ export function LoadingArea({ visible, className }: LoadingAreaProps) {
 			className={className ? `${styles.area} ${className}` : styles.area}
 			aria-busy="true"
 		>
-			{show ? <LoadingMark size={40} /> : null}
+			{show ? <LoadingMark size={40} workspaceId={workspaceId} /> : null}
 		</div>
 	);
 }

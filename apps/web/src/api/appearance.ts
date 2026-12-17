@@ -107,8 +107,9 @@ export function useUpdateWorkspaceAppearance(ws: string) {
 }
 
 /**
- * Uploads an image for a logo or the favicon (`ws` = a workspace's, none = the installation's), or
- * with `purpose` "login" the installation's sign-in image (a bigger cap).
+ * Uploads an image for a logo or the favicon (`ws` = a workspace's, none = the installation's);
+ * with `purpose` "login" the installation's sign-in image (a bigger cap), with "loading" a loading
+ * animation (the installation's or the space's; 1 MB, may be a GIF).
  */
 export function useUploadBrandAsset(
 	ws?: string,
@@ -121,7 +122,7 @@ export function useUploadBrandAsset(
 		mutationFn: async (file: File) =>
 			checked(
 				await upload<BrandAssetDTO>(
-					purpose === "login" ? `${path}?purpose=login` : path,
+					purpose === "logo" ? path : `${path}?purpose=${purpose}`,
 					file,
 					file.name,
 				),

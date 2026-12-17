@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { activateLocale } from "../i18n";
+import { themedQueries } from "../testing/themedQueries";
 import { OCICAT_CAT } from "./BrandMark";
 import { LOADING_PIECES, LOADING_SEAL, LoadingMark } from "./LoadingMark";
 
@@ -106,7 +107,9 @@ describe("LoadingMark", () => {
 	});
 
 	it("draws the tile and the five pieces in the accent colors", () => {
-		const { container } = render(<LoadingMark />);
+		const { container } = render(<LoadingMark />, {
+			wrapper: themedQueries().wrapper,
+		});
 		const rects = container.querySelectorAll("rect");
 		expect(rects).toHaveLength(1);
 		const tile = rects[0] as SVGRectElement;
@@ -125,7 +128,9 @@ describe("LoadingMark", () => {
 		expect(LOADING_SEAL).toBe(
 			OCICAT_CAT.map((points) => `M${points}Z`).join(""),
 		);
-		const { container } = render(<LoadingMark />);
+		const { container } = render(<LoadingMark />, {
+			wrapper: themedQueries().wrapper,
+		});
 		const svg = container.querySelector("svg") as SVGSVGElement;
 		const seal = svg.lastElementChild;
 		expect(seal?.tagName).toBe("path");
@@ -142,23 +147,31 @@ describe("LoadingMark", () => {
 			getAnimations: () => [{ currentTime: 300 + 3600 + 500 }],
 		});
 		document.body.append(root);
-		const { container } = render(<LoadingMark />);
+		const { container } = render(<LoadingMark />, {
+			wrapper: themedQueries().wrapper,
+		});
 		root.remove();
 		const svg = container.querySelector("svg") as SVGSVGElement;
 		expect(svg.style.getPropertyValue("--loading-offset")).toBe("-500ms");
-		const { container: later } = render(<LoadingMark />);
+		const { container: later } = render(<LoadingMark />, {
+			wrapper: themedQueries().wrapper,
+		});
 		const fresh = later.querySelector("svg") as SVGSVGElement;
 		expect(fresh.style.getPropertyValue("--loading-offset")).toBe("");
 	});
 
 	it("says it is loading, once", () => {
-		const { unmount } = render(<LoadingMark />);
+		const { unmount } = render(<LoadingMark />, {
+			wrapper: themedQueries().wrapper,
+		});
 		expect(screen.getAllByRole("status")).toHaveLength(1);
 		expect(
 			screen.getByRole("status", { name: "Cargando" }),
 		).toBeInTheDocument();
 		unmount();
-		const { container } = render(<LoadingMark decorative />);
+		const { container } = render(<LoadingMark decorative />, {
+			wrapper: themedQueries().wrapper,
+		});
 		expect(screen.queryByRole("status")).toBeNull();
 		expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
 	});

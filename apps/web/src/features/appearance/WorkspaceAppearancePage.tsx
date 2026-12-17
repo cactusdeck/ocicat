@@ -47,6 +47,7 @@ export default function WorkspaceAppearancePage() {
 					accent: theme.accent,
 					tintBackgrounds: theme.tintBackgrounds,
 					logo: theme.logo,
+					loadingAnimation: theme.loadingAnimation,
 					priorities: theme.priorities,
 				},
 			}}

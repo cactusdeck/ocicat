@@ -1859,6 +1859,13 @@ const en: Record<keyof typeof es, string> = {
 	"appearance.loginImage.hint":
 		"PNG, JPEG or WebP, up to 2 MB and 8000 × 8000 pixels. Shown beside the card on screens 900 px or wider. It is public: a photo may carry where it was taken (EXIF); remove it before uploading.",
 	"appearance.loginImage.tooBig": "The file is too large (2 MB maximum)",
+	"appearance.loadingAnimation": "Loading animation",
+	"appearance.loadingAnimation.hint":
+		"Shown when something takes a while to load. Upload an animated GIF, WebP or PNG (or a still PNG, JPEG or WebP) up to 1 MB; SVG and Lottie are not accepted. Without one, the cat assembles in the accent color. People who asked their system for less motion see the still logo. It is public, like the logos.",
+	"appearance.loadingAnimation.none": "No image: the animated cat",
+	"appearance.loadingAnimation.inherited": "Uses the installation's",
+	"appearance.loadingAnimation.tooBig": "The file is over 1 MB",
+	"appearance.loadingAnimation.badType": "Use a GIF, WebP, PNG or JPEG",
 	"appearance.logo.hint":
 		"PNG, JPEG or WebP, up to 512 KB and 8000 × 8000 pixels.",
 	"appearance.logo.choose": "Choose a file",

@@ -523,7 +523,8 @@ describe("a space's appearance", () => {
 		);
 		// The empty dark field says so, rather than claiming the installation's logo.
 		expect(screen.getByText("Sin imagen")).toBeInTheDocument();
-		expect(screen.queryByText("Usa la de la instalación")).toBeNull();
+		// Only the loading animation (which this space does not set) says it inherits.
+		expect(screen.getAllByText("Usa la de la instalación")).toHaveLength(1);
 		// The server publishes the pair the same way.
 		box.focus();
 		await user.keyboard("{Control>}a{/Control}#aa3355");
@@ -540,7 +541,8 @@ describe("a space's appearance", () => {
 		expect(pane("dark").querySelector("img")?.getAttribute("src")).toBe(
 			"/brand/inst-dark",
 		);
-		expect(screen.getAllByText("Usa la de la instalación")).toHaveLength(2);
+		// Both logos, and the loading animation.
+		expect(screen.getAllByText("Usa la de la instalación")).toHaveLength(3);
 	});
 
 	it("saves its own accent and shows the space's colors to the rest of the app", async () => {

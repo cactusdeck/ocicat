@@ -1,11 +1,14 @@
 import {
 	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_MAX_BYTES_BY_PURPOSE,
 	BRAND_ASSET_PURPOSES,
-	BRAND_ASSET_TYPES,
 	BRAND_IMAGE_MAX_SIDE,
 	type BrandAssetDTO,
+	type BrandAssetPurpose,
+	brandAssetTypesFor,
 	type InstanceAppearance,
 	imageSize,
+	LOADING_ANIMATION_MAX_BYTES,
 	LOGIN_IMAGE_MAX_BYTES,
 	sniffImageType,
 	type UpdateInstanceAppearanceInput,
@@ -77,6 +80,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				own.accent === null &&
 				own.logoLightId === null &&
 				own.logoDarkId === null &&
+				own.loadingAnimationId === null &&
 				own.tintBackgrounds === null;
 			if (inherits) {
 				delete db.workspaceThemes[wsId];
@@ -87,6 +91,8 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				workspaceId: wsId,
 				accent: own.accent ?? db.theme.accent,
 				tintBackgrounds: own.tintBackgrounds ?? db.theme.tintBackgrounds,
+				loadingAnimation:
+					pathOf(own.loadingAnimationId) ?? db.theme.loadingAnimation,
 				// Logos go as a pair, like `buildTheme` on the server.
 				logo:
 					own.logoLightId === null && own.logoDarkId === null
@@ -103,7 +109,9 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 			"validation",
 			field === "loginImageId"
 				? "Esa imagen no existe o no es de la instalación"
-				: "Ese logo no existe o no es de este dueño",
+				: field === "loadingAnimationId"
+					? "Esa animación no existe o no es de este dueño"
+					: "Ese logo no existe o no es de este dueño",
 			{ field },
 		);
 	const ownsAssets = (
@@ -116,6 +124,19 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				id !== undefined &&
 				db.brandAssets[id]?.workspaceId !== owner,
 		)?.[0];
+	/** A GIF is only taken as the loading animation, as `assertAssetsOwnedBy` checks it. */
+	const gifElsewhere = (ids: Record<string, string | null | undefined>) =>
+		Object.entries(ids).find(
+			([field, id]) =>
+				id !== null &&
+				id !== undefined &&
+				field !== "loadingAnimationId" &&
+				db.brandAssets[id]?.contentType === "image/gif",
+		)?.[0];
+	const onlyForLoading = (field: string) =>
+		h.err(422, "validation", "Esa imagen solo sirve como animación de carga", {
+			field,
+		});
 	/**
 	 * The installation's fields, as `assertAssetsOwnedBy` checks them one by one: the owner, then
 	 * the size its field takes (a sign-in image is no logo).
@@ -125,15 +146,23 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 			if (id === null || id === undefined) continue;
 			const asset = db.brandAssets[id];
 			if (asset?.workspaceId !== null) return badAsset(field);
+			if (gifElsewhere({ [field]: id })) return onlyForLoading(field);
 			const login = field === "loginImageId";
-			const max = login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
+			const loading = field === "loadingAnimationId";
+			const max = login
+				? LOGIN_IMAGE_MAX_BYTES
+				: loading
+					? LOADING_ANIMATION_MAX_BYTES
+					: BRAND_ASSET_MAX_BYTES;
 			if ((asset.size ?? 0) > max)
 				return h.err(
 					422,
 					"validation",
 					login
 						? "La imagen supera el máximo de 2 MB"
-						: "Esa imagen supera el máximo de 512 KB de un logo",
+						: loading
+							? "La animación supera el máximo de 1 MB"
+							: "Esa imagen supera el máximo de 512 KB de un logo",
 					{ field, max },
 				);
 		}
@@ -143,9 +172,11 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 	/** `?purpose=` before the body, as the server: it picks the cap; a space has no sign-in image. */
 	const purposeOf = (request: Request, owner: string | null) => {
 		const asked = new URL(request.url).searchParams.get("purpose") ?? "logo";
-		const valid: readonly string[] = owner ? ["logo"] : BRAND_ASSET_PURPOSES;
+		const valid: readonly string[] = owner
+			? ["logo", "loading"]
+			: BRAND_ASSET_PURPOSES;
 		return valid.includes(asked)
-			? { purpose: asked }
+			? { purpose: asked as BrandAssetPurpose }
 			: {
 					reply: h.err(
 						422,
@@ -161,33 +192,33 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 	const upload = async (request: Request, owner: string | null) => {
 		const asked = purposeOf(request, owner);
 		if ("reply" in asked) return asked.reply;
-		const login = asked.purpose === "login";
+		const { purpose } = asked;
 		const data = new Uint8Array(await request.arrayBuffer());
 		const path = owner
 			? `/workspaces/${owner}/appearance/assets`
 			: "/admin/appearance/assets";
 		db.calls.push({
 			method: "POST",
-			path: login ? `${path}?purpose=login` : path,
+			path: purpose === "logo" ? path : `${path}?purpose=${purpose}`,
 			body: { size: data.byteLength },
 		});
 		if (data.byteLength === 0)
 			return h.err(422, "validation", "El archivo está vacío", {
 				field: "file",
 			});
-		if (
-			data.byteLength > (login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES)
-		)
+		if (data.byteLength > BRAND_ASSET_MAX_BYTES_BY_PURPOSE[purpose])
 			return h.err(413, "too_large", "La petición es demasiado grande");
 		const type = sniffImageType(data);
-		if (
-			type === null ||
-			!(BRAND_ASSET_TYPES as readonly string[]).includes(type)
-		)
-			return h.err(422, "validation", "El logo debe ser PNG, JPEG o WebP", {
-				field: "file",
-				valid: [...BRAND_ASSET_TYPES],
-			});
+		const types = brandAssetTypesFor(purpose);
+		if (type === null || !types.includes(type))
+			return h.err(
+				422,
+				"validation",
+				purpose === "loading"
+					? "La animación debe ser PNG, JPEG, WebP o GIF"
+					: "El logo debe ser PNG, JPEG o WebP",
+				{ field: "file", valid: [...types] },
+			);
 		// As the server: the size from the header, readable and at most 8000 × 8000.
 		const pixels = imageSize(data);
 		if (pixels === null)
@@ -214,7 +245,11 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				},
 			);
 		const id = h.id("brand");
-		db.brandAssets[id] = { workspaceId: owner, size: data.byteLength };
+		db.brandAssets[id] = {
+			workspaceId: owner,
+			size: data.byteLength,
+			contentType: type,
+		};
 		const asset: BrandAssetDTO = {
 			id,
 			url: `/brand/${id}`,
@@ -265,6 +300,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				logoDarkId: patch.logoDarkId,
 				faviconId: patch.faviconId,
 				loginImageId: patch.loginImageId,
+				loadingAnimationId: patch.loadingAnimationId,
 			});
 			if (refused) return refused;
 			if (patch.name !== undefined)
@@ -290,6 +326,10 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 					patch.loginImageId === undefined
 						? db.theme.loginImage
 						: pathOf(patch.loginImageId),
+				loadingAnimation:
+					patch.loadingAnimationId === undefined
+						? db.theme.loadingAnimation
+						: pathOf(patch.loadingAnimationId),
 				tintBackgrounds: patch.tintBackgrounds ?? db.theme.tintBackgrounds,
 				priorities: patch.priorities ?? db.theme.priorities,
 				weekStartsOn: patch.weekStartsOn ?? db.theme.weekStartsOn,
@@ -324,11 +364,15 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 					"PATCH",
 					request,
 				)) as UpdateWorkspaceAppearanceInput;
-				const field = ownsAssets(wsId, {
+				const ids = {
 					logoLightId: patch.logoLightId,
 					logoDarkId: patch.logoDarkId,
-				});
+					loadingAnimationId: patch.loadingAnimationId,
+				};
+				const field = ownsAssets(wsId, ids);
 				if (field) return badAsset(field);
+				const gif = gifElsewhere(ids);
+				if (gif) return onlyForLoading(gif);
 				db.workspaceAppearance[wsId] = { ...ownOf(wsId), ...patch };
 				publish();
 				return HttpResponse.json({
