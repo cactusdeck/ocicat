@@ -9,11 +9,11 @@ import {
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { focusHeading } from "../common/focusHeading";
 import { useShell } from "../shell/ShellContext";
+import { PEEK_PARAM } from "./sheetNavigation";
 import { TaskPeek } from "./TaskPeek";
 import { ROW_LINK } from "./useRowKeys";
 
-/** The address parameter that holds the reference of the task in the panel. */
-export const PEEK_PARAM = "peek";
+export { PEEK_PARAM };
 
 type OpenPeek = (ref: string, from: HTMLElement) => void;
 const PeekContext = createContext<OpenPeek | null>(null);

@@ -26,6 +26,7 @@ import { ProjectBadge } from "../projects/ProjectBadge";
 import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
+import { BackLink } from "./BackLink";
 import { DescriptionEditor } from "./DescriptionEditor";
 import { DevelopmentSection } from "./DevelopmentSection";
 import { useDraftGuard } from "./DraftChanged";
@@ -326,6 +327,7 @@ export function TaskDetail({
 	return (
 		<div className={peek ? styles.peek : styles.page}>
 			<div className={styles.top}>
+				{peek ? null : <BackLink task={task} />}
 				<Link
 					to={`/w/${slug}/p/${task.project.key}`}
 					className={styles.projectLink}

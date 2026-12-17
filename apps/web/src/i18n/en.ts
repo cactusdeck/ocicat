@@ -726,6 +726,7 @@ const en: Record<keyof typeof es, string> = {
 	"labels.deleteTitle": "Delete label {name}",
 	"labels.deleteHelp": "It will be removed from all tasks.",
 	"labels.deleted": "Label {name} deleted",
+	"task.back": "Back",
 	"task.surface": "How it opens",
 	"peek.openFull": "Open full page",
 	"presence.label": "Also here: {names}",

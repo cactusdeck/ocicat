@@ -210,6 +210,12 @@ only add columns. After updating:
   space's Settings > Appearance, which may inherit it), an animated GIF, WebP or PNG of up to
   1 MB replaces the cat while something loads; the page carries the installation's before the
   JavaScript arrives. GIF is taken only there, never as a logo or favicon.
+- Tasks: a task opens from a list or a board as a side panel (now wider) or as a centered window,
+  as each person chooses in Settings > Profile or from the switch in the task's header (it adds
+  `users.task_view` to the profile). The full page of a task has a «Volver» link back to where it
+  was opened, or to the project's board with the task open. The status, priority, cycle and
+  milestone selects show their icons, the people and label pickers show the chosen avatars and
+  colors, and the start and due dates share one Dates control.
 - Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
   page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
   do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;

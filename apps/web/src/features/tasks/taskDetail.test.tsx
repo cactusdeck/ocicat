@@ -734,3 +734,51 @@ describe("task detail", () => {
 		);
 	});
 });
+
+describe("the way back from the full task page", () => {
+	it("«Volver» goes back to the list with the sheet open when the page came from the sheet", async () => {
+		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: tasks() },
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const sheet = await screen.findByRole("dialog");
+		const full = await within(sheet).findByRole("link", {
+			name: "Abrir página completa",
+		});
+		await user.click(full);
+		await screen.findByRole("heading", {
+			level: 1,
+			name: "Prepare the launch",
+		});
+		expect(path()).toBe("/w/acme/t/PUL-1");
+		const back = screen.getByRole("link", { name: "Volver" });
+		await user.click(back);
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list?peek=PUL-1"));
+		expect(
+			await within(await screen.findByRole("dialog")).findByRole("heading", {
+				level: 2,
+				name: "Prepare the launch",
+			}),
+		).toBeInTheDocument();
+	});
+
+	it("from a deep link «Volver» goes to the project's board with the sheet open", async () => {
+		const { user, path } = await open();
+		await screen.findByRole("heading", {
+			level: 1,
+			name: "Prepare the launch",
+		});
+		const back = screen.getByRole("link", { name: "Volver" });
+		expect(back).toHaveAttribute("href", "/w/acme/p/PUL/board?peek=PUL-1");
+		await user.click(back);
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/board?peek=PUL-1"));
+		expect(
+			await within(await screen.findByRole("dialog")).findByRole("heading", {
+				level: 2,
+				name: "Prepare the launch",
+			}),
+		).toBeInTheDocument();
+	});
+});

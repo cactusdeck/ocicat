@@ -23,3 +23,8 @@ export const ExpandIcon = (p: IconProps) => (
 		<path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />
 	</Icon>
 );
+export const ArrowLeftIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M13 8H3M7 4L3 8l4 4" />
+	</Icon>
+);

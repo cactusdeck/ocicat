@@ -46,6 +46,24 @@
 .peek .top {
 	flex-wrap: wrap;
 }
+/* «← Volver», first in the page's top row. */
+.back {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	height: var(--control-h-sm);
+	padding: 0 var(--space-2) 0 var(--space-1);
+	margin-left: calc(-1 * var(--space-1));
+	border-radius: var(--radius-2);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	text-decoration: none;
+}
+.back:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
 .projectLink {
 	min-width: 0;
 	overflow: hidden;
