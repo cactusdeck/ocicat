@@ -656,6 +656,10 @@ const en: Record<keyof typeof es, string> = {
 		"Contained centers pages in a column; Full width uses all the space to the right of the sidebar.",
 	"contentWidth.contained": "Contained",
 	"contentWidth.full": "Full width",
+	"profile.taskView": "Open tasks in",
+	"profile.taskViewHint": "How a task opens from a list or a board.",
+	"taskView.drawer": "Side panel",
+	"taskView.modal": "Centered window",
 	"statuses.moved": "{name}: position {position} of {total}",
 	"statuses.help":
 		"Every category needs at least one status. Tasks of a deleted status move to another one you choose. You can also manage them on the board, with the “⋯” menu of each column.",

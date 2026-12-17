@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setContentWidth } from "../app/contentWidth";
 import { setDensity } from "../app/density";
+import { setTaskView } from "../app/taskView";
 import { useTheme } from "../app/theme";
 import { activateLocale } from "../i18n";
 import { readLastWorkspace, writeLastWorkspace } from "./lastWorkspace";
@@ -24,11 +25,12 @@ describe("browser storage keys", () => {
 		localStorage.clear();
 	});
 
-	it("keeps the theme, locale, density, content width and workspace under ocicat.theme, ocicat.locale, ocicat.density, ocicat.contentWidth and ocicat.workspace", async () => {
+	it("keeps the theme, locale, density, content width, task view and workspace under ocicat.theme, ocicat.locale, ocicat.density, ocicat.contentWidth, ocicat.taskView and ocicat.workspace", async () => {
 		const { result } = renderHook(() => useTheme());
 		act(() => result.current.setPref("dark"));
 		act(() => setDensity("compact"));
 		act(() => setContentWidth("full"));
+		act(() => setTaskView("modal"));
 		await activateLocale("es");
 		writeLastWorkspace("acme");
 		expect(
@@ -41,13 +43,14 @@ describe("browser storage keys", () => {
 			"ocicat.contentWidth": "full",
 			"ocicat.density": "compact",
 			"ocicat.locale": "es",
+			"ocicat.taskView": "modal",
 			"ocicat.theme": "dark",
 			"ocicat.workspace": "acme",
 		});
 		expect(readLastWorkspace()).toBe("acme");
 	});
 
-	it("theme-init.js reads the theme, density and content width under the same keys before the first paint", () => {
+	it("theme-init.js reads the theme, density, content width and task view under the same keys before the first paint", () => {
 		const init = readFileSync(
 			resolve(import.meta.dirname, "../../public/theme-init.js"),
 			"utf8",
@@ -58,6 +61,7 @@ describe("browser storage keys", () => {
 		expect(read.sort()).toEqual([
 			"ocicat.contentWidth",
 			"ocicat.density",
+			"ocicat.taskView",
 			"ocicat.theme",
 		]);
 	});

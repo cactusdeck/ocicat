@@ -28,4 +28,10 @@
 			contentWidth = "full";
 	} catch {}
 	document.documentElement.dataset.contentWidth = contentWidth;
+	// And how a task opens: a side panel or a centered window.
+	var taskView = "drawer";
+	try {
+		if (localStorage.getItem("ocicat.taskView") === "modal") taskView = "modal";
+	} catch {}
+	document.documentElement.dataset.taskView = taskView;
 })();

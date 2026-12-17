@@ -668,6 +668,11 @@ const es = {
 		"Ajustado centra las páginas en una columna; Ancho completo usa todo el espacio a la derecha de la barra lateral.",
 	"contentWidth.contained": "Ajustado",
 	"contentWidth.full": "Ancho completo",
+	"profile.taskView": "Abrir tareas en",
+	"profile.taskViewHint":
+		"Cómo se abre una tarea desde una lista o un tablero.",
+	"taskView.drawer": "Panel lateral",
+	"taskView.modal": "Ventana centrada",
 	"statuses.moved": "{name}: posición {position} de {total}",
 	"statuses.help":
 		"Cada categoría necesita al menos un estado. Las tareas de un estado que se elimina pasan a otro que elijas. También puedes gestionarlos en el tablero, con el menú «⋯» de cada columna.",

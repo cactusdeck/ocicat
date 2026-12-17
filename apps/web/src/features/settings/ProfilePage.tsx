@@ -17,6 +17,7 @@ import {
 } from "../../api/queries";
 import { type ContentWidth, useContentWidth } from "../../app/contentWidth";
 import { type Density, useDensity } from "../../app/density";
+import { type TaskView, useTaskView } from "../../app/taskView";
 import { useTheme } from "../../app/theme";
 import { type Locale, useLocale, useT } from "../../i18n";
 import { Button, Field, Input, Select, useToast } from "../../ui";
@@ -211,6 +212,7 @@ function PreferencesSection() {
 	const { pref, setPref } = useTheme();
 	const { density, setDensity } = useDensity();
 	const { contentWidth, setContentWidth } = useContentWidth();
+	const { taskView, setTaskView } = useTaskView();
 	const { locale, pending, setLocale } = useLocale();
 	const update = useUpdateProfile();
 	const failed = () =>
@@ -294,6 +296,24 @@ function PreferencesSection() {
 						options={[
 							{ value: "contained", label: t("contentWidth.contained") },
 							{ value: "full", label: t("contentWidth.full") },
+						]}
+					/>
+				</Field>
+				<Field label={t("profile.taskView")} hint={t("profile.taskViewHint")}>
+					<Select
+						value={taskView}
+						onValueChange={(value) => {
+							const before = taskView;
+							setTaskView(value as TaskView);
+							// Like the content width: a failed save puts the choice back.
+							update.mutateAsync({ taskView: value as TaskView }).catch(() => {
+								setTaskView(before);
+								failed();
+							});
+						}}
+						options={[
+							{ value: "drawer", label: t("taskView.drawer") },
+							{ value: "modal", label: t("taskView.modal") },
 						]}
 					/>
 				</Field>
