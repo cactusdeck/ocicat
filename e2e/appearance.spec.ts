@@ -61,6 +61,7 @@ interface PublicTheme {
 	version: number;
 	logo: { light: string | null; dark: string | null };
 	loginImage: string | null;
+	loadingAnimation: string | null;
 }
 
 async function publicJson(api: Api) {
@@ -88,6 +89,7 @@ async function restoreDefaults(
 			logoLightId: null,
 			logoDarkId: null,
 			loginImageId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: true,
 			priorities: DEFAULT_PRIORITY_APPEARANCE,
 		});
@@ -95,6 +97,7 @@ async function restoreDefaults(
 			accent: null,
 			logoLightId: null,
 			logoDarkId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: null,
 		});
 	} finally {
@@ -807,6 +810,142 @@ test("the sign-in image: uploaded here, beside the card at 1,280 px after signin
 			await restoreDefaults(playwright, origin);
 		} finally {
 			for (const context of opened) await context.close();
+			await ada.context.close();
+		}
+	}
+});
+
+/**
+ * A two-frame 2 × 2 GIF89a that loops (black, then white), written byte by byte. Each frame's
+ * pixels are LZW codes of 3 bits (minimum code size 2): clear, the color, four times, then the end.
+ */
+function animatedGif(): Buffer {
+	const LZW = {
+		black: [0x04, 0x41, 0x10, 0x05],
+		white: [0x0c, 0xc3, 0x30, 0x05],
+	};
+	const control = [0x21, 0xf9, 4, 0, 20, 0, 0, 0]; // 20 cs per frame
+	const descriptor = [0x2c, 0, 0, 0, 0, 2, 0, 2, 0, 0]; // 2 × 2 at 0,0
+	const frame = (pixels: number[]) => [
+		...control,
+		...descriptor,
+		2,
+		pixels.length,
+		...pixels,
+		0,
+	];
+	const header = [...Buffer.from("GIF89a", "ascii"), 2, 0, 2, 0, 0x80, 0, 0];
+	const colors = [0, 0, 0, 0xff, 0xff, 0xff];
+	const loop = [
+		0x21,
+		0xff,
+		11,
+		...Buffer.from("NETSCAPE2.0", "ascii"),
+		3,
+		1,
+		0,
+		0,
+		0,
+	];
+	return Buffer.from([
+		...header,
+		...colors,
+		...loop,
+		...frame(LZW.black),
+		...frame(LZW.white),
+		0x3b,
+	]);
+}
+
+test("a custom loading animation: uploaded for the installation, in index.html before JS, overridden in a space and inherited again", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const page = ada.page;
+	const field = () =>
+		page.getByLabel(t("appearance.loadingAnimation"), { exact: true });
+	const save = async () => {
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }).last(),
+		).toBeVisible();
+	};
+	const preview = page.locator("[data-loading-preview] img");
+	try {
+		await page.goto("/admin/appearance");
+		await field().setInputFiles({
+			name: "spinner.gif",
+			mimeType: "image/gif",
+			buffer: animatedGif(),
+		});
+		await expect(preview).toHaveAttribute("src", /^\/brand\/[\w-]+$/);
+		await save();
+
+		const reader = await openApi(playwright, origin);
+		let installation = "";
+		try {
+			const { theme } = await publicJson(reader);
+			installation = theme.loadingAnimation ?? "";
+			expect(installation).toMatch(/^\/brand\/[\w-]+$/);
+			// Served without a session, as a GIF.
+			const image = await reader.request.get(installation);
+			expect(image.ok()).toBe(true);
+			expect(image.headers()["content-type"]).toBe("image/gif");
+			// The page carries it before the JavaScript, with the theme's version.
+			const html = await (await reader.request.get("/")).text();
+			expect(html).toContain(
+				`<img data-boot-custom src="${installation}?v=${theme.version}"`,
+			);
+			// A GIF is no logo.
+			const asLogo = await reader.request.patch("/api/v1/admin/appearance", {
+				data: { logoLightId: installation.slice("/brand/".length) },
+			});
+			expect(asLogo.ok()).toBe(false);
+		} finally {
+			await reader.dispose();
+		}
+
+		// A space sets its own, and its theme carries it.
+		await page.goto(`/w/${slug}/settings/appearance`);
+		await expect(preview).toHaveAttribute("src", installation);
+		await field().setInputFiles({
+			name: "own.gif",
+			mimeType: "image/gif",
+			buffer: animatedGif(),
+		});
+		await expect(preview).not.toHaveAttribute("src", installation);
+		await save();
+		const admin = await openApi(playwright, origin);
+		try {
+			await admin.post("/auth/login", {
+				email: ADMIN.email,
+				password: PASSWORD,
+			});
+			const own = await admin.get<PublicTheme>(`/workspaces/${slug}/theme`);
+			expect(own.loadingAnimation).toMatch(/^\/brand\/[\w-]+$/);
+			expect(own.loadingAnimation).not.toBe(installation);
+			// Never the space's before sign-in.
+			const html = await (await admin.request.get("/")).text();
+			expect(html).not.toContain(own.loadingAnimation ?? "");
+
+			// «Use the installation's» goes back to inheriting it.
+			await page
+				.getByRole("button", { name: t("appearance.useInstance") })
+				.click();
+			await expect(preview).toHaveAttribute("src", installation);
+			await save();
+			const back = await admin.get<PublicTheme>(`/workspaces/${slug}/theme`);
+			expect(back.loadingAnimation).toBe(installation);
+		} finally {
+			await admin.dispose();
+		}
+	} finally {
+		try {
+			await restoreDefaults(playwright, origin);
+		} finally {
 			await ada.context.close();
 		}
 	}
