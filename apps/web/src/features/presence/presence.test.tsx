@@ -313,9 +313,9 @@ describe("fix round 1", () => {
 		expect(reads().length).toBe(after);
 	});
 
-	it("the ring around an avatar in the side panel is the panel's color", () => {
+	it("the ring around an avatar in the task sheet is the sheet's color", () => {
 		const css = readFileSync(
-			join(import.meta.dirname, "../tasks/TaskPeek.module.css"),
+			join(import.meta.dirname, "../tasks/TaskSurface.module.css"),
 			"utf8",
 		);
 		expect(css).toMatch(/--presence-ring:\s*var\(--bg-elevated\)/);
