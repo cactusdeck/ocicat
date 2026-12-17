@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LOADING_PIECES } from "../ui/LoadingMark";
+import { LOADING_PIECES, LOADING_SEAL } from "../ui/LoadingMark";
 
 const pages = {
 	web: resolve(import.meta.dirname, "../../index.html"),
@@ -32,6 +32,7 @@ describe.each(Object.entries(pages))("the boot loader of %s", (_name, path) => {
 				p.getAttribute("points"),
 			),
 		).toEqual([...LOADING_PIECES]);
+		expect(mark?.lastElementChild?.getAttribute("d")).toBe(LOADING_SEAL);
 	});
 
 	it("the boot loader respects reduced motion", () => {

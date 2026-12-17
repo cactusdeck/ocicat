@@ -1,7 +1,8 @@
 /*
  * One loop is 1.8 s (LOADING_LOOP_MS): the tile grows in (0–150 ms), the five pieces unfold from
  * their own center, 120 ms apart and 240 ms each (150–870 ms), the whole mark holds, then fades
- * (1500–1800 ms). `animation-delay` only delays the first iteration, so each piece has its own
+ * (1500–1800 ms). The seal (the cat in one piece) covers the seams from the moment the last piece
+ * lands (870 ms). `animation-delay` only delays the first iteration, so each piece has its own
  * keyframes over the whole loop. The resting style is the finished mark: under the global
  * reduced-motion reset the animations end at once and leave it whole.
  */
@@ -49,6 +50,10 @@
 .piece5 {
 	--turn: -18deg;
 	animation: piece5 1.8s infinite;
+}
+
+.seal {
+	animation: seal 1.8s infinite;
 }
 
 @keyframes mark {
@@ -138,6 +143,17 @@
 	100% {
 		opacity: 1;
 		transform: none;
+	}
+}
+
+@keyframes seal {
+	0% {
+		opacity: 0;
+		animation-timing-function: step-end;
+	}
+	48.333%,
+	100% {
+		opacity: 1;
 	}
 }
 

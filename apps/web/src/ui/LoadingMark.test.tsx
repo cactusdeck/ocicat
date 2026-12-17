@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { activateLocale } from "../i18n";
 import { OCICAT_CAT } from "./BrandMark";
-import { LOADING_PIECES, LoadingMark } from "./LoadingMark";
+import { LOADING_PIECES, LOADING_SEAL, LoadingMark } from "./LoadingMark";
 
 beforeAll(() => activateLocale("es"));
 
@@ -94,6 +94,18 @@ describe("LoadingMark", () => {
 		]);
 		for (const p of polygons)
 			expect(p).toHaveAttribute("fill", "var(--accent-contrast)");
+	});
+
+	it("seals the finished mark with the brand mark in one shape, over the pieces", () => {
+		expect(LOADING_SEAL).toBe(
+			OCICAT_CAT.map((points) => `M${points}Z`).join(""),
+		);
+		const { container } = render(<LoadingMark />);
+		const svg = container.querySelector("svg") as SVGSVGElement;
+		const seal = svg.lastElementChild;
+		expect(seal?.tagName).toBe("path");
+		expect(seal).toHaveAttribute("d", LOADING_SEAL);
+		expect(seal).toHaveAttribute("fill", "var(--accent-contrast)");
 	});
 
 	it("says it is loading, once", () => {

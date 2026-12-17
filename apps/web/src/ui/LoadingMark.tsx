@@ -1,4 +1,5 @@
 import { useT } from "../i18n";
+import { OCICAT_CAT } from "./BrandMark";
 import styles from "./LoadingMark.module.css";
 
 /**
@@ -24,6 +25,12 @@ export const LOADING_DELAY_MS = 300;
 export const LOADING_ASSEMBLY_MS = 900;
 /** One loop: tile, five pieces, a hold on the whole mark, a fade (LoadingMark.module.css). */
 export const LOADING_LOOP_MS = 1800;
+
+/**
+ * The whole cat as one shape, laid over the pieces once the last one has landed: touching pieces
+ * leave hairline seams where their anti-aliased edges meet, the held mark has none.
+ */
+export const LOADING_SEAL = OCICAT_CAT.map((points) => `M${points}Z`).join("");
 
 const PIECE_CLASSES = [
 	styles.piece1,
@@ -78,6 +85,11 @@ export function LoadingMark({
 						fill="var(--accent-contrast)"
 					/>
 				))}
+				<path
+					className={styles.seal}
+					d={LOADING_SEAL}
+					fill="var(--accent-contrast)"
+				/>
 			</svg>
 		</span>
 	);
