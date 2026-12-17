@@ -32,6 +32,8 @@ export const users = sqliteTable(
 		density: text("density").notNull().default("comfortable"),
 		/** `contained` or `full`: whether pages sit in a column or use all the width. */
 		contentWidth: text("content_width").notNull().default("contained"),
+		/** `drawer` or `modal`: how a task opens from a list or a board. */
+		taskView: text("task_view").notNull().default("drawer"),
 		isInstanceAdmin: integer("is_instance_admin", {
 			mode: "boolean",
 		}).notNull(),

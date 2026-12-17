@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `task_view` text DEFAULT 'drawer' NOT NULL;

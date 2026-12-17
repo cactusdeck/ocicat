@@ -141,6 +141,7 @@ export async function setup(
 				theme: "system",
 				density: "comfortable",
 				contentWidth: "contained",
+				taskView: "drawer",
 				isInstanceAdmin: true,
 				createdAt: now,
 				disabledAt: null,

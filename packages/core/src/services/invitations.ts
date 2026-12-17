@@ -568,6 +568,7 @@ export async function createUserFromInvitation(
 		theme: "system",
 		density: "comfortable",
 		contentWidth: "contained",
+		taskView: "drawer",
 		isInstanceAdmin: false,
 		createdAt: ctx.now(),
 		disabledAt: null,

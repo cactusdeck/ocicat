@@ -239,6 +239,7 @@ export async function createAgent(
 			theme: admin?.theme ?? "system",
 			density: "comfortable",
 			contentWidth: "contained",
+			taskView: "drawer",
 			isInstanceAdmin: false,
 			createdAt: now,
 			disabledAt: null,

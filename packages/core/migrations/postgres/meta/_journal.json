@@ -43,6 +43,13 @@
       "when": 1797429001740,
       "tag": "0005_token_issuer",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797517568584,
+      "tag": "0006_user_task_view",
+      "breakpoints": true
     }
   ]
 }

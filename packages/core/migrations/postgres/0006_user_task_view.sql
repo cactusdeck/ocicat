@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "task_view" text COLLATE "C" DEFAULT 'drawer' NOT NULL;

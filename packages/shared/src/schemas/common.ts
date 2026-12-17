@@ -18,6 +18,11 @@ export const CONTENT_WIDTHS = ["contained", "full"] as const;
 export const ContentWidth = z.enum(CONTENT_WIDTHS);
 export type ContentWidth = z.infer<typeof ContentWidth>;
 
+/** How a task opens from a list or a board: a side panel or a centered window. */
+export const TASK_VIEWS = ["drawer", "modal"] as const;
+export const TaskView = z.enum(TASK_VIEWS);
+export type TaskView = z.infer<typeof TaskView>;
+
 export const Email = z.string().transform(normalizeEmail).pipe(z.email());
 export const Password = z.string().min(10).max(128);
 

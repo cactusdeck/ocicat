@@ -214,6 +214,7 @@ describe("DTO schemas", () => {
 			theme: "system",
 			density: "comfortable",
 			contentWidth: "contained",
+			taskView: "drawer",
 			isInstanceAdmin: true,
 			disabled: false,
 			emailVerified: true,

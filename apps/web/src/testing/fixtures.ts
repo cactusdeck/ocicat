@@ -37,6 +37,7 @@ export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 		theme: "system",
 		density: "comfortable",
 		contentWidth: "contained",
+		taskView: "drawer",
 		isInstanceAdmin: false,
 		disabled: false,
 		emailVerified: true,

@@ -9,6 +9,7 @@ import {
 	Password,
 	PersonName,
 	Role,
+	TaskView,
 	ThemePref,
 	WorkspaceName,
 } from "./common";
@@ -40,6 +41,7 @@ export const UpdateProfileInput = z.object({
 	theme: ThemePref.optional(),
 	density: Density.optional(),
 	contentWidth: ContentWidth.optional(),
+	taskView: TaskView.optional(),
 	notifyPrefs: NotifyPrefsPatch.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;

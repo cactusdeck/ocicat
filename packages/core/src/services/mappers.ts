@@ -38,6 +38,7 @@ export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 		theme: row.theme as UserDTO["theme"],
 		density: row.density as UserDTO["density"],
 		contentWidth: row.contentWidth as UserDTO["contentWidth"],
+		taskView: row.taskView as UserDTO["taskView"],
 		isInstanceAdmin: row.isInstanceAdmin,
 		disabled: row.disabledAt !== null,
 		emailVerified: row.emailVerifiedAt !== null,

@@ -127,6 +127,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0030_token_issuer",
 		"sql": "ALTER TABLE `api_tokens` ADD `created_by` text REFERENCES users(id) ON DELETE cascade;"
+	},
+	{
+		"tag": "0031_user_task_view",
+		"sql": "ALTER TABLE `users` ADD `task_view` text DEFAULT 'drawer' NOT NULL;"
 	}
 ],
 	postgres: [
@@ -253,6 +257,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0030_token_issuer",
 		"sql": "ALTER TABLE \"api_tokens\" ADD COLUMN \"created_by\" text COLLATE \"C\";--> statement-breakpoint\nALTER TABLE \"api_tokens\" ADD CONSTRAINT \"api_tokens_created_by_users_id_fk\" FOREIGN KEY (\"created_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;"
+	},
+	{
+		"tag": "0031_user_task_view",
+		"sql": "ALTER TABLE \"users\" ADD COLUMN \"task_view\" text COLLATE \"C\" DEFAULT 'drawer' NOT NULL;"
 	}
 ],
 };
