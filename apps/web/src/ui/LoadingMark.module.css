@@ -1,0 +1,155 @@
+/*
+ * One loop is 1.8 s (LOADING_LOOP_MS): the tile grows in (0–150 ms), the five pieces unfold from
+ * their own center, 120 ms apart and 240 ms each (150–870 ms), the whole mark holds, then fades
+ * (1500–1800 ms). `animation-delay` only delays the first iteration, so each piece has its own
+ * keyframes over the whole loop. The resting style is the finished mark: under the global
+ * reduced-motion reset the animations end at once and leave it whole.
+ */
+.wrap {
+	display: inline-flex;
+	flex: none;
+}
+.mark {
+	display: block;
+	overflow: visible;
+	animation: mark 1.8s infinite;
+}
+.tile,
+.piece {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+.tile {
+	animation: tile 1.8s infinite;
+}
+.piece {
+	/* Each piece turns in from its own side, mirrored left and right. */
+	--turn: 0deg;
+	/* A hairline in the piece's own color closes the anti-aliased seams between touching pieces. */
+	stroke: var(--accent-contrast);
+	stroke-width: 0.6px;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+.piece1 {
+	--turn: -24deg;
+	animation: piece1 1.8s infinite;
+}
+.piece2 {
+	--turn: 24deg;
+	animation: piece2 1.8s infinite;
+}
+.piece3 {
+	animation: piece3 1.8s infinite;
+}
+.piece4 {
+	--turn: 18deg;
+	animation: piece4 1.8s infinite;
+}
+.piece5 {
+	--turn: -18deg;
+	animation: piece5 1.8s infinite;
+}
+
+@keyframes mark {
+	0%,
+	83.333% {
+		opacity: 1;
+		transform: none;
+		animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(0.94);
+	}
+}
+@keyframes tile {
+	0% {
+		opacity: 0;
+		transform: scale(0.72);
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	8.333%,
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes piece1 {
+	0%,
+	8.333% {
+		opacity: 0;
+		transform: scale(0.35) rotate(var(--turn));
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	21.667%,
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes piece2 {
+	0%,
+	15% {
+		opacity: 0;
+		transform: scale(0.35) rotate(var(--turn));
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	28.333%,
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes piece3 {
+	0%,
+	21.667% {
+		opacity: 0;
+		transform: scale(0.35) rotate(var(--turn));
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	35%,
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes piece4 {
+	0%,
+	28.333% {
+		opacity: 0;
+		transform: scale(0.35) rotate(var(--turn));
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	41.667%,
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes piece5 {
+	0%,
+	35% {
+		opacity: 0;
+		transform: scale(0.35) rotate(var(--turn));
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	48.333%,
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pulse {
+	50% {
+		opacity: 0.55;
+	}
+}
+/* biome-ignore-start lint/complexity/noImportantStyles: must beat the global reduced-motion reset */
+@media (prefers-reduced-motion: reduce) {
+	.mark {
+		animation: pulse 2.4s ease-in-out infinite !important;
+	}
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: the whole mark pulses instead of assembling */
