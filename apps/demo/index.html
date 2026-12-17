@@ -30,10 +30,12 @@
 			@keyframes boot-p4 { 0%, 28.333% { opacity: 0; transform: scale(0.35) rotate(var(--turn)); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); } 41.667%, 100% { opacity: 1; transform: none; } }
 			@keyframes boot-p5 { 0%, 35% { opacity: 0; transform: scale(0.35) rotate(var(--turn)); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); } 48.333%, 100% { opacity: 1; transform: none; } }
 			@keyframes boot-pulse { 50% { opacity: 0.55; } }
+			/* biome-ignore-start lint/complexity/noImportantStyles: must beat the app's global reduced-motion reset */
 			@media (prefers-reduced-motion: reduce) {
 				.boot rect, .boot polygon { animation: none !important; }
 				.boot svg { animation: boot-pulse 2.4s ease-in-out 0.3s infinite !important; }
 			}
+			/* biome-ignore-end lint/complexity/noImportantStyles: the whole mark pulses instead of assembling */
 		</style>
 	</head>
 	<body>
