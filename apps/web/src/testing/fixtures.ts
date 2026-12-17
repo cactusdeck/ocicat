@@ -128,6 +128,7 @@ export function makeTheme({
 		logo: { light: null, dark: null },
 		favicon: null,
 		loginImage: null,
+		loadingAnimation: null,
 		priorities: DEFAULT_PRIORITY_APPEARANCE,
 		weekStartsOn: 1,
 		...over,

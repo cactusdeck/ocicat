@@ -1,14 +1,16 @@
 import {
 	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_MAX_BYTES_BY_PURPOSE,
 	BRAND_ASSET_PURPOSES,
-	BRAND_ASSET_TYPES,
 	BRAND_IMAGE_MAX_SIDE,
 	type BrandAssetDTO,
 	type BrandAssetPurpose,
+	brandAssetTypesFor,
 	DEFAULT_ACCENT,
 	DEFAULT_PRIORITY_APPEARANCE,
 	InstanceAppearance,
 	imageSize,
+	LOADING_ANIMATION_MAX_BYTES,
 	LOGIN_IMAGE_MAX_BYTES,
 	OcicatError,
 	resolveTheme,
@@ -32,14 +34,17 @@ import { parseInput } from "./validate";
 
 /**
  * Everything but the name, which lives in its own `instance_name` setting. The
- * sign-in image and the background tint came later: a value stored before them
- * reads as no image and tinted backgrounds (what it looked like). The defaults
+ * sign-in image, the background tint and the loading animation came later: a
+ * value stored before them reads as no image, tinted backgrounds and the Ocicat
+ * cat (what it looked like). The defaults
  * live only on this reading side; the update input has none, or a partial save
  * would fill them in and undo what was chosen.
  */
 const StoredInstanceAppearance = InstanceAppearance.omit({ name: true }).extend(
 	{
 		loginImageId: InstanceAppearance.shape.loginImageId.default(null),
+		loadingAnimationId:
+			InstanceAppearance.shape.loadingAnimationId.default(null),
 		tintBackgrounds: InstanceAppearance.shape.tintBackgrounds.default(true),
 	},
 );
@@ -53,13 +58,16 @@ const DEFAULTS: StoredInstanceAppearance = {
 	logoDarkId: null,
 	faviconId: null,
 	loginImageId: null,
+	loadingAnimationId: null,
 	tintBackgrounds: true,
 	priorities: DEFAULT_PRIORITY_APPEARANCE,
 	weekStartsOn: 1,
 };
 
-/** A space's appearance stored before the background tint existed inherits it. */
+/** A space's appearance stored before the background tint or the loading animation inherits them. */
 const StoredWorkspaceAppearance = WorkspaceAppearance.extend({
+	loadingAnimationId:
+		WorkspaceAppearance.shape.loadingAnimationId.default(null),
 	tintBackgrounds: WorkspaceAppearance.shape.tintBackgrounds.default(null),
 });
 
@@ -67,6 +75,7 @@ const NO_WORKSPACE_APPEARANCE: WorkspaceAppearance = {
 	accent: null,
 	logoLightId: null,
 	logoDarkId: null,
+	loadingAnimationId: null,
 	tintBackgrounds: null,
 };
 
@@ -190,6 +199,10 @@ function buildTheme(
 		favicon: brandPath(base.faviconId),
 		// Always the installation's: a space has no sign-in screen of its own.
 		loginImage: brandPath(base.loginImageId),
+		// The space's own, else the installation's (before sign-in, always the installation's).
+		loadingAnimation: brandPath(
+			own?.loadingAnimationId ?? base.loadingAnimationId,
+		),
 		tintBackgrounds,
 		priorities: base.priorities,
 		weekStartsOn: base.weekStartsOn,
@@ -256,6 +269,8 @@ export async function getWorkspaceAppearance(
 	return workspaceFrom(ctx, ws.appearance);
 }
 
+const LOADING_FIELD = "loadingAnimationId";
+
 const badAsset = (field: string) =>
 	new OcicatError(
 		"validation",
@@ -264,16 +279,28 @@ const badAsset = (field: string) =>
 					es: "Esa imagen no existe o no es de la instalación",
 					en: "That image does not exist or does not belong to the installation",
 				}
-			: {
-					es: "Ese logo no existe o no es de este dueño",
-					en: "That logo does not exist or does not belong to this owner",
-				},
+			: field === LOADING_FIELD
+				? {
+						es: "Esa animación no existe o no es de este dueño",
+						en: "That animation does not exist or does not belong to this owner",
+					}
+				: {
+						es: "Ese logo no existe o no es de este dueño",
+						en: "That logo does not exist or does not belong to this owner",
+					},
 		{ field },
 	);
 
-/** The largest image each appearance field takes: a sign-in image may not end up as a logo. */
+/**
+ * The largest image each appearance field takes: a sign-in image or a loading animation may not
+ * end up as a logo.
+ */
 const maxBytesOf = (field: string) =>
-	field === "loginImageId" ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
+	field === "loginImageId"
+		? LOGIN_IMAGE_MAX_BYTES
+		: field === LOADING_FIELD
+			? LOADING_ANIMATION_MAX_BYTES
+			: BRAND_ASSET_MAX_BYTES;
 
 const tooBigFor = (field: string) =>
 	new OcicatError(
@@ -283,16 +310,33 @@ const tooBigFor = (field: string) =>
 					es: "La imagen supera el máximo de 2 MB",
 					en: "The image is over the 2 MB limit",
 				}
-			: {
-					es: "Esa imagen supera el máximo de 512 KB de un logo",
-					en: "That image is over the 512 KB limit for a logo",
-				},
+			: field === LOADING_FIELD
+				? {
+						es: "La animación supera el máximo de 1 MB",
+						en: "The animation is over the 1 MB limit",
+					}
+				: {
+						es: "Esa imagen supera el máximo de 512 KB de un logo",
+						en: "That image is over the 512 KB limit for a logo",
+					},
 		{ field, max: maxBytesOf(field) },
+	);
+
+/** A GIF is taken only as the loading animation: never a logo, the favicon or the sign-in image. */
+const onlyForLoading = (field: string) =>
+	new OcicatError(
+		"validation",
+		{
+			es: "Esa imagen solo sirve como animación de carga",
+			en: "That image can only be the loading animation",
+		},
+		{ field },
 	);
 
 /**
  * Every id must be a brand asset of `ownerId` (null = the installation) no
- * larger than its field takes.
+ * larger than its field takes, and a GIF only where an animation goes (the
+ * purpose an image was uploaded for is not stored; its type and size are).
  */
 async function assertAssetsOwnedBy(
 	db: DbOrTx,
@@ -302,7 +346,10 @@ async function assertAssetsOwnedBy(
 	for (const [field, id] of Object.entries(ids)) {
 		if (id === null || id === undefined) continue;
 		const [row] = await db
-			.select({ size: brandAssets.size })
+			.select({
+				size: brandAssets.size,
+				contentType: brandAssets.contentType,
+			})
 			.from(brandAssets)
 			.where(
 				and(
@@ -314,6 +361,8 @@ async function assertAssetsOwnedBy(
 			)
 			.limit(1);
 		if (!row) throw badAsset(field);
+		if (row.contentType === "image/gif" && field !== LOADING_FIELD)
+			throw onlyForLoading(field);
 		if (row.size > maxBytesOf(field)) throw tooBigFor(field);
 	}
 }
@@ -349,6 +398,7 @@ export async function updateInstanceAppearance(
 			logoDarkId: patch.logoDarkId,
 			faviconId: patch.faviconId,
 			loginImageId: patch.loginImageId,
+			loadingAnimationId: patch.loadingAnimationId,
 		});
 		const { name, ...rest } = merged;
 		const stored = StoredInstanceAppearance.parse(rest);
@@ -397,6 +447,7 @@ export async function updateWorkspaceAppearance(
 		await assertAssetsOwnedBy(tx, workspaceId, {
 			logoLightId: patch.logoLightId,
 			logoDarkId: patch.logoDarkId,
+			loadingAnimationId: patch.loadingAnimationId,
 		});
 		const merged = WorkspaceAppearance.parse({
 			...workspaceFrom(ctx, ws.appearance),
@@ -431,26 +482,48 @@ export async function updateWorkspaceAppearance(
 	});
 }
 
-const unsupported = () =>
+const unsupported = (purpose: BrandAssetPurpose) =>
 	new OcicatError(
 		"validation",
-		{
-			es: "El logo debe ser PNG, JPEG o WebP",
-			en: "The logo must be PNG, JPEG or WebP",
-		},
+		purpose === "loading"
+			? {
+					es: "La animación debe ser PNG, JPEG, WebP o GIF",
+					en: "The animation must be PNG, JPEG, WebP or GIF",
+				}
+			: {
+					es: "El logo debe ser PNG, JPEG o WebP",
+					en: "The logo must be PNG, JPEG or WebP",
+				},
 		{
 			field: "file",
-			valid: [...BRAND_ASSET_TYPES],
+			valid: [...brandAssetTypesFor(purpose)],
 		},
 	);
 
+const tooBigToUpload: Record<BrandAssetPurpose, { es: string; en: string }> = {
+	logo: {
+		es: "El logo supera el máximo de 512 KB",
+		en: "The logo is over the 512 KB limit",
+	},
+	login: {
+		es: "La imagen supera el máximo de 2 MB",
+		en: "The image is over the 2 MB limit",
+	},
+	loading: {
+		es: "La animación supera el máximo de 1 MB",
+		en: "The animation is over the 1 MB limit",
+	},
+};
+
 /**
- * Stores a logo or favicon (`purpose` "logo", up to 512 KB) or the sign-in
- * image (`purpose` "login": the installation's only, up to 2 MB); any of them
- * at most 8000 × 8000 pixels by its header, which must be readable. The type
- * comes from the bytes; the file goes to the store before the transaction and
- * is removed again if the transaction fails. The purpose is not stored: saving
- * the appearance checks each field against the size of the image it points to.
+ * Stores a logo or favicon (`purpose` "logo", up to 512 KB), the sign-in
+ * image (`purpose` "login": the installation's only, up to 2 MB) or a loading
+ * animation (`purpose` "loading": the installation's or a space's, up to 1 MB,
+ * the only one that may be a GIF); any of them at most 8000 × 8000 pixels by its
+ * header, which must be readable. The type comes from the bytes; the file goes
+ * to the store before the transaction and is removed again if the transaction
+ * fails. The purpose is not stored: saving the appearance checks each field
+ * against the size and type of the image it points to.
  */
 export async function addBrandAsset(
 	ctx: Ctx,
@@ -501,24 +574,15 @@ export async function addBrandAsset(
 				field: "file",
 			},
 		);
-	const max = login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
+	const max = BRAND_ASSET_MAX_BYTES_BY_PURPOSE[purpose];
 	if (data.byteLength > max)
-		throw new OcicatError(
-			"validation",
-			login
-				? {
-						es: "La imagen supera el máximo de 2 MB",
-						en: "The image is over the 2 MB limit",
-					}
-				: {
-						es: "El logo supera el máximo de 512 KB",
-						en: "The logo is over the 512 KB limit",
-					},
-			{ field: "file", max },
-		);
+		throw new OcicatError("validation", tooBigToUpload[purpose], {
+			field: "file",
+			max,
+		});
 	const type = sniffImageType(data);
-	if (type === null || !(BRAND_ASSET_TYPES as readonly string[]).includes(type))
-		throw unsupported();
+	if (type === null || !brandAssetTypesFor(purpose).includes(type))
+		throw unsupported(purpose);
 	// Every visitor's browser decodes it, also without a session (logos, favicon, sign-in image):
 	// the header's size is capped, nothing is decoded here. A header this reader cannot read is
 	// refused, since a decoder may be more lenient and draw it anyway.

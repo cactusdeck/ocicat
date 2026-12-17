@@ -16,7 +16,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
-import { pngImage } from "../testing/images";
+import { gifImage, pngImage } from "../testing/images";
 import { as, setupTasks } from "../testing/taskFixtures";
 import {
 	addBrandAsset,
@@ -406,6 +406,43 @@ describe("brand assets and the sweeps", () => {
 		).toEqual([second.id]);
 		expect(s.ctx.storedFiles.size).toBe(files - 1);
 		expect(await getBrandAsset(s.ctx, second.id)).not.toBeNull();
+	});
+
+	it("an asset referenced only as loadingAnimationId is not swept", async () => {
+		const s = await setup();
+		const admin = as(s.ana.id);
+		const ofInstallation = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: null },
+			gifImage(),
+			"loading",
+		);
+		await updateInstanceAppearance(s.ctx, admin, {
+			loadingAnimationId: ofInstallation.id,
+		});
+		const ofSpace = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: s.ws.id },
+			gifImage(),
+			"loading",
+		);
+		await updateWorkspaceAppearance(s.ctx, admin, s.ws.id, {
+			loadingAnimationId: ofSpace.id,
+		});
+		const unused = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: null },
+			gifImage(),
+			"loading",
+		);
+		s.ctx.advance(25 * HOUR);
+		expect(await purgeUnusedBrandAssets(s.ctx)).toBe(1);
+		const left = (await s.ctx.db.select().from(brandAssets)).map((r) => r.id);
+		expect(left.sort()).toEqual([ofInstallation.id, ofSpace.id].sort());
+		expect(left).not.toContain(unused.id);
 	});
 
 	it("keeps going when a file cannot be deleted", async () => {

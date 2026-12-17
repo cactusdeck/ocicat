@@ -23,6 +23,7 @@ const NO_WORKSPACE_APPEARANCE: WorkspaceAppearance = {
 	accent: null,
 	logoLightId: null,
 	logoDarkId: null,
+	loadingAnimationId: null,
 	tintBackgrounds: null,
 };
 
@@ -59,6 +60,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 		logoDarkId: idOf(db.theme.logo.dark),
 		faviconId: idOf(db.theme.favicon),
 		loginImageId: idOf(db.theme.loginImage),
+		loadingAnimationId: idOf(db.theme.loadingAnimation),
 		tintBackgrounds: db.theme.tintBackgrounds,
 		priorities: db.theme.priorities,
 		weekStartsOn: db.theme.weekStartsOn,

@@ -16,7 +16,7 @@ import {
 	seedWorkspace,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
-import { jpegImage, pngImage, webpImage } from "../testing/images";
+import { gifImage, jpegImage, pngImage, webpImage } from "../testing/images";
 import { as, rejection } from "../testing/taskFixtures";
 import {
 	addBrandAsset,
@@ -76,6 +76,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 			logoDarkId: null,
 			faviconId: null,
 			loginImageId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: true,
 			priorities: DEFAULT_PRIORITY_APPEARANCE,
 			weekStartsOn: 1,
@@ -357,6 +358,7 @@ describe("workspace appearance", () => {
 			accent: null,
 			logoLightId: null,
 			logoDarkId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: null,
 		});
 		const inherited = await getWorkspaceTheme(w.ctx, as(w.dani.id), w.wsA.id);
@@ -581,6 +583,7 @@ describe("workspace appearance", () => {
 			accent: "#aa3355",
 			logoLightId: null,
 			logoDarkId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: null,
 		});
 		const next = await updateInstanceAppearance(w.ctx, w.admin, { name: "X" });
@@ -631,6 +634,7 @@ describe("the sign-in image", () => {
 			logoDarkId: null,
 			faviconId: "fav-1",
 			loginImageId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: true,
 			priorities,
 			weekStartsOn: 6,
@@ -1025,6 +1029,7 @@ describe("the background tint", () => {
 			accent: "#aa3355",
 			logoLightId: "own-1",
 			logoDarkId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: null,
 		});
 		const theme = await getWorkspaceTheme(w.ctx, w.admin, w.wsA.id);
@@ -1121,5 +1126,386 @@ describe("the background tint", () => {
 				)
 			)?.code,
 		).toBe("validation");
+	});
+});
+
+describe("the loading animation", () => {
+	const gifOf = (size: number) => gifImage(64, 64, size);
+
+	it("an installation sets a GIF loading animation and its theme carries /brand/<id>", async () => {
+		const w = await world();
+		expect((await getInstanceTheme(w.ctx)).loadingAnimation).toBeNull();
+		const gif = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			gifOf(0.9 * MB),
+			"loading",
+		);
+		expect(gif).toMatchObject({
+			contentType: "image/gif",
+			size: Math.floor(0.9 * MB),
+		});
+		const theme = await updateInstanceAppearance(w.ctx, w.admin, {
+			loadingAnimationId: gif.id,
+		});
+		expect(theme.loadingAnimation).toBe(`/brand/${gif.id}`);
+		expect((await getInstanceAppearance(w.ctx)).loadingAnimationId).toBe(
+			gif.id,
+		);
+		expect((await getInstanceTheme(w.ctx)).loadingAnimation).toBe(
+			`/brand/${gif.id}`,
+		);
+		// Every space without its own inherits it.
+		expect(
+			(await getWorkspaceTheme(w.ctx, as(w.dani.id), w.wsA.id))
+				.loadingAnimation,
+		).toBe(`/brand/${gif.id}`);
+		// An animated PNG or WebP is a PNG or WebP by its bytes: taken too.
+		for (const data of [PNG, WEBP])
+			expect(
+				(
+					await addBrandAsset(
+						w.ctx,
+						w.admin,
+						{ workspaceId: null },
+						data,
+						"loading",
+					)
+				).contentType,
+			).not.toBe("image/gif");
+	});
+
+	it("a space's own animation wins in its theme, null inherits the installation's", async () => {
+		const w = await world();
+		const base = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			gifImage(),
+			"loading",
+		);
+		await updateInstanceAppearance(w.ctx, w.admin, {
+			loadingAnimationId: base.id,
+		});
+		const own = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			gifImage(),
+			"loading",
+		);
+		const theme = await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			loadingAnimationId: own.id,
+		});
+		expect(theme.loadingAnimation).toBe(`/brand/${own.id}`);
+		expect(
+			(await getWorkspaceAppearance(w.ctx, w.admin, w.wsA.id))
+				.loadingAnimationId,
+		).toBe(own.id);
+		// The other space and the installation keep the installation's.
+		expect(
+			(await getWorkspaceTheme(w.ctx, as(w.carla.id), w.wsB.id))
+				.loadingAnimation,
+		).toBe(`/brand/${base.id}`);
+		expect((await getInstanceTheme(w.ctx)).loadingAnimation).toBe(
+			`/brand/${base.id}`,
+		);
+		// A space cannot point to the installation's image, nor the installation to a space's.
+		expect(
+			await rejection(
+				updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+					loadingAnimationId: base.id,
+				}),
+			),
+		).toMatchObject({
+			code: "validation",
+			details: { field: "loadingAnimationId" },
+		});
+		expect(
+			await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, {
+					loadingAnimationId: own.id,
+				}),
+			),
+		).toMatchObject({
+			code: "validation",
+			details: { field: "loadingAnimationId" },
+		});
+		const back = await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			loadingAnimationId: null,
+		});
+		expect(back.loadingAnimation).toBe(`/brand/${base.id}`);
+	});
+
+	it("saving the accent keeps the animation", async () => {
+		const w = await world();
+		const gif = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			gifImage(),
+			"loading",
+		);
+		await updateInstanceAppearance(w.ctx, w.admin, {
+			loadingAnimationId: gif.id,
+		});
+		await updateInstanceAppearance(w.ctx, w.admin, { accent: "#aa3355" });
+		expect((await getInstanceAppearance(w.ctx)).loadingAnimationId).toBe(
+			gif.id,
+		);
+		const own = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			gifImage(),
+			"loading",
+		);
+		await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			loadingAnimationId: own.id,
+		});
+		await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			accent: "#2f6bd8",
+		});
+		expect(
+			(await getWorkspaceTheme(w.ctx, w.admin, w.wsA.id)).loadingAnimation,
+		).toBe(`/brand/${own.id}`);
+	});
+
+	it("an appearance stored before it existed reads it as none, without a warning", async () => {
+		const w = await world();
+		await w.ctx.db.insert(instanceSettings).values({
+			key: "appearance",
+			value: JSON.stringify({
+				accent: "#2f6bd8",
+				logoLightId: null,
+				logoDarkId: null,
+				faviconId: null,
+				loginImageId: null,
+				tintBackgrounds: true,
+				priorities: DEFAULT_PRIORITY_APPEARANCE,
+				weekStartsOn: 1,
+			}),
+		});
+		await w.ctx.db
+			.update(workspaces)
+			.set({
+				appearance: JSON.stringify({
+					accent: "#aa3355",
+					logoLightId: null,
+					logoDarkId: null,
+					tintBackgrounds: null,
+				}),
+			})
+			.where(eq(workspaces.id, w.wsA.id));
+		expect(await getInstanceAppearance(w.ctx)).toMatchObject({
+			accent: "#2f6bd8",
+			loadingAnimationId: null,
+		});
+		expect(await getWorkspaceAppearance(w.ctx, w.admin, w.wsA.id)).toEqual({
+			accent: "#aa3355",
+			logoLightId: null,
+			logoDarkId: null,
+			loadingAnimationId: null,
+			tintBackgrounds: null,
+		});
+		expect(
+			(await getWorkspaceTheme(w.ctx, w.admin, w.wsA.id)).loadingAnimation,
+		).toBeNull();
+		expect(w.ctx.warnings).toEqual([]);
+	});
+
+	it("a GIF uploaded for the animation cannot become a logo or the favicon", async () => {
+		const w = await world();
+		const gif = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			gifImage(),
+			"loading",
+		);
+		for (const field of [
+			"logoLightId",
+			"logoDarkId",
+			"faviconId",
+			"loginImageId",
+		] as const) {
+			const err = await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, { [field]: gif.id }),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				text: { es: "Esa imagen solo sirve como animación de carga" },
+				details: { field },
+			});
+		}
+		const ofSpace = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			gifImage(),
+			"loading",
+		);
+		for (const field of ["logoLightId", "logoDarkId"] as const)
+			expect(
+				await rejection(
+					updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+						[field]: ofSpace.id,
+					}),
+				),
+			).toMatchObject({ code: "validation", details: { field } });
+		// Nothing was saved.
+		expect((await getInstanceTheme(w.ctx)).version).toBe(0);
+	});
+
+	it("an animation over 512 KB cannot become a logo", async () => {
+		const w = await world();
+		const big = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			pngOf(0.75 * MB),
+			"loading",
+		);
+		for (const field of ["logoLightId", "logoDarkId", "faviconId"] as const) {
+			const err = await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, { [field]: big.id }),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				details: { field, max: 512 * 1024 },
+			});
+		}
+		// As the animation it is fine; a 2 MB sign-in image is not.
+		await updateInstanceAppearance(w.ctx, w.admin, {
+			loadingAnimationId: big.id,
+		});
+		const login = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			pngOf(1.5 * MB),
+			"login",
+		);
+		expect(
+			await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, {
+					loadingAnimationId: login.id,
+				}),
+			),
+		).toMatchObject({
+			code: "validation",
+			text: { es: "La animación supera el máximo de 1 MB" },
+			details: { field: "loadingAnimationId", max: MB },
+		});
+	});
+
+	it("over 1 MB is refused at upload", async () => {
+		const w = await world();
+		expect(
+			(
+				await addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: null },
+					gifOf(MB),
+					"loading",
+				)
+			).size,
+		).toBe(MB);
+		for (const owner of [null, w.wsA.id]) {
+			const err = await rejection(
+				addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: owner },
+					gifOf(MB + 1),
+					"loading",
+				),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				text: { es: "La animación supera el máximo de 1 MB" },
+				details: { field: "file", max: MB },
+			});
+		}
+		// Its frames are capped like any brand image.
+		expect(
+			await rejection(
+				addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: null },
+					gifImage(8001, 10),
+					"loading",
+				),
+			),
+		).toMatchObject({
+			code: "validation",
+			details: { field: "file", maxWidth: 8000, maxHeight: 8000 },
+		});
+		expect(w.ctx.storedFiles.size).toBe(1);
+	});
+
+	it("a GIF with purpose logo is refused", async () => {
+		const w = await world();
+		for (const purpose of ["logo", "login", undefined] as const) {
+			const err = await rejection(
+				addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: null },
+					gifImage(),
+					purpose,
+				),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				details: { valid: ["image/png", "image/jpeg", "image/webp"] },
+			});
+		}
+		for (const data of [SVG, HTML]) {
+			const err = await rejection(
+				addBrandAsset(w.ctx, w.admin, { workspaceId: null }, data, "loading"),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				details: {
+					valid: ["image/png", "image/jpeg", "image/webp", "image/gif"],
+				},
+			});
+		}
+		expect(w.ctx.storedFiles.size).toBe(0);
+	});
+
+	it("a workspace may upload a loading animation but not a sign-in image", async () => {
+		const w = await world();
+		const own = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			gifImage(),
+			"loading",
+		);
+		expect(own.contentType).toBe("image/gif");
+		expect(
+			await rejection(
+				addBrandAsset(w.ctx, w.admin, { workspaceId: w.wsA.id }, PNG, "login"),
+			),
+		).toMatchObject({ code: "validation", details: { field: "purpose" } });
+		// Only who manages the space.
+		expect(
+			(
+				await rejection(
+					addBrandAsset(
+						w.ctx,
+						as(w.dani.id),
+						{ workspaceId: w.wsA.id },
+						gifImage(),
+						"loading",
+					),
+				)
+			)?.code,
+		).toBe("forbidden");
 	});
 });

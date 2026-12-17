@@ -69,6 +69,12 @@ export const InstanceAppearance = z.object({
 	 */
 	loginImageId: AssetId,
 	/**
+	 * The image shown while something takes a while to load (`purpose: "loading"`, may be an
+	 * animated GIF, WebP or PNG); null = the Ocicat cat assembling. Required for the same reason as
+	 * loginImageId.
+	 */
+	loadingAnimationId: AssetId,
+	/**
 	 * The backgrounds, borders and gray text take the accent's hue (true, the default) or are plain
 	 * grays. Required here for the same reason as loginImageId; stored before it existed reads true.
 	 */
@@ -92,6 +98,8 @@ export const WorkspaceAppearance = z.object({
 	accent: HexColor.nullable(),
 	logoLightId: AssetId,
 	logoDarkId: AssetId,
+	/** The space's own loading animation; null = the installation's. */
+	loadingAnimationId: AssetId,
 	/** Whether the neutrals take the accent's hue; null = the installation's choice. */
 	tintBackgrounds: z.boolean().nullable(),
 });
@@ -112,14 +120,35 @@ export const LOGIN_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
  * visitor's browser hundreds of megabytes to decode.
  */
 export const BRAND_IMAGE_MAX_SIDE = 8000;
-/** What an uploaded brand image is for: a logo or favicon (512 KB) or the sign-in image (2 MB). */
-export const BRAND_ASSET_PURPOSES = ["logo", "login"] as const;
+/** The loading animation (`purpose: "loading"`), of the installation or a space. */
+export const LOADING_ANIMATION_MAX_BYTES = 1024 * 1024;
+/**
+ * What an uploaded brand image is for: a logo or favicon (512 KB), the sign-in image (2 MB) or the
+ * loading animation (1 MB).
+ */
+export const BRAND_ASSET_PURPOSES = ["logo", "login", "loading"] as const;
 export type BrandAssetPurpose = (typeof BRAND_ASSET_PURPOSES)[number];
+export const BRAND_ASSET_MAX_BYTES_BY_PURPOSE: Record<
+	BrandAssetPurpose,
+	number
+> = {
+	logo: BRAND_ASSET_MAX_BYTES,
+	login: LOGIN_IMAGE_MAX_BYTES,
+	loading: LOADING_ANIMATION_MAX_BYTES,
+};
 export const BRAND_ASSET_TYPES = [
 	"image/png",
 	"image/jpeg",
 	"image/webp",
 ] as const;
+/** The types each purpose takes: a GIF only as the loading animation (never a logo or favicon). */
+export function brandAssetTypesFor(
+	purpose: BrandAssetPurpose,
+): readonly string[] {
+	return purpose === "loading"
+		? [...BRAND_ASSET_TYPES, "image/gif"]
+		: BRAND_ASSET_TYPES;
+}
 
 export const BrandAssetDTO = z.object({
 	id: z.string(),
@@ -193,6 +222,11 @@ export const ThemeDTO = z.object({
 	 * Absent from an older installation's document: none.
 	 */
 	loginImage: z.string().nullable().default(null),
+	/**
+	 * The loading animation (`/brand/<id>`): the space's own, else the installation's. Absent from
+	 * an older document: none (the Ocicat cat).
+	 */
+	loadingAnimation: z.string().nullable().default(null),
 	/** Whether the neutrals of `colors` take the accent's hue (the space's choice, else the installation's). Absent from an older document: they did. */
 	tintBackgrounds: z.boolean().default(true),
 	priorities: PrioritiesAppearance,

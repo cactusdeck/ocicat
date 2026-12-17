@@ -1,6 +1,6 @@
 /**
  * The width and height an image's header declares (PNG IHDR, JPEG SOFn, WebP VP8/VP8L/VP8X, also
- * a bare VP8/VP8L bitstream), read without decoding anything, or `null` when it cannot be read:
+ * a bare VP8/VP8L bitstream, GIF logical screen and frames), read without decoding anything, or `null` when it cannot be read:
  * the caller then refuses the file, since a decoder may be more lenient than this reader. A 2 MB
  * file may declare a picture of billions of pixels that a visitor's browser would try to decode:
  * the caller caps what it accepts by these numbers.
@@ -8,7 +8,7 @@
 export function imageSize(
 	data: Uint8Array,
 ): { width: number; height: number } | null {
-	return png(data) ?? jpeg(data) ?? webp(data);
+	return png(data) ?? jpeg(data) ?? webp(data) ?? gif(data);
 }
 
 const view = (data: Uint8Array) =>
@@ -128,4 +128,48 @@ function rawBitstream(data: Uint8Array, at: number) {
 		return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
 	}
 	return null;
+}
+
+/**
+ * The logical screen (bytes 6-9, little-endian), grown to every frame that reaches past it:
+ * browsers enlarge the canvas to the first frame, so its offset and size count as much as the
+ * screen's. The blocks are walked as a decoder would; where the walk cannot go on (truncated, an
+ * unknown block), the frames after it are not drawn either.
+ */
+function gif(data: Uint8Array) {
+	const signature =
+		tag(data, 0) + String.fromCharCode(data[4] ?? 0, data[5] ?? 0);
+	if ((signature !== "GIF87a" && signature !== "GIF89a") || data.length < 10)
+		return null;
+	const v = view(data);
+	let width = v.getUint16(6, true);
+	let height = v.getUint16(8, true);
+	const colorTable = (packed: number) =>
+		packed & 0x80 ? 3 * 2 ** ((packed & 0x07) + 1) : 0;
+	/** Past a chain of data sub-blocks (a length byte, that many bytes, until a zero length). */
+	const skipSubBlocks = (from: number) => {
+		let at = from;
+		while (at < data.length) {
+			const length = data[at] ?? 0;
+			at += 1;
+			if (length === 0) return at;
+			at += length;
+		}
+		return null;
+	};
+	let at: number | null = 13 + colorTable(data[10] ?? 0);
+	while (at !== null && at < data.length) {
+		const block = data[at];
+		if (block === 0x21) at = skipSubBlocks(at + 2);
+		else if (block === 0x2c) {
+			if (at + 10 > data.length) break;
+			const right = v.getUint16(at + 1, true) + v.getUint16(at + 5, true);
+			const bottom = v.getUint16(at + 3, true) + v.getUint16(at + 7, true);
+			width = Math.max(width, right);
+			height = Math.max(height, bottom);
+			// Local color table, then the LZW minimum code size and the image data.
+			at = skipSubBlocks(at + 10 + colorTable(data[at + 9] ?? 0) + 1);
+		} else break;
+	}
+	return { width, height };
 }

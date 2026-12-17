@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { resolveTheme } from "../theme";
 import {
 	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_MAX_BYTES_BY_PURPOSE,
+	BRAND_ASSET_PURPOSES,
 	BRAND_ASSET_TYPES,
+	brandAssetTypesFor,
 	DEFAULT_PRIORITY_APPEARANCE,
 	HexColor,
 	InstanceAppearance,
+	LOADING_ANIMATION_MAX_BYTES,
 	LOGIN_IMAGE_MAX_BYTES,
 	PRIORITY_ICON_NAMES,
 	PriorityAppearance,
@@ -61,6 +65,7 @@ describe("instance appearance", () => {
 		logoDarkId: "b1",
 		faviconId: null,
 		loginImageId: null,
+		loadingAnimationId: null,
 		tintBackgrounds: true,
 		priorities: DEFAULT_PRIORITY_APPEARANCE,
 		weekStartsOn: 1,
@@ -114,12 +119,49 @@ describe("instance appearance", () => {
 		const { tintBackgrounds: _, ...withoutTint } = full;
 		expect(InstanceAppearance.safeParse(withoutTint).success).toBe(false);
 	});
+	it("InstanceAppearance requires loadingAnimationId; the update input does not fill it", () => {
+		const { loadingAnimationId: _, ...withoutAnimation } = full;
+		expect(InstanceAppearance.safeParse(withoutAnimation).success).toBe(false);
+		expect(
+			InstanceAppearance.parse({ ...full, loadingAnimationId: "a1" })
+				.loadingAnimationId,
+		).toBe("a1");
+		expect(UpdateInstanceAppearanceInput.parse({ accent: "#ABCDEF" })).toEqual({
+			accent: "#abcdef",
+		});
+		expect(
+			UpdateInstanceAppearanceInput.parse({ loadingAnimationId: null }),
+		).toEqual({ loadingAnimationId: null });
+	});
+	it("WorkspaceAppearance takes null to inherit", () => {
+		const own = {
+			accent: null,
+			logoLightId: null,
+			logoDarkId: null,
+			tintBackgrounds: null,
+		};
+		expect(
+			WorkspaceAppearance.parse({ ...own, loadingAnimationId: null })
+				.loadingAnimationId,
+		).toBeNull();
+		expect(
+			WorkspaceAppearance.parse({ ...own, loadingAnimationId: "a2" })
+				.loadingAnimationId,
+		).toBe("a2");
+		expect(
+			UpdateWorkspaceAppearanceInput.parse({ loadingAnimationId: null }),
+		).toEqual({ loadingAnimationId: null });
+		expect(UpdateWorkspaceAppearanceInput.parse({ accent: null })).toEqual({
+			accent: null,
+		});
+	});
 	it("workspace appearance inherits with null; update needs a field", () => {
 		expect(
 			WorkspaceAppearance.parse({
 				accent: null,
 				logoLightId: null,
 				logoDarkId: null,
+				loadingAnimationId: null,
 				tintBackgrounds: null,
 			}).accent,
 		).toBeNull();
@@ -149,6 +191,26 @@ describe("brand assets", () => {
 			"image/jpeg",
 			"image/webp",
 		]);
+	});
+});
+
+describe("the loading animation", () => {
+	it("loading is a purpose capped at 1 MB and the only one that takes GIF", () => {
+		expect(BRAND_ASSET_PURPOSES).toEqual(["logo", "login", "loading"]);
+		expect(LOADING_ANIMATION_MAX_BYTES).toBe(1024 * 1024);
+		expect(BRAND_ASSET_MAX_BYTES_BY_PURPOSE).toEqual({
+			logo: BRAND_ASSET_MAX_BYTES,
+			login: LOGIN_IMAGE_MAX_BYTES,
+			loading: LOADING_ANIMATION_MAX_BYTES,
+		});
+		expect(brandAssetTypesFor("loading")).toEqual([
+			"image/png",
+			"image/jpeg",
+			"image/webp",
+			"image/gif",
+		]);
+		for (const purpose of ["logo", "login"] as const)
+			expect(brandAssetTypesFor(purpose)).toEqual([...BRAND_ASSET_TYPES]);
 	});
 });
 
@@ -182,6 +244,13 @@ describe("ThemeDTO", () => {
 		expect(
 			ThemeDTO.parse({ ...theme, tintBackgrounds: false }).tintBackgrounds,
 		).toBe(false);
+	});
+	it("ThemeDTO without loadingAnimation reads null", () => {
+		expect(ThemeDTO.parse(theme).loadingAnimation).toBeNull();
+		expect(
+			ThemeDTO.parse({ ...theme, loadingAnimation: "/brand/a3" })
+				.loadingAnimation,
+		).toBe("/brand/a3");
 	});
 	it("reads an older installation's theme, without loginImage, as having none", () => {
 		expect(ThemeDTO.parse(theme).loginImage).toBeNull();

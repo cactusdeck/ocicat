@@ -139,7 +139,10 @@ describe("imageSize: width and height from the header, without decoding", () => 
 		["a PNG cut before its IHDR", pngHeader(10, 10).slice(0, 20)],
 		["a JPEG without a frame header", jpegHeader(10, 10).slice(0, 30)],
 		["a WebP with an unknown chunk", riff("ABCD", [1, 2, 3, 4, 5, 6, 7, 8])],
-		["a GIF", new Uint8Array(ascii("GIF89a\u0001\u0000\u0001\u0000"))],
+		[
+			"a GIF cut before its screen size",
+			new Uint8Array(ascii("GIF89a\u0001\u0000\u0001")),
+		],
 		["nothing", new Uint8Array()],
 	])("says it cannot tell for %s", (_name, data) => {
 		expect(imageSize(data)).toBeNull();
@@ -175,5 +178,36 @@ describe("imageSize: width and height from the header, without decoding", () => 
 	it("does not loop on a JPEG segment whose length is zero", () => {
 		const data = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 0, 0xff, 0xc0]);
 		expect(imageSize(data)).toBeNull();
+	});
+
+	it("reads a GIF's logical screen size", () => {
+		for (const version of ["GIF87a", "GIF89a"])
+			expect(
+				imageSize(new Uint8Array([...ascii(version), 0x40, 0x01, 0xf0, 0x00])),
+			).toEqual({ width: 320, height: 240 });
+	});
+
+	it("refuses a truncated GIF header", () => {
+		expect(imageSize(new Uint8Array(ascii("GIF89a@\u0001\u00f0")))).toBeNull();
+		expect(imageSize(new Uint8Array(ascii("GIF8")))).toBeNull();
+	});
+
+	it("counts a GIF frame that reaches past the logical screen, as browsers grow the canvas to it", () => {
+		const header = [...ascii("GIF89a"), ...le16(10), ...le16(10), 0x80, 0, 0];
+		const globalColors = new Array(6).fill(0);
+		const control = [0x21, 0xf9, 4, 0, 10, 0, 0, 0];
+		const frame = [0x2c, ...le16(5), ...le16(0), ...le16(9000), ...le16(20), 0];
+		const data = new Uint8Array([
+			...header,
+			...globalColors,
+			...control,
+			...frame,
+			2,
+			1,
+			0,
+			0,
+			0x3b,
+		]);
+		expect(imageSize(data)).toEqual({ width: 9005, height: 20 });
 	});
 });

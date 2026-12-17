@@ -58,3 +58,18 @@ export const webpImage = (width = 64, height = 64) => {
 		...le24(height - 1),
 	]);
 };
+
+/** A GIF89a's header (logical screen `width` × `height`, no color table) and its trailer. */
+export const gifImage = (width = 64, height = 64, size = 0) =>
+	pad(
+		[
+			...ascii("GIF89a"),
+			width & 0xff,
+			(width >>> 8) & 0xff,
+			height & 0xff,
+			(height >>> 8) & 0xff,
+			...[0, 0, 0],
+			0x3b,
+		],
+		size,
+	);
