@@ -2,13 +2,14 @@ import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { makeTask } from "../../testing/fixtures";
+import { makeTask, makeUser } from "../../testing/fixtures";
 import {
 	expectNoA11yViolations,
 	renderApp,
 	toastAction,
 } from "../../testing/render";
 import { server } from "../../testing/server";
+import { reportDraft } from "./drafts";
 
 const TODO = "p1-s1";
 const DOING = "p1-s2";
@@ -428,6 +429,120 @@ describe("task side panel details", () => {
 		});
 		await panel();
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list?peek=PUL-1"));
+	});
+});
+
+describe("task sheet surface", () => {
+	it("opens as a centered window when the preference is modal", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: {
+				tasks: tasks(),
+				users: [makeUser({ taskView: "modal" }), makeUser({ id: "u2" })],
+			},
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const dialog = await panel();
+		await waitFor(() =>
+			expect(dialog).toHaveAttribute("data-surface", "modal"),
+		);
+		expect(
+			within(dialog).getByRole("button", { name: "Ventana centrada" }),
+		).toHaveAttribute("aria-pressed", "true");
+	});
+
+	it("the switch turns the side panel into a window at once, keeps what is being typed and saves the choice", async () => {
+		const { user, db } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: tasks() },
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const dialog = await panel();
+		expect(dialog).toHaveAttribute("data-surface", "drawer");
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Editar título" }),
+		);
+		const input = await within(dialog).findByRole("textbox", {
+			name: "Título",
+		});
+		await user.clear(input);
+		await user.type(input, "Half a new title");
+		const choice = within(dialog).getByRole("group", { name: "Cómo se abre" });
+		await user.click(
+			within(choice).getByRole("button", { name: "Ventana centrada" }),
+		);
+		expect(screen.getByRole("dialog")).toBe(dialog);
+		expect(dialog).toHaveAttribute("data-surface", "modal");
+		expect(document.documentElement.dataset.taskView).toBe("modal");
+		expect(within(dialog).getByRole("textbox", { name: "Título" })).toHaveValue(
+			"Half a new title",
+		);
+		await waitFor(() =>
+			expect(db.calls).toContainEqual(
+				expect.objectContaining({
+					method: "PATCH",
+					path: "/auth/me",
+					body: { taskView: "modal" },
+				}),
+			),
+		);
+		expect(db.users.find((u) => u.id === "u1")?.taskView).toBe("modal");
+	});
+
+	it("the switch goes back to the side panel when the choice cannot be saved", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: {
+				tasks: tasks(),
+				failures: {
+					"PATCH /auth/me": {
+						status: 500,
+						code: "internal",
+						message: "Error",
+					},
+				},
+			},
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const dialog = await panel();
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Ventana centrada" }),
+		);
+		expect(
+			await screen.findByText("Algo salió mal. Inténtalo de nuevo."),
+		).toBeInTheDocument();
+		await waitFor(() =>
+			expect(dialog).toHaveAttribute("data-surface", "drawer"),
+		);
+	});
+
+	it("a click outside is blocked while a description draft is unsaved, even without a textarea", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: tasks() },
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const dialog = await panel();
+		await within(dialog).findByRole("heading", {
+			level: 2,
+			name: "Prepare the launch",
+		});
+		// No textarea holds the draft (a rich editor is not one): only the drafts store knows.
+		for (const box of dialog.querySelectorAll("textarea"))
+			expect(box).toHaveValue("");
+		reportDraft("t1", "description", "x");
+		await user.click(outside());
+		expect(
+			await screen.findByText("Hay texto sin guardar en el panel"),
+		).toBeInTheDocument();
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		reportDraft("t1", "description", null);
+		await user.click(outside());
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 });
 

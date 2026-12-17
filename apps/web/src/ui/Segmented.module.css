@@ -43,3 +43,16 @@
 	background: var(--accent-soft);
 	color: var(--accent);
 }
+/* The label of an icon-only option: read by screen readers, not drawn. */
+.hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.track[data-icon-only] .segment {
+	position: relative;
+	padding: 0 var(--space-2);
+}

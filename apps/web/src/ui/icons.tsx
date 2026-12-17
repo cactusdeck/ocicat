@@ -1,9 +1,10 @@
 import type { PriorityIconName, ProjectIcon } from "@ocicat/shared";
 import type { ReactElement, SVGProps } from "react";
 
-type IconProps = SVGProps<SVGSVGElement> & { size?: number };
+export type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
-function Icon({ size = 16, children, ...rest }: IconProps) {
+/** The frame every icon shares (16×16, stroke in the text color); for icons kept with their screen. */
+export function Icon({ size = 16, children, ...rest }: IconProps) {
 	return (
 		<svg
 			width={size}

@@ -35,6 +35,9 @@ import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
 import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
 import { SubtasksSection } from "./SubtasksSection";
+import { SurfaceSwitch } from "./SurfaceSwitch";
+import { ExpandIcon } from "./sheetIcons";
+import { FROM_SHEET } from "./sheetNavigation";
 import styles from "./TaskDetail.module.css";
 import { TaskProperties } from "./TaskProperties";
 import { TitleEditor } from "./TitleEditor";
@@ -336,9 +339,19 @@ export function TaskDetail({
 						projectId={task.projectId}
 					/>
 					{peek ? (
-						<Link to={`/w/${slug}/t/${task.ref}`} className={styles.openFull}>
-							{t("peek.openFull")}
-						</Link>
+						<>
+							<SurfaceSwitch />
+							<Link
+								to={`/w/${slug}/t/${task.ref}`}
+								// The page's «Volver» can then go Back, to this sheet.
+								state={{ [FROM_SHEET]: true }}
+								className={styles.openFull}
+								aria-label={t("peek.openFull")}
+								title={t("peek.openFull")}
+							>
+								<ExpandIcon />
+							</Link>
+						</>
 					) : (
 						<Button size="sm" onClick={() => void copyLink()}>
 							{t("task.copyLink")}

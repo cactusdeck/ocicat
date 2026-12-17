@@ -15,6 +15,8 @@ export interface SegmentedProps {
 	onChange(value: string): void;
 	/** "md" for the choice that changes the whole page (the view), "sm" for one inside it. */
 	size?: "sm" | "md";
+	/** Only the icons show; each label stays the button's name and its tooltip. */
+	iconOnly?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function Segmented({
 	options,
 	onChange,
 	size = "sm",
+	iconOnly = false,
 }: SegmentedProps) {
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: a row of buttons; a fieldset would bring its own box
@@ -35,6 +38,7 @@ export function Segmented({
 			aria-label={label}
 			className={styles.track}
 			data-size={size}
+			data-icon-only={iconOnly ? "" : undefined}
 		>
 			{options.map((option) => (
 				<button
@@ -42,10 +46,15 @@ export function Segmented({
 					type="button"
 					className={styles.segment}
 					aria-pressed={option.value === value}
+					title={iconOnly ? option.label : undefined}
 					onClick={() => onChange(option.value)}
 				>
 					{option.icon}
-					{option.label}
+					{iconOnly ? (
+						<span className={styles.hidden}>{option.label}</span>
+					) : (
+						option.label
+					)}
 				</button>
 			))}
 		</div>

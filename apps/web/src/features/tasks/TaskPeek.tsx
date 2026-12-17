@@ -1,5 +1,5 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { type KeyboardEvent, lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { ApiError } from "../../api/client";
 import {
 	forgetDeletedHere,
@@ -7,12 +7,14 @@ import {
 	wasDeletedHere,
 } from "../../api/tasks";
 import { useT } from "../../i18n";
-import { Button, LoadingArea, useDelayedLoader, useToast } from "../../ui";
+import { Button, LoadingArea, useDelayedLoader } from "../../ui";
 import { CloseIcon } from "../../ui/icons";
 import { ErrorState } from "../common/states";
 import { useShell } from "../shell/ShellContext";
+import { draftsOf } from "./drafts";
 import { DeletedPanel, useDeletedByOther } from "./TaskDeleted";
 import styles from "./TaskPeek.module.css";
+import { TaskSurface } from "./TaskSurface";
 
 // The task itself (Markdown, activity, pickers) loads the first time a panel opens.
 const TaskDetail = lazy(() =>
@@ -23,8 +25,8 @@ const TaskDetail = lazy(() =>
 const CHUNK_MARKER = "ocicat-task-peek";
 
 /**
- * The side sheet over a list or board: one task, edited in place. A modal dialog (focus stays
- * inside, the view behind is inert); the heading of the task is an `h2`. It only knows the
+ * The task sheet over a list or board: one task, edited in place, in a `TaskSurface` (a side panel
+ * or a centered window, as the person chose); the heading of the task is an `h2`. It only knows the
  * reference it is given; `PeekProvider` owns the address and where the focus goes afterwards.
  */
 export function TaskPeek({
@@ -42,12 +44,8 @@ export function TaskPeek({
 	restoreFocus(): void;
 }) {
 	const t = useT();
-	const toast = useToast();
 	const { workspace } = useShell();
 	const query = useTaskByRef(workspace?.id, reference ?? undefined);
-	const content = useRef<HTMLDivElement>(null);
-	// Set while an Escape that reaches this panel (and no menu or list above it) is on its way.
-	const escaping = useRef(false);
 	const task = query.data;
 	const renamed = task !== undefined && task.ref !== reference;
 	const deletedBy = useDeletedByOther(query.isError ? task : undefined);
@@ -62,19 +60,6 @@ export function TaskPeek({
 	useEffect(() => {
 		if (task && renamed) onRename(task.ref);
 	}, [task, renamed, onRename]);
-
-	function onKeyDown(event: KeyboardEvent) {
-		if (event.key !== "Escape" || !escaping.current) return;
-		// A field that has something typed in it keeps the Escape (nothing is lost by accident).
-		const field = event.target;
-		if (
-			(field instanceof HTMLInputElement ||
-				field instanceof HTMLTextAreaElement) &&
-			field.value.trim() !== ""
-		)
-			return;
-		onClose();
-	}
 
 	let body: React.ReactNode;
 	// A task deleted from here answers 404 until the panel has closed: that is not "not found".
@@ -126,51 +111,15 @@ export function TaskPeek({
 	}
 
 	return (
-		<RadixDialog.Root
+		<TaskSurface
 			open={reference !== null}
-			onOpenChange={(open) => {
-				if (!open) onClose();
-			}}
+			onClose={onClose}
+			restoreFocus={restoreFocus}
+			hasUnsaved={() => task !== undefined && draftsOf(task.id).length > 0}
+			chunk={CHUNK_MARKER}
 		>
-			<RadixDialog.Portal>
-				<RadixDialog.Overlay className={styles.overlay} />
-				<RadixDialog.Content
-					ref={content}
-					className={styles.sheet}
-					data-shortcut-scope="task"
-					data-chunk={CHUNK_MARKER}
-					aria-describedby={undefined}
-					onOpenAutoFocus={(event) => {
-						// The reader starts at the top (the title), not on a button.
-						event.preventDefault();
-						content.current?.focus();
-					}}
-					onCloseAutoFocus={(event) => {
-						event.preventDefault();
-						restoreFocus();
-					}}
-					onEscapeKeyDown={(event) => {
-						// What is being edited gets the Escape first (it stops it); anything else closes.
-						event.preventDefault();
-						escaping.current = true;
-						setTimeout(() => {
-							escaping.current = false;
-						}, 0);
-					}}
-					onKeyDown={onKeyDown}
-					onInteractOutside={(event) => {
-						// A click outside would drop a comment or description that is not saved yet.
-						const drafts = content.current?.querySelectorAll("textarea") ?? [];
-						if (Array.from(drafts).some((el) => el.value.trim() !== "")) {
-							event.preventDefault();
-							toast.show({ title: t("peek.unsaved"), tone: "info" });
-						}
-					}}
-				>
-					{body}
-				</RadixDialog.Content>
-			</RadixDialog.Portal>
-		</RadixDialog.Root>
+			{body}
+		</TaskSurface>
 	);
 }
 

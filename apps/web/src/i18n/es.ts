@@ -737,6 +737,7 @@ const es = {
 	"labels.deleteTitle": "Eliminar la etiqueta {name}",
 	"labels.deleteHelp": "Se quitará de todas las tareas.",
 	"labels.deleted": "Se eliminó la etiqueta {name}",
+	"task.surface": "Cómo se abre",
 	"peek.openFull": "Abrir página completa",
 	"presence.label": "También aquí: {names}",
 	"presence.list": "Personas aquí",
