@@ -469,3 +469,94 @@ test("d. an agent makes a task from the template and moves it over MCP", async (
 		await ada.context.close();
 	}
 });
+
+test("e. the sheet opens as a side panel, switches to a window, and the choice survives a reload", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	const rest = await openApi(playwright, origin);
+	await rest.post("/auth/login", { email: MEMBER.email, password: PASSWORD });
+	await rest.patch("/auth/me", { taskView: "drawer" });
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	const page = beto.page;
+	try {
+		await page.goto(`/w/${slug}/p/EXT/board?peek=${epicRef}`);
+		const sheet = page.getByRole("dialog");
+		await expect(
+			sheet.getByRole("heading", { level: 2, name: EPIC_TITLE }),
+		).toBeVisible();
+		await expect(sheet).toHaveAttribute("data-surface", "drawer");
+		const saved = page.waitForResponse(
+			(r) => r.url().endsWith("/auth/me") && r.request().method() === "PATCH",
+		);
+		await sheet
+			.getByRole("group", { name: t("task.surface") })
+			.getByRole("button", { name: t("taskView.modal") })
+			.click();
+		await expect(sheet).toHaveAttribute("data-surface", "modal");
+		expect((await saved).ok()).toBe(true);
+		await expectNoSeriousViolations(page);
+
+		await page.reload();
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-task-view",
+			"modal",
+		);
+		await expect(page.getByRole("dialog")).toHaveAttribute(
+			"data-surface",
+			"modal",
+		);
+		const me = await rest.get<{ user: { taskView: string } }>("/auth/me");
+		expect(me.user.taskView).toBe("modal");
+	} finally {
+		await rest.patch("/auth/me", { taskView: "drawer" });
+		await rest.dispose();
+		await beto.context.close();
+	}
+});
+
+test("f. the full page's «Volver» returns to the sheet; from a deep link it opens the board with the sheet", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	const page = beto.page;
+	try {
+		await page.goto(`/w/${slug}/p/EXT/list?peek=${epicRef}`);
+		const sheet = page.getByRole("dialog");
+		await sheet.getByRole("link", { name: t("peek.openFull") }).click();
+		await expect(page).toHaveURL(new RegExp(`/w/${slug}/t/${epicRef}$`));
+		await expect(
+			page.getByRole("heading", { level: 1, name: EPIC_TITLE }),
+		).toBeVisible();
+		await page.getByRole("link", { name: t("task.back") }).click();
+		await expect(page).toHaveURL(
+			new RegExp(`/w/${slug}/p/EXT/list\\?peek=${epicRef}$`),
+		);
+		await expect(
+			page
+				.getByRole("dialog")
+				.getByRole("heading", { level: 2, name: EPIC_TITLE }),
+		).toBeVisible();
+
+		// Opened from a link (no sheet before it): «Volver» goes to the board, with the task open.
+		await page.goto(`/w/${slug}/t/${epicRef}`);
+		await expect(
+			page.getByRole("heading", { level: 1, name: EPIC_TITLE }),
+		).toBeVisible();
+		await page.getByRole("link", { name: t("task.back") }).click();
+		await expect(page).toHaveURL(
+			new RegExp(`/w/${slug}/p/EXT/board\\?peek=${epicRef}$`),
+		);
+		await expect(
+			page
+				.getByRole("dialog")
+				.getByRole("heading", { level: 2, name: EPIC_TITLE }),
+		).toBeVisible();
+	} finally {
+		await beto.context.close();
+	}
+});
