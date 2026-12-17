@@ -8,6 +8,7 @@ import {
 	ensurePerson,
 	expect,
 	expectNoSeriousViolations,
+	keepMoreDetailsOpen,
 	MEMBER,
 	openApi,
 	openSession,
@@ -202,6 +203,9 @@ test("b. Beto makes a bug from the template, Ada's other tab follows his changes
 	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
 	const page = beto.page;
 	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	// The type, the epic and the custom fields live under «Más detalles».
+	await keepMoreDetailsOpen(beto.context);
+	await keepMoreDetailsOpen(ada.context);
 	try {
 		await test.step("Beto creates the bug from the template: its values and sub-tasks come along", async () => {
 			await page.goto(`/w/${slug}/p/EXT/list`);
@@ -270,6 +274,13 @@ test("b. Beto makes a bug from the template, Ada's other tab follows his changes
 				.getByRole("button", { name: new RegExp(`^${t("task.epic")}`) })
 				.click();
 			await page.getByRole("button", { name: new RegExp(epicRef) }).click();
+			// Ada's «Épica» shows it, and her history says so under «Actividad».
+			await expect(
+				ada.page.getByRole("button", {
+					name: new RegExp(`^${t("task.epic")}.*${epicRef}`),
+				}),
+			).toBeVisible({ timeout: 5_000 });
+			await ada.page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 			await expect(
 				ada.page.getByRole("link", { name: new RegExp(epicRef) }),
 			).toBeVisible({ timeout: 5_000 });
@@ -312,6 +323,8 @@ test("c. an agent changes the field and Beto undoes it from the history; a 20 MB
 	const origin = String(testInfo.project.use.baseURL);
 	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
 	const page = beto.page;
+	// The custom field lives under «Más detalles».
+	await keepMoreDetailsOpen(beto.context);
 	let rest: Api | undefined;
 	try {
 		rest = await openApi(playwright, origin);

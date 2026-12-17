@@ -300,6 +300,20 @@ export async function openSession(
 	}
 }
 
+/**
+ * The task sheet and page with «Más detalles» open, as a person who left it open would see them:
+ * type, epic, parent, cycle, milestone, estimate, labels and custom fields are on screen.
+ */
+export async function keepMoreDetailsOpen(context: BrowserContext) {
+	await context.addInitScript(() => {
+		try {
+			localStorage.setItem("ocicat.taskMoreDetails", "open");
+		} catch {
+			// No storage: the test that needs the fields opens it by hand.
+		}
+	});
+}
+
 export interface SeedTask {
 	title: string;
 	status?: number; // index in the project's statuses
