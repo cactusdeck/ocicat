@@ -34,11 +34,11 @@ import { useShell } from "../shell/ShellContext";
 import { CycleField } from "./CycleField";
 import { FieldControl } from "./FieldControl";
 import { MilestoneField } from "./MilestoneField";
+import { priorityOptions, statusOptions } from "./selectOptions";
 import styles from "./Tasks.module.css";
 import { TemplatePicker } from "./TemplatePicker";
 import { TypeIcon } from "./TypeIcon";
 
-const PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
 const MAX_TITLE = 200;
 const FIELDS = ["title", "description", "statusId"] as const;
 /** More custom fields than this wait behind "Más campos". */
@@ -319,17 +319,14 @@ function CreateTaskForm({
 					<Select
 						value={statusId}
 						onValueChange={setStatusId}
-						options={statuses.map((s) => ({ value: s.id, label: s.name }))}
+						options={statusOptions(statuses)}
 					/>
 				</Field>
 				<Field label={t("tasks.dialog.priority")}>
 					<Select
 						value={priority}
 						onValueChange={(value) => setPriority(value as Priority)}
-						options={PRIORITIES.map((p) => ({
-							value: p,
-							label: t(`priority.${p}` satisfies MessageKey),
-						}))}
+						options={priorityOptions(t)}
 					/>
 				</Field>
 			</div>

@@ -455,6 +455,30 @@ describe("create task", () => {
 		).toBeInTheDocument();
 	});
 
+	it("the create form's priority and status show their icons in the closed control", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list");
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		// The status's dot, painted with the status's color.
+		const status = within(dialog).getByRole("combobox", { name: "Estado" });
+		expect(status).toHaveTextContent("Por hacer");
+		const dot = [...status.querySelectorAll<HTMLElement>("span")].find(
+			(span) => span.style.getPropertyValue("--c") !== "",
+		);
+		expect(dot?.style.getPropertyValue("--c")).toMatch(/^var\(--color-/);
+		// The priority's icon, besides the select's own chevron.
+		const priority = within(dialog).getByRole("combobox", {
+			name: "Prioridad",
+		});
+		expect(priority.querySelectorAll("svg")).toHaveLength(2);
+		await user.click(priority);
+		await user.click(await screen.findByRole("option", { name: "Alta" }));
+		expect(priority).toHaveTextContent("Alta");
+		expect(priority.querySelectorAll("svg")).toHaveLength(2);
+	});
+
 	it("offers only people who can work on the project as assignees", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: {

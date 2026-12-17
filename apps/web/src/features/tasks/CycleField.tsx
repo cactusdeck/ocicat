@@ -2,9 +2,11 @@ import type { ProjectDetailDTO } from "@ocicat/shared";
 import { useCycles } from "../../api/cycles";
 import { useT } from "../../i18n";
 import { Field, Select, type SelectOption } from "../../ui";
+import { CircleIcon } from "../../ui/icons";
 import { currentCycle, cycleLabel, openCycles } from "../cycles/cycleModel";
 
 const NONE = "none";
+const icon = <CircleIcon size={14} />;
 
 /**
  * The cycle of a task: the project's cycles that are not closed, the current one first and named as
@@ -34,12 +36,13 @@ export function CycleField({
 					{
 						value: current.id,
 						label: t("task.cycle.current", { name: cycleLabel(current, t) }),
+						icon,
 					},
 				]
 			: []),
 		...open
 			.filter((c) => c.id !== current?.id)
-			.map((c) => ({ value: c.id, label: cycleLabel(c, t) })),
+			.map((c) => ({ value: c.id, label: cycleLabel(c, t), icon })),
 		{ value: NONE, label: t("task.cycle.none") },
 	];
 	// What the task has now is always in the list, or the control would show nothing.
@@ -48,6 +51,7 @@ export function CycleField({
 		options.unshift({
 			value,
 			label: held ? cycleLabel(held, t) : "…",
+			icon,
 			disabled: true,
 		});
 	}

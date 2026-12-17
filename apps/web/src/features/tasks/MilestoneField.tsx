@@ -1,9 +1,11 @@
 import { useMilestones } from "../../api/milestones";
 import { useT } from "../../i18n";
 import { Field, Select, type SelectOption } from "../../ui";
+import { FlagIcon } from "../../ui/icons";
 import { openMilestones } from "../milestones/milestoneModel";
 
 const NONE = "none";
+const icon = <FlagIcon size={14} />;
 
 /**
  * The milestone of a task: the workspace's milestones that are not closed (by target date), then
@@ -26,7 +28,7 @@ export function MilestoneField({
 	const milestones = useMilestones(workspaceId);
 	const all = milestones.data ?? [];
 	const options: SelectOption[] = [
-		...openMilestones(all).map((m) => ({ value: m.id, label: m.name })),
+		...openMilestones(all).map((m) => ({ value: m.id, label: m.name, icon })),
 		{ value: NONE, label: t("task.milestone.none") },
 	];
 	// What the task has now is always in the list, or the control would show nothing.
@@ -35,6 +37,7 @@ export function MilestoneField({
 		options.unshift({
 			value,
 			label: held ? held.name : "…",
+			icon,
 			disabled: true,
 		});
 	}

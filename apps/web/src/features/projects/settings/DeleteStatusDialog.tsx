@@ -6,6 +6,7 @@ import { Button, Dialog, Field, Select, useToast } from "../../../ui";
 import { FormError } from "../../common/FormError";
 import type { useTargetDialog } from "../../common/useTargetDialog";
 import { describeError } from "../../common/validation";
+import { statusOptions } from "../../tasks/selectOptions";
 import styles from "./DeleteStatusDialog.module.css";
 
 /**
@@ -73,7 +74,7 @@ export function DeleteStatusDialog({
 					<Select
 						value={replacement}
 						onValueChange={setReplacement}
-						options={options.map((s) => ({ value: s.id, label: s.name }))}
+						options={statusOptions(options)}
 					/>
 				</Field>
 			</div>

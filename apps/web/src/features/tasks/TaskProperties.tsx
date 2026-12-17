@@ -21,7 +21,6 @@ import {
 	Input,
 	MultiPicker,
 	Popover,
-	PriorityIcon,
 	Select,
 } from "../../ui";
 import { StarIcon } from "../../ui/icons";
@@ -35,12 +34,12 @@ import { CycleField } from "./CycleField";
 import { EpicField } from "./EpicField";
 import { MilestoneField } from "./MilestoneField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
+import { priorityOptions, statusOptions } from "./selectOptions";
 import { TaskChip } from "./TaskChip";
 import styles from "./TaskDetail.module.css";
 import { type PickedTask, TaskPicker } from "./TaskPicker";
 import { TypeIcon } from "./TypeIcon";
 
-const PRIORITIES: Priority[] = ["none", "urgent", "high", "medium", "low"];
 const MAX_ESTIMATE = 100;
 
 /** The side panel: every property of the task, each one changing it at once. */
@@ -105,7 +104,7 @@ export function TaskProperties({
 						onValueChange={(statusId) => onChange({ statusId })}
 						options={
 							statuses.length > 0
-								? statuses.map((s) => ({ value: s.id, label: s.name }))
+								? statusOptions(statuses)
 								: [{ value: task.statusId, label: "" }]
 						}
 					/>
@@ -119,11 +118,7 @@ export function TaskProperties({
 						onValueChange={(priority) =>
 							onChange({ priority: priority as Priority })
 						}
-						options={PRIORITIES.map((p) => ({
-							value: p,
-							label: t(`priority.${p}` satisfies MessageKey),
-							icon: <PriorityIcon priority={p} size={14} />,
-						}))}
+						options={priorityOptions(t)}
 					/>
 				</Field>
 			</Property>
