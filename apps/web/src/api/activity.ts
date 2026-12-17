@@ -20,13 +20,17 @@ export const ACTIVITY_PAGE_SIZE = 30;
 
 type Pages = InfiniteData<ActivityPageDTO, string | null>;
 
-/** Comments and history of a task, newest first, a page at a time (`nextCursor` drives `fetchNextPage`). */
-export function useActivity(taskId: string) {
+/**
+ * Comments and history of a task (or its comments only, with `type`), newest first, a page at a
+ * time (`nextCursor` drives `fetchNextPage`).
+ */
+export function useActivity(taskId: string, type?: "comment") {
 	return useInfiniteQuery({
-		queryKey: taskKeys.activity(taskId),
+		queryKey: taskKeys.activity(taskId, type),
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam, signal }) => {
 			const query = new URLSearchParams({ limit: String(ACTIVITY_PAGE_SIZE) });
+			if (type) query.set("type", type);
 			if (pageParam !== null) query.set("cursor", pageParam);
 			return checked(
 				await get<ActivityPageDTO>(
@@ -40,14 +44,17 @@ export function useActivity(taskId: string) {
 	});
 }
 
-/** Rewrites the comments already on screen (a changed one, or `null` for a deleted one). */
+/**
+ * Rewrites the comments already on screen (a changed one, or `null` for a deleted one), in every
+ * list of the task: the whole activity and the comments only.
+ */
 function patchComment(
 	qc: QueryClient,
 	taskId: string,
 	commentId: string,
 	next: (comment: CommentDTO) => CommentDTO | null,
 ) {
-	qc.setQueryData<Pages>(taskKeys.activity(taskId), (old) => {
+	qc.setQueriesData<Pages>({ queryKey: taskKeys.activity(taskId) }, (old) => {
 		if (!old) return old;
 		return {
 			...old,
@@ -64,9 +71,12 @@ function patchComment(
 	});
 }
 
-/** A comment sent from here shows at once at the newest end; the refresh behind it confirms the order. */
+/**
+ * A comment sent from here shows at once at the newest end of every list of the task; the refresh
+ * behind it confirms the order.
+ */
 function prependComment(qc: QueryClient, taskId: string, comment: CommentDTO) {
-	qc.setQueryData<Pages>(taskKeys.activity(taskId), (old) => {
+	qc.setQueriesData<Pages>({ queryKey: taskKeys.activity(taskId) }, (old) => {
 		const first = old?.pages[0];
 		if (!old || !first) return old;
 		const known = old.pages.some((page) =>

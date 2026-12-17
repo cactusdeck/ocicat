@@ -345,6 +345,7 @@ test("c. an agent changes the field and Beto undoes it from the history; a 20 MB
 				await agent.close();
 			}
 			await expect(severity).toContainText(HIGH, { timeout: 5_000 });
+			await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 			await page
 				.getByRole("button", { name: t("activity.undo"), exact: true })
 				.first()

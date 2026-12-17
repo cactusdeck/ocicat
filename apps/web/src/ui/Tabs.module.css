@@ -44,3 +44,28 @@
 .panel:focus-visible {
 	outline-offset: 4px;
 }
+.tabs[data-variant="line"] {
+	gap: var(--space-4);
+}
+.tabs[data-variant="line"] .list {
+	gap: var(--space-5);
+	padding: 0;
+	border-bottom: 1px solid var(--border);
+	border-radius: 0;
+	background: none;
+}
+.tabs[data-variant="line"] .tab {
+	flex: none;
+	height: auto;
+	margin-bottom: -1px;
+	padding: var(--space-2) 0;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+.tabs[data-variant="line"] .tab[aria-selected="true"] {
+	border-bottom-color: var(--accent);
+	background: none;
+	box-shadow: none;
+}

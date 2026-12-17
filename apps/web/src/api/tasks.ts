@@ -24,7 +24,11 @@ import { invalidateTaskSearch } from "./search";
 export const taskKeys = {
 	detail: (id: string) => ["tasks", id] as const,
 	byRef: (ws: string, ref: string) => ["workspaces", ws, "tasks", ref] as const,
-	activity: (id: string) => ["tasks", id, "activity"] as const,
+	/** Without `type`, also the prefix of the comments-only list: invalidating it reaches both. */
+	activity: (id: string, type?: "comment") =>
+		type
+			? (["tasks", id, "activity", type] as const)
+			: (["tasks", id, "activity"] as const),
 };
 
 /** The body the dialog sends: every field the server defaults is spelled out. */

@@ -448,6 +448,7 @@ test("b. GitHub: a signed pull request moves the task to started, merged to done
 				name: new RegExp(escapeRegExp(`${taskRef} Gateway payment`)),
 			}),
 		).toHaveAttribute("href", `https://github.com/${REPO}/pull/${PR}`);
+		await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 		await expect(
 			page.getByText(
 				t("activity.statusByPr", {
@@ -468,6 +469,7 @@ test("b. GitHub: a signed pull request moves the task to started, merged to done
 		expect(done?.category).toBe("done");
 		await page.reload();
 		await expect(development).toContainText(t("task.dev.pr.merged"));
+		await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 		await expect(
 			page.getByText(
 				t("activity.statusByPr", {

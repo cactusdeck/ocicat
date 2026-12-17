@@ -1,5 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import type { LiveEvent } from "@ocicat/shared";
+import {
+	act,
+	fireEvent,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	makeComment,
 	makeEvent,
@@ -10,6 +17,7 @@ import {
 	makeUser,
 } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { installRealtime } from "../../testing/server";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -36,13 +44,21 @@ const calls = (
 	prefix = "/",
 ) => db.calls.filter((c) => c.method === method && c.path.startsWith(prefix));
 const section = async () =>
-	within(await screen.findByRole("region", { name: "Actividad" }));
+	within(await screen.findByRole("region", { name: "Comentarios" }));
+const showAll = async () =>
+	fireEvent.click(await screen.findByRole("tab", { name: "Actividad" }));
+/** The task page on the «Actividad» tab, where the history is. */
+const openAll = async (db: Record<string, unknown> = {}, ref = "PUL-1") => {
+	const result = await open(db, ref);
+	await showAll();
+	return result;
+};
 const composer = async () =>
 	screen.findByRole("textbox", { name: "Comentario" });
 
 describe("task history", () => {
 	it("reads a status change with the names of both statuses", async () => {
-		await open({
+		await openAll({
 			events: [
 				makeEvent({
 					kind: "status",
@@ -58,7 +74,7 @@ describe("task history", () => {
 	});
 
 	it("reads the names kept in the event, also after a status was renamed or deleted", async () => {
-		await open({
+		await openAll({
 			events: [
 				makeEvent({
 					kind: "status",
@@ -79,7 +95,7 @@ describe("task history", () => {
 	});
 
 	it("prefers the stored name over the current name of the status", async () => {
-		await open({
+		await openAll({
 			events: [
 				makeEvent({
 					kind: "status",
@@ -100,7 +116,7 @@ describe("task history", () => {
 	});
 
 	it("says a related task could not be loaded when the server fails, and 'not visible' only on 404", async () => {
-		await open({
+		await openAll({
 			tasks: [
 				makeTask({ number: 1, title: "With history" }),
 				makeTask({ number: 2, title: "Another task" }),
@@ -144,6 +160,7 @@ describe("task history", () => {
 				],
 			},
 		});
+		fireEvent.click(await screen.findByRole("tab", { name: "Activity" }));
 		expect(
 			await screen.findByText(
 				"Ana Perez changed the status from (deleted) to En curso",
@@ -152,7 +169,7 @@ describe("task history", () => {
 	});
 
 	it("ends a line made through MCP with the client's name", async () => {
-		await open({
+		await openAll({
 			events: [
 				makeEvent({
 					id: "e000002",
@@ -180,7 +197,7 @@ describe("task history", () => {
 	});
 
 	it("names labels (also a deleted one, by the name kept in the history) and people", async () => {
-		await open({
+		await openAll({
 			labels: [makeLabel()],
 			events: [
 				makeEvent({ id: "e1", kind: "label_added", data: { labelId: "l1" } }),
@@ -221,7 +238,7 @@ describe("task history", () => {
 	});
 
 	it("shows a relation to a task the viewer cannot read as a neutral chip, never as an id", async () => {
-		await open({
+		await openAll({
 			tasks: [
 				makeTask({ number: 1, title: "With history" }),
 				makeTask({ number: 2, title: "Another task" }),
@@ -267,7 +284,7 @@ describe("task history", () => {
 				data: { from: `T${i}`, to: `T${i + 1}` },
 			}),
 		);
-		const { db, user } = await open({ events });
+		const { db, user } = await openAll({ events });
 		const list = await screen.findByRole("list", {
 			name: "Comentarios e historial",
 		});
@@ -282,7 +299,9 @@ describe("task history", () => {
 		await user.click(screen.getByRole("button", { name: "Ver anteriores" }));
 		await waitFor(() => expect(titles()).toHaveLength(35));
 		expect(titles()).toEqual(Array.from({ length: 35 }, (_, i) => String(i)));
-		const asked = db.reads.filter((r) => r.startsWith("/tasks/t1/activity"));
+		const asked = db.reads.filter(
+			(r) => r.startsWith("/tasks/t1/activity") && !r.includes("type="),
+		);
 		expect(asked[0]).not.toContain("cursor");
 		expect(asked[1]).toContain("cursor=");
 		expect(
@@ -295,7 +314,7 @@ describe("task history", () => {
 	});
 
 	it("says so when the history cannot be loaded, and retries", async () => {
-		const { db, user } = await open({
+		const { db, user } = await openAll({
 			failures: {
 				"GET /tasks/t1/activity": {
 					status: 500,
@@ -311,6 +330,123 @@ describe("task history", () => {
 				name: "Reintentar",
 			}),
 		);
+	});
+});
+
+describe("«Comentarios | Actividad» tabs", () => {
+	afterEach(() => document.getElementById("ocicat-live")?.remove());
+
+	const mixed = () => ({
+		comments: Array.from({ length: 35 }, (_, i) =>
+			makeComment({
+				id: id("c", i),
+				body: `Note ${i}`,
+				createdAt: at(2 * i + 1),
+			}),
+		),
+		events: [
+			makeEvent({
+				id: "e1",
+				kind: "title",
+				createdAt: at(100),
+				data: { from: "Old", to: "With history" },
+			}),
+		],
+	});
+	const list = (name: string) => screen.findByRole("list", { name });
+	const notes = (el: HTMLElement) =>
+		within(el)
+			.getAllByRole("listitem")
+			.filter((li) => li.matches("[data-activity-id]"));
+
+	it("Comentarios shows only comments and «Ver anteriores» asks for type=comment", async () => {
+		const { db, user } = await open(mixed());
+		expect(
+			await screen.findByRole("tab", { name: "Comentarios", selected: true }),
+		).toBeInTheDocument();
+		const comments = await list("Comentarios");
+		await waitFor(() => expect(notes(comments)).toHaveLength(30));
+		expect(within(comments).queryByText(/cambió el título/)).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Ver anteriores" }));
+		await waitFor(() => expect(notes(comments)).toHaveLength(35));
+		const asked = db.reads.filter((r) => r.startsWith("/tasks/t1/activity"));
+		expect(asked.every((r) => r.includes("type=comment"))).toBe(true);
+		expect(asked[1]).toContain("cursor=");
+	});
+
+	it("Actividad shows comments and history together, as before", async () => {
+		await openAll(mixed());
+		const all = await list("Comentarios e historial");
+		expect(
+			await within(all).findByText(/cambió el título de «Old»/),
+		).toBeInTheDocument();
+		expect(within(all).getByText("Note 34")).toBeInTheDocument();
+	});
+
+	it("the box to comment is under Comentarios only", async () => {
+		const { user } = await open();
+		const box = await composer();
+		await user.type(box, "Half a thought");
+		await showAll();
+		await screen.findByText("Todavía no hay actividad.");
+		expect(
+			screen.queryByRole("textbox", { name: "Comentario" }),
+		).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("tab", { name: "Comentarios" }));
+		// What was typed is still there when coming back.
+		expect(await composer()).toHaveValue("Half a thought");
+	});
+
+	it("a comment sent shows in both tabs without reloading", async () => {
+		const { user } = await open();
+		await showAll();
+		await screen.findByText("Todavía no hay actividad.");
+		fireEvent.click(screen.getByRole("tab", { name: "Comentarios" }));
+		await user.type(await composer(), "Fresh one");
+		fireEvent.keyDown(await composer(), { key: "Enter", ctrlKey: true });
+		expect(
+			await within(await list("Comentarios")).findByText("Fresh one"),
+		).toBeInTheDocument();
+		await showAll();
+		expect(
+			await within(await list("Comentarios e historial")).findByText(
+				"Fresh one",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("a live comment from someone else lands in both tabs", async () => {
+		const rt = installRealtime();
+		const { db } = await open();
+		await showAll();
+		await screen.findByText("Todavía no hay actividad.");
+		fireEvent.click(screen.getByRole("tab", { name: "Comentarios" }));
+		await screen.findByText("Todavía no hay comentarios.");
+		(db as unknown as { comments: unknown[] }).comments.push(
+			makeComment({ id: "c9", authorId: "u2", body: "From Beto" }),
+		);
+		await act(async () => {
+			while (rt.open === 0) await new Promise((r) => setTimeout(r, 10));
+			rt.event({
+				type: "comments",
+				op: "updated",
+				workspaceId: "w1",
+				projectId: "p1",
+				taskId: "t1",
+				ref: "PUL-1",
+				actorId: "u2",
+				at: Date.now(),
+			} as LiveEvent);
+		});
+		expect(
+			await within(await list("Comentarios")).findByText("From Beto"),
+		).toBeInTheDocument();
+		await showAll();
+		expect(
+			await within(await list("Comentarios e historial")).findByText(
+				"From Beto",
+			),
+		).toBeInTheDocument();
 	});
 });
 
@@ -432,9 +568,7 @@ describe("comments", () => {
 				}),
 			],
 		});
-		const list = await screen.findByRole("list", {
-			name: "Comentarios e historial",
-		});
+		const list = await screen.findByRole("list", { name: "Comentarios" });
 		expect(await within(list).findByText("@Beto Ruiz")).toBeInTheDocument();
 		expect(list.querySelector("img")).toBeNull();
 		expect(list.querySelector("[onerror]")).toBeNull();

@@ -1,6 +1,7 @@
 import type { LiveEvent, TaskEventDTO } from "@ocicat/shared";
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { showActivity } from "../../testing/activityTab";
 import {
 	makeEvent,
 	makeMember,
@@ -52,14 +53,18 @@ const links = () => [
 	}),
 ];
 
-const open = (db: Partial<FakeDb> = {}, locale?: "en") =>
-	renderApp(TASK, {
+/** The task page on its «Actividad» tab, where the history is. */
+const open = async (db: Partial<FakeDb> = {}, locale?: "en") => {
+	const result = await renderApp(TASK, {
 		db: {
 			tasks: [makeTask({ number: 1, title: "With links" })],
 			...db,
 		},
 		...(locale ? { locale } : {}),
 	});
+	await showActivity();
+	return result;
+};
 
 const section = async () => {
 	const heading = await screen.findByRole("heading", {

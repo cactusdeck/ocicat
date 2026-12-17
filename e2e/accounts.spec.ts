@@ -347,7 +347,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await page
 				.getByRole("button", { name: t("activity.comment.submit") })
 				.click();
-			const timeline = page.getByRole("list", { name: t("activity.list") });
+			const timeline = page.getByRole("list", {
+				name: t("activity.tabs.comments"),
+			});
 			await expect(
 				timeline.locator(".mention", { hasText: `@${ADMIN.name}` }),
 			).toBeVisible();
@@ -363,8 +365,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				page.getByRole("button", { name: t("reaction.+1") }),
 			).toContainText("1");
 
+			await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 			await expect(
-				timeline.getByText(
+				page.getByRole("list", { name: t("activity.list") }).getByText(
 					t("activity.status", {
 						actor: ADMIN.name,
 						from: firstStatus,
@@ -384,7 +387,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 					.getByText("OCI-2"),
 			).toBeVisible();
 			await expect(
-				page.getByRole("list", { name: t("activity.list") }).getByText("done"),
+				page
+					.getByRole("list", { name: t("activity.tabs.comments") })
+					.getByText("done"),
 			).toBeVisible();
 		});
 
@@ -453,7 +458,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				.getByRole("button", { name: t("activity.comment.submit") })
 				.click();
 			await expect(
-				g.getByRole("list", { name: t("activity.list") }).getByText("seen"),
+				g
+					.getByRole("list", { name: t("activity.tabs.comments") })
+					.getByText("seen"),
 			).toBeVisible();
 		});
 

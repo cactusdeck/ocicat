@@ -6,6 +6,8 @@ export interface TabsProps {
 	value: string;
 	onValueChange(id: string): void;
 	"aria-label": string;
+	/** `line`: a row of words underlined when chosen, for a heading over a section. */
+	variant?: "segmented" | "line";
 	/** The active panel's content. */
 	children: ReactNode;
 }
@@ -16,6 +18,7 @@ export function Tabs({
 	value,
 	onValueChange,
 	"aria-label": ariaLabel,
+	variant = "segmented",
 	children,
 }: TabsProps) {
 	const base = useId();
@@ -41,7 +44,7 @@ export function Tabs({
 	}
 
 	return (
-		<div className={styles.tabs}>
+		<div className={styles.tabs} data-variant={variant}>
 			<div
 				ref={list}
 				role="tablist"

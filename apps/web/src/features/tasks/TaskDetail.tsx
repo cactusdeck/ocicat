@@ -17,7 +17,7 @@ import { lastTaskChange } from "../../realtime/lastChange";
 import { useAnnounceHere } from "../../realtime/usePresence";
 import { Button, Menu, useMenuDialog, useToast } from "../../ui";
 import { CloseIcon, MoreIcon } from "../../ui/icons";
-import { ActivitySection } from "../activity/ActivitySection";
+import { ActivityTabs } from "../activity/ActivityTabs";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Notice } from "../common/Notice";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
@@ -282,7 +282,7 @@ export function TaskDetail({
 			<DevelopmentSection task={task} />
 			<ExtensionTaskSections taskId={task.id} projectId={task.projectId} />
 			<AttachmentsSection task={task} people={peopleById} readOnly={readOnly} />
-			<ActivitySection
+			<ActivityTabs
 				task={task}
 				project={project}
 				people={people ?? []}

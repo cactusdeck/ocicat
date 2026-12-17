@@ -1,6 +1,7 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { showActivity } from "../../testing/activityTab";
 import { makeEvent, makeMilestone, makeUser } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -268,6 +269,7 @@ describe("history lines about the milestone", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez puso la tarea en el hito Beta"),
 		).toBeInTheDocument();
@@ -294,6 +296,7 @@ describe("history lines about the milestone", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez put the task in milestone Pilot"),
 		).toBeInTheDocument();
@@ -312,6 +315,7 @@ describe("history lines about the milestone", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez puso la tarea en el hito (eliminado)"),
 		).toBeInTheDocument();

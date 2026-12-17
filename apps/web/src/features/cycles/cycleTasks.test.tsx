@@ -1,6 +1,7 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { showActivity } from "../../testing/activityTab";
 import { makeEvent, makeTask, makeUser } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -310,6 +311,7 @@ describe("history lines about the cycle", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez pasó la tarea al Ciclo 2"),
 		).toBeInTheDocument();
@@ -345,6 +347,7 @@ describe("history lines about the cycle", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ocicat la pasó al Ciclo 2"),
 		).toBeInTheDocument();
@@ -370,6 +373,7 @@ describe("history lines about the cycle", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ocicat carried it over to Cycle 2"),
 		).toBeInTheDocument();
@@ -388,6 +392,7 @@ describe("history lines about the cycle", () => {
 				],
 			}),
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez pasó la tarea al (eliminado)"),
 		).toBeInTheDocument();

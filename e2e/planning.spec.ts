@@ -320,6 +320,7 @@ test("d. Ada closes Cycle 1 by hand: the open tasks go to Cycle 2 and the histor
 
 		// The history of a carried task.
 		await page.getByRole("link", { name: TASKS[1] ?? "" }).click();
+		await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 		await expect(
 			page.getByText(t("activity.cycleCarried", { actor: "", to: two }).trim()),
 		).toBeVisible();

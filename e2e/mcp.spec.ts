@@ -297,6 +297,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await expect(
 				page.getByText("Leaving it in review: the text needs confirming."),
 			).toBeVisible();
+			await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 			await expect(
 				page
 					.getByText(

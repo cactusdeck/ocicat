@@ -10,6 +10,7 @@ import type {
 import {
 	useCallback,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -58,9 +59,9 @@ const itemKey = (item: ActivityItemDTO) =>
 		: `event-${item.event.id}`;
 
 /**
- * Comments and history of one task as a single timeline: the oldest on top, the newest next to the
- * box that writes the next comment. "Ver anteriores" brings older items in above without moving
- * what is on screen.
+ * Comments (`filter="comment"`) or comments and history (`"all"`) of one task as a single timeline:
+ * the oldest on top, the newest at the bottom. The box that writes the next comment is under the
+ * comments only. "Ver anteriores" brings older items in above without moving what is on screen.
  */
 export function ActivitySection({
 	task,
@@ -70,6 +71,7 @@ export function ActivitySection({
 	labels,
 	slug,
 	canComment,
+	filter,
 }: {
 	task: TaskDetailDTO;
 	project: ProjectDetailDTO | undefined;
@@ -79,6 +81,7 @@ export function ActivitySection({
 	slug: string;
 	/** Who may write here at all: not while the project is archived or still unknown. */
 	canComment: boolean;
+	filter: "comment" | "all";
 }) {
 	const t = useT();
 	const { locale } = useLocale();
@@ -87,7 +90,9 @@ export function ActivitySection({
 	const { me, isAdmin, isGuest, workspace } = useShell();
 	const meId = me.user.id;
 	const now = useNow();
-	const activity = useActivity(task.id);
+	const onlyComments = filter === "comment";
+	const activity = useActivity(task.id, onlyComments ? "comment" : undefined);
+	const headingId = useId();
 	const create = useCreateComment(task.id);
 	const update = useUpdateComment(task.id);
 	const remove = useDeleteComment(task.id);
@@ -237,16 +242,12 @@ export function ActivitySection({
 	return (
 		<section
 			ref={section}
-			aria-labelledby="activity-title"
+			aria-labelledby={headingId}
 			className={styles.section}
 		>
-			<h2
-				ref={heading}
-				id="activity-title"
-				tabIndex={-1}
-				className={styles.sectionTitle}
-			>
-				{t("activity.title")}
+			{/* The tab above says it on screen; the heading is for reading and for the focus. */}
+			<h2 ref={heading} id={headingId} tabIndex={-1} className={styles.srOnly}>
+				{onlyComments ? t("activity.tabs.comments") : t("activity.title")}
 			</h2>
 			{activity.isError && !activity.data ? (
 				<ErrorState
@@ -276,9 +277,18 @@ export function ActivitySection({
 						</div>
 					) : null}
 					{items.length === 0 ? (
-						<p className={styles.muted}>{t("activity.empty")}</p>
+						<p className={styles.muted}>
+							{onlyComments
+								? t("activity.comments.empty")
+								: t("activity.empty")}
+						</p>
 					) : (
-						<ol className={styles.timeline} aria-label={t("activity.list")}>
+						<ol
+							className={styles.timeline}
+							aria-label={
+								onlyComments ? t("activity.tabs.comments") : t("activity.list")
+							}
+						>
 							{items.map((item) =>
 								item.type === "event" ? (
 									<EventLine
@@ -334,7 +344,7 @@ export function ActivitySection({
 					)}
 				</>
 			)}
-			{canComment ? (
+			{canComment && onlyComments ? (
 				<CommentComposer
 					people={people}
 					label={t("activity.comment.label")}

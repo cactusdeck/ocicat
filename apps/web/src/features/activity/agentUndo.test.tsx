@@ -1,6 +1,7 @@
 import type { TaskEventDTO } from "@ocicat/shared";
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { showActivity } from "../../testing/activityTab";
 import {
 	makeEvent,
 	makeMember,
@@ -37,14 +38,21 @@ const byAgent = (over: Partial<TaskEventDTO> = {}) =>
 		agentSessionId: "abcd1234.mcp-0001",
 		...over,
 	});
-const open = (events: TaskEventDTO[], db: Record<string, unknown> = {}) =>
-	renderApp("/w/acme/t/PUL-1", {
+/** The task page on its «Actividad» tab, where the history is. */
+const open = async (
+	events: TaskEventDTO[],
+	db: Record<string, unknown> = {},
+) => {
+	const result = await renderApp("/w/acme/t/PUL-1", {
 		db: {
 			tasks: [makeTask({ number: 1, title: "With history" })],
 			events,
 			...db,
 		},
 	});
+	await showActivity();
+	return result;
+};
 const undoCalls = (db: { calls: { method: string; path: string }[] }) =>
 	db.calls.filter((c) => c.path.endsWith("/undo"));
 

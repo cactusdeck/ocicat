@@ -383,6 +383,7 @@ test("an agent moves a task's dates; Undo in its history brings start and due ba
 		await expect(card(page, `${MONTH}-25`, ids.b)).toBeVisible();
 
 		await page.goto(`/w/${slug}/t/${refs.b}`);
+		await page.getByRole("tab", { name: t("activity.tabs.all") }).click();
 		await page
 			.getByRole("button", { name: t("activity.undo"), exact: true })
 			.first()

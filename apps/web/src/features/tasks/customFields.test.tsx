@@ -1,6 +1,7 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { showActivity } from "../../testing/activityTab";
 import {
 	makeEvent,
 	makeField,
@@ -537,6 +538,7 @@ describe("history of a custom field", () => {
 				}),
 			],
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez cambió Client de ACME a Globex"),
 		).toBeInTheDocument();
@@ -570,6 +572,7 @@ describe("history of a custom field", () => {
 				}),
 			],
 		});
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez cambió QA de sin valor a Beto Ruiz"),
 		).toBeInTheDocument();
@@ -593,6 +596,7 @@ describe("history of a custom field", () => {
 				}),
 			],
 		});
+		await showActivity();
 		expect(
 			await screen.findByText(
 				"Ana Perez cambió Client de (eliminado) a Globex",

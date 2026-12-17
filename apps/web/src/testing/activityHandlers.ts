@@ -155,12 +155,13 @@ export function activityHandlers(db: FakeDb, h: ActivityHandlerHelpers) {
 					field: "cursor",
 				});
 			if (db.latency > 0) await delay(db.latency);
+			const only = query.data.type;
 			const merged = [
 				...db.events
-					.filter((e) => e.taskId === found.task.id)
+					.filter((e) => only !== "comment" && e.taskId === found.task.id)
 					.map((event) => ({ row: event, item: { type: "event", event } })),
 				...db.comments
-					.filter((c) => c.taskId === found.task.id)
+					.filter((c) => only !== "event" && c.taskId === found.task.id)
 					.map((comment) => ({
 						row: comment,
 						item: { type: "comment", comment },

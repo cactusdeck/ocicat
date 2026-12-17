@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useDeleteTask, useRestoreTask } from "../../api/tasks";
+import { showActivity } from "../../testing/activityTab";
 import { makeEvent, makeTask, makeUser } from "../../testing/fixtures";
 import { renderApp } from "../../testing/render";
 import { installFakeApi, installRealtime } from "../../testing/server";
@@ -431,6 +432,7 @@ describe("history lines", () => {
 	];
 	it("reads type and epic changes in Spanish", async () => {
 		await open("PUL-1", { events });
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez cambió el tipo de Tarea a Bug"),
 		).toBeInTheDocument();
@@ -440,6 +442,7 @@ describe("history lines", () => {
 	});
 	it("and in English", async () => {
 		await open("PUL-1", { events }, "en");
+		await showActivity();
 		expect(
 			await screen.findByText("Ana Perez changed the type from Task to Bug"),
 		).toBeInTheDocument();
