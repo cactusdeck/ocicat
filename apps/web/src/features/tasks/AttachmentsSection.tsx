@@ -3,10 +3,11 @@ import { useRef, useState } from "react";
 import { useDeleteAttachment, useUploadAttachment } from "../../api/tasks";
 import { useLocale, useT } from "../../i18n";
 import { Button, useToast } from "../../ui";
-import { CloseIcon, PlusIcon } from "../../ui/icons";
+import { CloseIcon } from "../../ui/icons";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDate } from "../common/dates";
 import { useTargetDialog } from "../common/useTargetDialog";
+import { AttachmentDropZone } from "./AttachmentDropZone";
 import { MAX_UPLOAD_BYTES } from "./DescriptionEditor";
 import styles from "./TaskDetail.module.css";
 
@@ -39,16 +40,16 @@ export function AttachmentsSection({
 	const upload = useUploadAttachment(task.id);
 	const remove = useDeleteAttachment(task.id);
 	const confirm = useTargetDialog<AttachmentDTO>();
-	const picker = useRef<HTMLInputElement>(null);
 	const section = useRef<HTMLElement>(null);
 	const uploadButton = useRef<HTMLButtonElement>(null);
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	async function onFiles(files: FileList | null) {
-		if (!files || files.length === 0) return;
+	/** One after the other, in the order they came; one too big is named and skipped. */
+	async function onFiles(files: File[]) {
+		if (files.length === 0) return;
 		setUploading(true);
-		for (const file of [...files]) {
+		for (const file of files) {
 			if (file.size > MAX_UPLOAD_BYTES) {
 				toast.show({
 					title: t("task.upload.tooBig", { name: file.name }),
@@ -66,7 +67,6 @@ export function AttachmentsSection({
 			}
 		}
 		setUploading(false);
-		if (picker.current) picker.current.value = "";
 	}
 
 	/** The control that takes the focus once `id` is gone: the next file's remove button, else the previous, else upload. */
@@ -105,29 +105,12 @@ export function AttachmentsSection({
 				<h2 id="attachments-title" className={styles.sectionTitle}>
 					{t("task.attachments")}
 				</h2>
-				<Button
-					ref={uploadButton}
-					size="sm"
-					loading={uploading}
-					disabled={readOnly}
-					onClick={() => picker.current?.click()}
-				>
-					<PlusIcon />
-					{t("task.attachments.upload")}
-				</Button>
-				<input
-					ref={picker}
-					type="file"
-					multiple
-					hidden
-					tabIndex={-1}
-					aria-hidden="true"
-					data-testid="attachment-input"
-					onChange={(e) => void onFiles(e.target.files)}
-				/>
 			</div>
 			{task.attachments.length === 0 ? (
-				<p className={styles.muted}>{t("task.attachments.empty")}</p>
+				// Where files can be dropped, the zone says it all.
+				readOnly ? (
+					<p className={styles.muted}>{t("task.attachments.empty")}</p>
+				) : null
 			) : (
 				<ul className={styles.refList}>
 					{task.attachments.map((file) => (
@@ -167,6 +150,13 @@ export function AttachmentsSection({
 						</li>
 					))}
 				</ul>
+			)}
+			{readOnly ? null : (
+				<AttachmentDropZone
+					busy={uploading}
+					buttonRef={uploadButton}
+					onFiles={(files) => void onFiles(files)}
+				/>
 			)}
 			<ConfirmDialog
 				{...confirm.dialogProps}

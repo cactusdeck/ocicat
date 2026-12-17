@@ -149,7 +149,7 @@ describe("task attachments", () => {
 		);
 	});
 
-	it("moves the focus to the upload button after deleting the last file", async () => {
+	it("moves the focus to «Elegir archivos» after deleting the last file", async () => {
 		const { user } = await open({ attachments: [attachment(1)] });
 		await user.click(
 			await screen.findByRole("button", { name: "Eliminar file1.pdf" }),
@@ -160,11 +160,11 @@ describe("task attachments", () => {
 			}),
 		);
 		await waitFor(() =>
-			expect(screen.getByText("Sin adjuntos")).toBeInTheDocument(),
+			expect(screen.queryByRole("link", { name: "file1.pdf" })).toBeNull(),
 		);
 		await waitFor(() =>
 			expect(
-				screen.getByRole("button", { name: "Subir archivo" }),
+				screen.getByRole("button", { name: "Elegir archivos" }),
 			).toHaveFocus(),
 		);
 	});

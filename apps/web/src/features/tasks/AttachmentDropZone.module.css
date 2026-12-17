@@ -1,0 +1,36 @@
+.zone {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-1) var(--space-2);
+	min-height: 56px;
+	padding: var(--space-3) var(--space-4);
+	border: 1px dashed var(--border-control);
+	border-radius: var(--radius-2);
+	background: transparent;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	text-align: center;
+	transition:
+		background-color var(--duration) ease,
+		border-color var(--duration) ease,
+		color var(--duration) ease;
+}
+.zone[data-over] {
+	border-color: var(--accent);
+	border-style: solid;
+	background: var(--accent-soft);
+	color: var(--text);
+}
+.icon {
+	flex: none;
+	color: var(--text-2);
+}
+.zone[data-over] .icon {
+	color: var(--accent);
+}
+/* The way to choose sits a little apart from the sentence. */
+.choose {
+	margin-left: var(--space-2);
+}

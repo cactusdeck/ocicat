@@ -28,3 +28,9 @@ export const ArrowLeftIcon = (p: IconProps) => (
 		<path d="M13 8H3M7 4L3 8l4 4" />
 	</Icon>
 );
+/** An arrow going up out of a tray: files to attach. */
+export const UploadIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 10.5V2.5M4.75 5.75L8 2.5l3.25 3.25M2.5 10v2.25c0 .7.55 1.25 1.25 1.25h8.5c.7 0 1.25-.55 1.25-1.25V10" />
+	</Icon>
+);

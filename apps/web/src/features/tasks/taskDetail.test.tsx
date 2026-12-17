@@ -458,8 +458,8 @@ describe("task detail", () => {
 			screen.getByRole("button", { name: "Quitar la relación con PUL-2" }),
 		).toBeDisabled();
 		expect(
-			screen.getByRole("button", { name: "Subir archivo" }),
-		).toBeDisabled();
+			screen.queryByRole("button", { name: "Elegir archivos" }),
+		).toBeNull();
 		expect(
 			screen.getByRole("button", { name: "Eliminar plan.pdf" }),
 		).toBeDisabled();
