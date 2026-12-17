@@ -1,0 +1,126 @@
+[
+	{
+		"_source": "synthetic",
+		"md": "# Heading one\n\n## Heading two\n\n### Heading three\n\nText under it."
+	},
+	{
+		"_source": "synthetic",
+		"md": "- one\n- two\n- three"
+	},
+	{
+		"_source": "synthetic",
+		"md": "1. first\n2. second\n3. third"
+	},
+	{
+		"_source": "synthetic",
+		"md": "- parent\n  - child\n  - second child\n- next"
+	},
+	{
+		"_source": "synthetic",
+		"md": "1. first\n   - nested bullet\n2. second"
+	},
+	{
+		"_source": "synthetic",
+		"md": "- [ ] to do\n- [x] done"
+	},
+	{
+		"_source": "synthetic",
+		"md": "```ts\nconst total = items.length;\n```"
+	},
+	{
+		"_source": "synthetic",
+		"md": "```\nplain code block\n```"
+	},
+	{
+		"_source": "synthetic",
+		"md": "Run `pnpm test` before you push."
+	},
+	{
+		"_source": "synthetic",
+		"md": "| Name | Value |\n| --- | --- |\n| a | 1 |\n| b | 2 |"
+	},
+	{
+		"_source": "synthetic",
+		"md": "See [the docs](https://example.com/docs) first."
+	},
+	{
+		"_source": "synthetic",
+		"md": "![screenshot.png](/api/v1/attachments/abc123/content)"
+	},
+	{
+		"_source": "synthetic",
+		"md": "Ask <@user-1> about the release."
+	},
+	{
+		"_source": "synthetic",
+		"md": "First line\nSecond line"
+	},
+	{
+		"_source": "synthetic",
+		"md": "First paragraph.\n\nSecond paragraph."
+	},
+	{
+		"_source": "synthetic",
+		"md": "> A quoted line"
+	},
+	{
+		"_source": "synthetic",
+		"md": "**bold** and _italic_"
+	},
+	{
+		"_source": "synthetic",
+		"md": "Raw <b>x</b> stays as text."
+	},
+	{
+		"_source": "synthetic",
+		"md": "Taxes & fees: 3 < 5 and 7 > 2."
+	},
+	{
+		"_source": "synthetic",
+		"md": "Logs at https://example.com/runs/a_b?step=2 and <https://example.com>."
+	},
+	{
+		"_source": "synthetic",
+		"md": "- first line\n  goes on here\n- next item"
+	},
+	{
+		"_source": "synthetic",
+		"md": "- [ ] parent task\n  - [x] nested task"
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/jira.csv, e2e/fixtures/jira.csv",
+		"md": "Change \"Buy now\", and the footer.\nSecond line, with a comma."
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/jira.csv",
+		"md": "It happens in the cart."
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/jira.csv, e2e/fixtures/jira.csv",
+		"md": "Accept Visa and Mastercard."
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/jira.csv, e2e/fixtures/jira.csv",
+		"md": "The whole payment flow."
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/linear.csv",
+		"md": "Button in the table, with \"all\" the columns."
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/linear.csv, e2e/fixtures/linear.csv",
+		"md": "## Goal\nOne PDF a month."
+	},
+	{
+		"_source": "packages/core/src/testing/fixtures/import/trello.json, e2e/fixtures/trello.json",
+		"md": "Use the new palette."
+	},
+	{
+		"_source": "e2e/fixtures/jira.csv",
+		"md": "Happens in the cart."
+	},
+	{
+		"_source": "e2e/fixtures/linear.csv",
+		"md": "A button on the table, with \"all\" the columns."
+	}
+]
