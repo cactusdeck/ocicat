@@ -36,12 +36,17 @@ export interface MultiPickerProps {
 	maxText?: string | undefined;
 }
 
+/** The closed control shows at most this many marks, then "+N". */
+const MAX_MARKS = 4;
+
 const plain = (s: string) =>
 	s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /**
  * Several choices from a list: a button that opens a panel with a text filter and a checkbox per
- * item. ↓ from the filter enters the list, ↑/↓ move between rows, Space toggles, Esc closes.
+ * item. ↓ from the filter enters the list, ↑/↓ move between rows, Space toggles, Esc closes. Closed,
+ * it shows the picked items' marks (avatars stacked, label dots) when every one has a mark, and
+ * their names otherwise.
  */
 export function MultiPicker({
 	items,
@@ -66,6 +71,9 @@ export function MultiPicker({
 			plain(`${item.label} ${item.hint ?? ""}`).includes(needle),
 	);
 	const picked = items.filter((item) => selected.includes(item.id));
+	// Picked items that all have a mark show the marks; their names stay for assistive tech.
+	const marked =
+		picked.length > 0 && picked.every((item) => item.leading != null);
 	const full = max !== undefined && selected.length >= max;
 
 	function onKeyDown(event: KeyboardEvent) {
@@ -105,9 +113,23 @@ export function MultiPicker({
 					{picked.length === 0 ? null : (
 						<span className={styles.srOnly}>{label}: </span>
 					)}
+					{marked ? (
+						<span className={styles.marks} aria-hidden="true">
+							{picked.slice(0, MAX_MARKS).map((item) => (
+								<span key={item.id} className={styles.mark}>
+									{item.leading}
+								</span>
+							))}
+							{picked.length > MAX_MARKS ? (
+								<span className={styles.more}>
+									+{picked.length - MAX_MARKS}
+								</span>
+							) : null}
+						</span>
+					) : null}
 					<span
 						id={summaryId}
-						className={styles.summary}
+						className={marked ? styles.srOnly : styles.summary}
 						data-empty={picked.length === 0 || undefined}
 					>
 						{picked.length === 0

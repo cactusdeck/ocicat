@@ -10,6 +10,19 @@ const ITEMS = [
 	{ id: "c", label: "Carla Gomez" },
 ];
 
+/** Items with a mark each, like people with their avatars. */
+const MARKED = [
+	"Ana Pérez",
+	"Beto Ruiz",
+	"Carla Gomez",
+	"Dani Soto",
+	"Eva Luna",
+	"Fede Paz",
+].map((label, i) => {
+	const id = "abcdef"[i] as string;
+	return { id, label, leading: <span data-testid={`mark-${id}`} /> };
+});
+
 function Harness({
 	initial = [] as string[],
 	max,
@@ -50,6 +63,58 @@ describe("MultiPicker", () => {
 		expect(
 			screen.getByRole("button", { name: /^Asignados:\s*Ana Pérez$/ }),
 		).toBeInTheDocument();
+	});
+
+	it("shows the picked people's avatars, and their names to assistive tech", () => {
+		render(
+			<MultiPicker
+				items={MARKED}
+				selected={["a", "c"]}
+				onToggle={() => {}}
+				label="Asignados"
+				filterPlaceholder="Buscar"
+				emptyText="Nadie coincide"
+			/>,
+		);
+		const trigger = screen.getByRole("button", {
+			name: /^Asignados:\s*Ana Pérez, Carla Gomez$/,
+		});
+		expect(trigger).toHaveAccessibleDescription(
+			`${MARKED[0]?.label}, ${MARKED[2]?.label}`,
+		);
+		const marks = within(trigger).getAllByTestId(/^mark-/);
+		expect(marks.map((m) => m.dataset.testid)).toEqual(["mark-a", "mark-c"]);
+		// The marks are seen, not read: the names above already say who.
+		for (const mark of marks)
+			expect(mark.closest("[aria-hidden='true']")).not.toBeNull();
+	});
+
+	it("more than four picked shows +N", () => {
+		render(
+			<MultiPicker
+				items={MARKED}
+				selected={MARKED.map((item) => item.id)}
+				onToggle={() => {}}
+				label="Asignados"
+				filterPlaceholder="Buscar"
+				emptyText="Nadie coincide"
+			/>,
+		);
+		const trigger = screen.getByRole("button", { name: /^Asignados:/ });
+		expect(within(trigger).getAllByTestId(/^mark-/)).toHaveLength(4);
+		expect(within(trigger).getByText("+2")).toBeInTheDocument();
+		expect(trigger).toHaveAccessibleDescription(
+			MARKED.map((item) => item.label).join(", "),
+		);
+	});
+
+	it("items without a leading mark still show their names", () => {
+		render(<Harness initial={["a", "b"]} />);
+		const trigger = screen.getByRole("button", { name: /^Asignados:/ });
+		expect(
+			within(trigger).getByText(`${ITEMS[0]?.label}, ${ITEMS[1]?.label}`),
+		).toBeVisible();
+		expect(trigger.querySelector("span[aria-hidden='true']")).toBeNull();
 	});
 
 	it("stops at max: unchecked rows are disabled, checked ones can still be removed, and it says why", async () => {

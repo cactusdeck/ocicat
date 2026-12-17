@@ -22,7 +22,7 @@
 .trigger[data-state="open"] {
 	border-color: var(--accent);
 }
-.trigger svg {
+.trigger > svg {
 	flex: none;
 	color: var(--text-2);
 }
@@ -34,6 +34,36 @@
 }
 .summary[data-empty] {
 	color: var(--text-2);
+}
+/* The picked items' marks: avatars overlap, with a ring of the control's background; dots sit apart. */
+.marks {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	margin-right: auto;
+}
+.mark {
+	display: inline-flex;
+	flex: none;
+}
+.mark:has(> [data-size]) + .mark:has(> [data-size]) {
+	margin-left: -10px;
+}
+.mark > [data-size] {
+	box-shadow: 0 0 0 2px var(--bg);
+}
+.more {
+	display: inline-grid;
+	place-items: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 4px;
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--text-xs);
 }
 .srOnly {
 	position: absolute;
