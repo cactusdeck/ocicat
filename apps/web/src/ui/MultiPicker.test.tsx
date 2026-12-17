@@ -82,6 +82,11 @@ describe("MultiPicker", () => {
 		expect(trigger).toHaveAccessibleDescription(
 			`${MARKED[0]?.label}, ${MARKED[2]?.label}`,
 		);
+		// Seen on hover too: marks alone do not say which.
+		expect(trigger).toHaveAttribute(
+			"title",
+			`${MARKED[0]?.label}, ${MARKED[2]?.label}`,
+		);
 		const marks = within(trigger).getAllByTestId(/^mark-/);
 		expect(marks.map((m) => m.dataset.testid)).toEqual(["mark-a", "mark-c"]);
 		// The marks are seen, not read: the names above already say who.

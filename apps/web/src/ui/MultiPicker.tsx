@@ -74,6 +74,7 @@ export function MultiPicker({
 	// Picked items that all have a mark show the marks; their names stay for assistive tech.
 	const marked =
 		picked.length > 0 && picked.every((item) => item.leading != null);
+	const names = picked.map((item) => item.label).join(", ");
 	const full = max !== undefined && selected.length >= max;
 
 	function onKeyDown(event: KeyboardEvent) {
@@ -105,6 +106,8 @@ export function MultiPicker({
 					disabled={disabled}
 					aria-keyshortcuts={field.keyShortcuts}
 					className={styles.trigger}
+					// Marks alone do not say which: the names show on hover.
+					title={marked ? names : undefined}
 					aria-describedby={
 						[summaryId, field.describedBy].filter(Boolean).join(" ") ||
 						undefined
@@ -132,9 +135,7 @@ export function MultiPicker({
 						className={marked ? styles.srOnly : styles.summary}
 						data-empty={picked.length === 0 || undefined}
 					>
-						{picked.length === 0
-							? label
-							: picked.map((item) => item.label).join(", ")}
+						{picked.length === 0 ? label : names}
 					</span>
 					<ChevronDownIcon />
 				</button>
