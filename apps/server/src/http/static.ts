@@ -97,13 +97,15 @@ const escapeHtml = (text: string): string =>
 
 /**
  * `index.html` as this installation shows it: its name in `<title>` and in
- * `<meta name="ocicat-name">` (the web reads it for its first paint) and the
- * favicon's address with the theme version, so a new icon is fetched at once.
+ * `<meta name="ocicat-name">` (the web reads it for its first paint), the
+ * favicon's address with the theme version, so a new icon is fetched at once,
+ * and the installation's loading animation (an `<img data-boot-custom>` before
+ * the CSS mark, which the page's boot styles then hide) when it has one.
  * Text only, never a script: the policy stays `script-src 'self'`.
  */
 export function brandIndex(
 	html: string,
-	theme: { name: string; version: number },
+	theme: { name: string; version: number; loadingAnimation: string | null },
 ): string {
 	const name = escapeHtml(theme.name);
 	let out = html
@@ -116,6 +118,14 @@ export function brandIndex(
 	out = /<meta\s+name="ocicat-name"[^>]*>/i.test(out)
 		? out.replace(/<meta\s+name="ocicat-name"[^>]*>/i, () => meta)
 		: out.replace(/<\/head>/i, () => `${meta}</head>`);
+	if (theme.loadingAnimation !== null) {
+		const src = escapeHtml(`${theme.loadingAnimation}?v=${theme.version}`);
+		out = out.replace(
+			/<svg data-boot-mark\b/,
+			(mark) =>
+				`<img data-boot-custom src="${src}" alt="" width="64" height="64">${mark}`,
+		);
+	}
 	return out;
 }
 

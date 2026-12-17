@@ -7,7 +7,7 @@ import {
 } from "@ocicat/shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
-import { PNG, putBytes } from "../../testing/brand";
+import { GIF, PNG, putBytes } from "../../testing/brand";
 import { makeTestApp, SETUP_BODY } from "../../testing/client";
 
 type Pair<A> = { appearance: A; theme: ThemeDTO };
@@ -255,6 +255,132 @@ describe("the sign-in image (?purpose=login)", () => {
 	});
 });
 
+describe("the loading animation (?purpose=loading)", () => {
+	const MB = 1024 * 1024;
+	const gifOf = (size: number) => {
+		const data = new Uint8Array(size);
+		data.set(GIF);
+		return data;
+	};
+
+	it("POST /instance/appearance/assets?purpose=loading takes a 1 MB GIF", async () => {
+		const { t, ana } = await boot();
+		const up = await putBytes(
+			t,
+			ana,
+			"/admin/appearance/assets?purpose=loading",
+			gifOf(MB),
+		);
+		expect(up.status).toBe(201);
+		const asset = up.body as BrandAssetDTO;
+		expect(asset).toMatchObject({ contentType: "image/gif", size: MB });
+		// As a logo, a GIF is refused by its type.
+		const asLogoUpload = await putBytes(
+			t,
+			ana,
+			"/admin/appearance/assets",
+			GIF,
+		);
+		expect(asLogoUpload.status).toBe(422);
+		const patch = await ana.patch<Pair<InstanceAppearance>>(
+			"/admin/appearance",
+			{ loadingAnimationId: asset.id },
+		);
+		expect(patch.status).toBe(200);
+		expect(patch.body.appearance.loadingAnimationId).toBe(asset.id);
+		expect(patch.body.theme.loadingAnimation).toBe(asset.url);
+		// The animation is no logo.
+		const asLogo = await ana.patch<{
+			error: { code: string; details: { field: string } };
+		}>("/admin/appearance", { faviconId: asset.id });
+		expect(asLogo.status).toBe(422);
+		expect(asLogo.body.error.details.field).toBe("faviconId");
+		// Saving the accent keeps it.
+		const accent = await ana.patch<Pair<InstanceAppearance>>(
+			"/admin/appearance",
+			{ accent: "#0a7a3c" },
+		);
+		expect(accent.body.appearance.loadingAnimationId).toBe(asset.id);
+	});
+
+	it("a workspace uploads ?purpose=loading, and gets 422 for ?purpose=login", async () => {
+		const { t, ws, wsAdmin } = await boot();
+		const c = wsAdmin.client;
+		const up = await putBytes(
+			t,
+			c,
+			`/workspaces/${ws.id}/appearance/assets?purpose=loading`,
+			gifOf(0.75 * MB),
+		);
+		expect(up.status).toBe(201);
+		const asset = up.body as BrandAssetDTO;
+		expect(asset.contentType).toBe("image/gif");
+		const patch = await c.patch<Pair<WorkspaceAppearance>>(
+			`/workspaces/${ws.id}/appearance`,
+			{ loadingAnimationId: asset.id },
+		);
+		expect(patch.status).toBe(200);
+		expect(patch.body.appearance.loadingAnimationId).toBe(asset.id);
+		expect(patch.body.theme.loadingAnimation).toBe(asset.url);
+		const theme = await c.get<ThemeDTO>(`/workspaces/${ws.id}/theme`);
+		expect(theme.body.loadingAnimation).toBe(asset.url);
+		const login = await putBytes(
+			t,
+			c,
+			`/workspaces/${ws.id}/appearance/assets?purpose=login`,
+			PNG,
+		);
+		expect(login.status).toBe(422);
+		expect(login.body).toMatchObject({
+			error: {
+				code: "validation",
+				details: { field: "purpose", valid: ["logo", "loading"] },
+			},
+		});
+		// Back to inheriting.
+		const back = await c.patch<Pair<WorkspaceAppearance>>(
+			`/workspaces/${ws.id}/appearance`,
+			{ loadingAnimationId: null },
+		);
+		expect(back.body.theme.loadingAnimation).toBeNull();
+	});
+
+	it("over 1 MB is 413 before reading the rest", async () => {
+		const { t, ana, ws, wsAdmin } = await boot();
+		expect(
+			(
+				await putBytes(
+					t,
+					ana,
+					"/admin/appearance/assets?purpose=loading",
+					gifOf(MB + 1),
+				)
+			).status,
+		).toBe(413);
+		expect(
+			(
+				await putBytes(
+					t,
+					wsAdmin.client,
+					`/workspaces/${ws.id}/appearance/assets?purpose=loading`,
+					gifOf(MB + 1),
+				)
+			).status,
+		).toBe(413);
+		// A space's logo stays at 512 KB.
+		expect(
+			(
+				await putBytes(
+					t,
+					wsAdmin.client,
+					`/workspaces/${ws.id}/appearance/assets`,
+					gifOf(0.75 * MB),
+				)
+			).status,
+		).toBe(413);
+	});
+});
+
 describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 	it("a workspace admin reads, edits and uploads for their own workspace", async () => {
 		const { t, ws, wsAdmin } = await boot();
@@ -267,6 +393,7 @@ describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 			accent: null,
 			logoLightId: null,
 			logoDarkId: null,
+			loadingAnimationId: null,
 			tintBackgrounds: null,
 		});
 		const up = await putBytes(

@@ -38,3 +38,8 @@ export async function putBytes(
 	}
 	return { status: res.status, body, text };
 }
+
+/** The smallest GIF a loading-animation upload takes: a GIF89a header (64 × 64) and its trailer. */
+export const GIF = new Uint8Array([
+	0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 64, 0, 64, 0, 0, 0, 0, 0x3b,
+]);

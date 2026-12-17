@@ -134,6 +134,23 @@ describe("useDelayedLoader taking over from the boot mark", () => {
 		expect(result.current.visible).toBe(true);
 	});
 
+	it("reads the clock of the installation's own animation when it is the one drawn", () => {
+		const root = document.createElement("div");
+		root.innerHTML =
+			'<div data-boot><img data-boot-custom alt=""><svg data-boot-mark></svg></div>';
+		// The CSS mark is hidden behind the image: it has no animation running.
+		Object.assign(root.querySelector("[data-boot-mark]") as Element, {
+			getAnimations: () => [],
+		});
+		Object.assign(root.querySelector("[data-boot-custom]") as Element, {
+			getAnimations: () => [{ currentTime: 1100 }],
+		});
+		document.body.append(root);
+		const { result } = setup(true);
+		root.remove();
+		expect(result.current).toEqual({ blocking: true, visible: true });
+	});
+
 	it("a loader that starts later ignores a boot mark that is no longer there", () => {
 		const { result } = setup(true);
 		advance(100);

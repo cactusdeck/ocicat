@@ -12,7 +12,7 @@ import {
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "../testing";
-import { PNG, putBytes } from "../testing/brand";
+import { GIF, PNG, putBytes } from "../testing/brand";
 import { makeTestApp, SETUP_BODY } from "../testing/client";
 
 async function boot(publicUrl = "https://ocicat.test") {
@@ -391,5 +391,105 @@ describe("index.html carries the installation's name and the favicon's version",
 		const accented = await page();
 		expect(accented).toContain("<title>Other Name</title>");
 		expect(version(accented)).not.toBe(version(renamed));
+	});
+});
+
+describe("the loading animation before JavaScript", () => {
+	const BOOT =
+		'<div id="root"><div class="boot" data-boot role="status" aria-label="Loading"><svg data-boot-mark viewBox="0 0 24 24" width="40" height="40"><rect width="24" height="24" rx="7" /></svg></div></div>';
+	const PAGE = [
+		"<!doctype html><html><head>",
+		'<meta charset="UTF-8" />',
+		'<meta name="ocicat-name" content="Ocicat" />',
+		'<link rel="icon" href="/brand/favicon" />',
+		"<title>Ocicat</title>",
+		'<script src="/theme-init.js"></script>',
+		`</head><body>${BOOT}<script type="module" src="/assets/index.js"></script></body></html>`,
+	].join("\n");
+
+	async function bootWeb() {
+		const webDir = tempDir();
+		mkdirSync(webDir, { recursive: true });
+		writeFileSync(join(webDir, "index.html"), PAGE);
+		const t = await makeTestApp({ webDir });
+		const ana = t.client();
+		const setup = await ana.post<{ workspace: { id: string } }>(
+			"/setup",
+			SETUP_BODY,
+		);
+		return { t, ana, ws: setup.body.workspace };
+	}
+
+	it("without one, index.html keeps the CSS mark", async () => {
+		const { t } = await bootWeb();
+		const html = await (await t.app.request("/")).text();
+		expect(html).toContain("<svg data-boot-mark");
+		expect(html).not.toContain("data-boot-custom");
+	});
+
+	it("index.html carries the installation's animation before JS, with ?v=, and no inline script", async () => {
+		const { t, ana, ws } = await bootWeb();
+		const asset = (
+			await putBytes(t, ana, "/admin/appearance/assets?purpose=loading", GIF)
+		).body as BrandAssetDTO;
+		await ana.patch("/admin/appearance", { loadingAnimationId: asset.id });
+		// A space's own animation never reaches the page: no space before sign-in.
+		const own = (
+			await putBytes(
+				t,
+				ana,
+				`/workspaces/${ws.id}/appearance/assets?purpose=loading`,
+				GIF,
+			)
+		).body as BrandAssetDTO;
+		await ana.patch(`/workspaces/${ws.id}/appearance`, {
+			loadingAnimationId: own.id,
+		});
+		const theme = (
+			(await t.client({ origin: null }).get("/.well-known/ocicat.json"))
+				.body as { theme: ThemeDTO }
+		).theme;
+		const html = await (await t.app.request("/w/some/route")).text();
+		expect(html).toContain(
+			`<div class="boot" data-boot role="status" aria-label="Loading"><img data-boot-custom src="/brand/${asset.id}?v=${theme.version}" alt="" width="64" height="64"><svg data-boot-mark`,
+		);
+		expect(html).not.toContain(own.id);
+		for (const m of html.matchAll(/<script\b[^>]*>/g))
+			expect(m[0]).toContain("src=");
+		expect(html).not.toMatch(/<script[^>]*>[^<]+<\/script>/);
+		// Removed: the CSS mark alone again.
+		await ana.patch("/admin/appearance", { loadingAnimationId: null });
+		const after = await (await t.app.request("/")).text();
+		expect(after).not.toContain("data-boot-custom");
+		expect(after).toContain("<svg data-boot-mark");
+	});
+
+	it("/ocicat.json theme.loadingAnimation is the installation's path", async () => {
+		const { t, ana, ws } = await bootWeb();
+		const anon = t.client({ origin: null });
+		const before = await anon.get("/.well-known/ocicat.json");
+		expect(OcicatJson.parse(before.body).theme.loadingAnimation).toBeNull();
+		const asset = (
+			await putBytes(t, ana, "/admin/appearance/assets?purpose=loading", GIF)
+		).body as BrandAssetDTO;
+		await ana.patch("/admin/appearance", { loadingAnimationId: asset.id });
+		const own = (
+			await putBytes(
+				t,
+				ana,
+				`/workspaces/${ws.id}/appearance/assets?purpose=loading`,
+				GIF,
+			)
+		).body as BrandAssetDTO;
+		await ana.patch(`/workspaces/${ws.id}/appearance`, {
+			loadingAnimationId: own.id,
+		});
+		const after = await anon.get("/.well-known/ocicat.json");
+		expect(OcicatJson.parse(after.body).theme.loadingAnimation).toBe(
+			`/brand/${asset.id}`,
+		);
+		const res = await t.app.request(`/brand/${asset.id}`);
+		expect(res.status).toBe(200);
+		expect(res.headers.get("content-type")).toBe("image/gif");
 	});
 });

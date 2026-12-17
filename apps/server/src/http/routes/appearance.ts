@@ -11,10 +11,9 @@ import {
 } from "@ocicat/core";
 import {
 	ATTACHMENT_READ_DEADLINE_MS,
-	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_MAX_BYTES_BY_PURPOSE,
 	BRAND_ASSET_PURPOSES,
 	type BrandAssetPurpose,
-	LOGIN_IMAGE_MAX_BYTES,
 	OcicatError,
 	type UpdateInstanceAppearanceInput,
 	type UpdateWorkspaceAppearanceInput,
@@ -25,13 +24,18 @@ import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
 import { uploaderOf } from "../uploadGate";
 
+/** What a workspace may upload: its logos and its loading animation, no sign-in image. */
+const WORKSPACE_PURPOSES: readonly BrandAssetPurpose[] = ["logo", "loading"];
+
 /**
  * What an upload is for, from `?purpose=` (none = a logo), read before the body
  * so the right cap applies. A workspace has no sign-in image.
  */
 function purposeOf(c: Context, workspace: boolean): BrandAssetPurpose {
 	const asked = c.req.query("purpose") ?? "logo";
-	const valid: readonly string[] = workspace ? ["logo"] : BRAND_ASSET_PURPOSES;
+	const valid: readonly string[] = workspace
+		? WORKSPACE_PURPOSES
+		: BRAND_ASSET_PURPOSES;
 	if (!valid.includes(asked))
 		throw new OcicatError(
 			"validation",
@@ -95,7 +99,7 @@ export function appearanceRoutes({
 		const data = await uploads.read(
 			c,
 			{ userId: uploaderOf(actor), workspaceId: null },
-			purpose === "login" ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES,
+			BRAND_ASSET_MAX_BYTES_BY_PURPOSE[purpose],
 			ATTACHMENT_READ_DEADLINE_MS,
 			() => {
 				if (actor.kind === "user") limits.upload.hit(actor.userId);
@@ -150,18 +154,21 @@ export function appearanceRoutes({
 			type: "workspace",
 			workspaceId,
 		});
-		purposeOf(c, true);
+		const purpose = purposeOf(c, true);
 		const data = await uploads.read(
 			c,
 			{ userId: uploaderOf(actor), workspaceId },
-			BRAND_ASSET_MAX_BYTES,
+			BRAND_ASSET_MAX_BYTES_BY_PURPOSE[purpose],
 			ATTACHMENT_READ_DEADLINE_MS,
 			() => {
 				if (actor.kind === "user") limits.upload.hit(actor.userId);
 			},
 		);
 		if (data instanceof Response) return data;
-		return c.json(await addBrandAsset(ctx, actor, { workspaceId }, data), 201);
+		return c.json(
+			await addBrandAsset(ctx, actor, { workspaceId }, data, purpose),
+			201,
+		);
 	});
 
 	return routes;

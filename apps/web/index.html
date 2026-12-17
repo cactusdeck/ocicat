@@ -34,10 +34,17 @@
 			@keyframes boot-p5 { 0%, 35% { opacity: 0; transform: scale(0.35) rotate(var(--turn)); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); } 40.556% { opacity: 1; } 48.333%, 100% { opacity: 1; transform: none; } }
 			@keyframes boot-seal { 0% { opacity: 0; animation-timing-function: step-end; } 48.333%, 100% { opacity: 1; } }
 			@keyframes boot-pulse { 50% { opacity: 0.55; } }
+			/* The installation's own animation (the server writes it in as <img data-boot-custom> before the mark) replaces the mark; its clock keeps the time for the app's first loader, as the mark's does. */
+			.boot img { display: block; width: 64px; height: 64px; object-fit: contain; animation: boot-clock 1.8s 0.3s infinite; }
+			.boot img ~ svg { display: none; }
+			@keyframes boot-clock { from, to { opacity: 1; } }
 			/* biome-ignore-start lint/complexity/noImportantStyles: must beat the app's global reduced-motion reset */
 			@media (prefers-reduced-motion: reduce) {
 				.boot rect, .boot polygon, .boot path { animation: none !important; }
 				.boot svg { animation: boot-pulse 2.4s ease-in-out 0.3s infinite !important; }
+				/* An uploaded animation is not played: the still mark, pulsing, takes its place. */
+				.boot img { display: none; }
+				.boot img ~ svg { display: block; }
 			}
 			/* biome-ignore-end lint/complexity/noImportantStyles: the whole mark pulses instead of assembling */
 		</style>
