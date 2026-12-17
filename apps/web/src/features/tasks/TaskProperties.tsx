@@ -31,6 +31,7 @@ import { useShortcut } from "../palette/useShortcuts";
 import { useShell } from "../shell/ShellContext";
 import { CustomFieldsSection } from "./CustomFieldsSection";
 import { CycleField } from "./CycleField";
+import { DatesField } from "./DatesField";
 import { EpicField } from "./EpicField";
 import { MilestoneField } from "./MilestoneField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
@@ -265,25 +266,13 @@ export function TaskProperties({
 				readOnly={readOnly}
 				onChange={(estimate) => onChange({ estimate })}
 			/>
-			<div className={styles.dates}>
-				<Field label={t("task.startDate")}>
-					<Input
-						type="date"
-						value={task.startDate ?? ""}
-						disabled={readOnly}
-						onChange={(e) => onChange({ startDate: e.target.value || null })}
-					/>
-				</Field>
-				<Property name="due">
-					<Field label={t("task.dueDate")} shortcut={keysOf("due")}>
-						<Input
-							type="date"
-							value={task.dueDate ?? ""}
-							disabled={readOnly}
-							onChange={(e) => onChange({ dueDate: e.target.value || null })}
-						/>
-					</Field>
-				</Property>
+			<div className={styles.property}>
+				<DatesField
+					start={task.startDate}
+					due={task.dueDate}
+					readOnly={readOnly}
+					onChange={onChange}
+				/>
 			</div>
 			<ParentField
 				task={task}
@@ -325,14 +314,13 @@ function Property({
 	);
 }
 
-/** Puts the person on the control of a property: pickers open, the date field takes the focus. */
+/** Puts the person on the control of a property: pickers open; the dates open on the due date. */
 function focusProperty(root: HTMLElement | null, property: TaskProperty) {
 	const control = root?.querySelector<HTMLElement>(
-		`[data-property="${property}"] button, [data-property="${property}"] input`,
+		`[data-property="${property}"] button`,
 	);
 	if (!control) return;
 	if (property === "assign" || property === "labels") control.click();
-	else if (property === "due") control.focus();
 	else openControl(control);
 }
 

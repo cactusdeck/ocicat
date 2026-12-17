@@ -16,6 +16,8 @@ export interface PopoverProps {
 	"aria-label": string;
 	open?: boolean;
 	onOpenChange?(open: boolean): void;
+	/** Called as it opens; `preventDefault()` and focus another control than the first one inside. */
+	onOpenAutoFocus?(event: Event): void;
 	/** Called as it closes; `preventDefault()` keeps focus where it was sent (an anchor has no trigger to go back to). */
 	onCloseAutoFocus?(event: Event): void;
 }
@@ -29,6 +31,7 @@ export function Popover({
 	"aria-label": ariaLabel,
 	open,
 	onOpenChange,
+	onOpenAutoFocus,
 	onCloseAutoFocus,
 }: PopoverProps) {
 	return (
@@ -48,6 +51,7 @@ export function Popover({
 					sideOffset={4}
 					collisionPadding={8}
 					aria-label={ariaLabel}
+					{...(onOpenAutoFocus ? { onOpenAutoFocus } : {})}
 					{...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
 				>
 					{children}

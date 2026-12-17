@@ -91,6 +91,24 @@ describe("task detail", () => {
 		expect(patches(db)[0]?.body).toEqual({ priority: "high" });
 	});
 
+	it("the d shortcut opens the dates and focuses the due date", async () => {
+		const { db, user } = await open();
+		const dates = await screen.findByRole("button", { name: "Fechas" });
+		expect(dates).toHaveTextContent("Sin fechas");
+		await user.keyboard("d");
+		const due = await screen.findByLabelText("Fecha límite");
+		expect(due).toHaveFocus();
+		expect(screen.getByRole("dialog", { name: "Fechas" })).toContainElement(
+			due,
+		);
+		fireEvent.change(due, { target: { value: "2031-05-20" } });
+		await waitFor(() => expect(patches(db)).toHaveLength(1));
+		expect(patches(db)[0]?.body).toEqual({ dueDate: "2031-05-20" });
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(dates).toHaveFocus());
+		expect(dates).toHaveTextContent("Hasta el 20 may 2031");
+	});
+
 	it("goes back to the previous value and says why when the server refuses", async () => {
 		const { db, user } = await open({
 			failures: {

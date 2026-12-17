@@ -365,3 +365,53 @@
 	color: var(--text-2);
 	font-size: var(--text-sm);
 }
+
+/* ---- dates ---- */
+.datesTrigger {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	height: var(--control-h);
+	padding: 0 var(--space-2) 0 10px;
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius-1);
+	background: var(--bg);
+	color: var(--text);
+	font-size: var(--text-base);
+	text-align: left;
+	cursor: pointer;
+	transition: border-color var(--duration) ease;
+}
+.datesTrigger:hover:not(:disabled) {
+	border-color: var(--text-2);
+}
+.datesTrigger:focus-visible,
+.datesTrigger[data-state="open"] {
+	border-color: var(--accent);
+}
+.datesTrigger:disabled {
+	background: var(--surface);
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+.datesIcon {
+	flex: none;
+	color: var(--text-2);
+}
+.datesValue {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.datesValue[data-empty] {
+	color: var(--text-2);
+}
+.datesPanel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-3);
+}

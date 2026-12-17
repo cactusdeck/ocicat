@@ -299,10 +299,10 @@ describe("single-key shortcuts", () => {
 		expect(await screen.findByRole("listbox")).toBeInTheDocument();
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-		// With the focus on the panel itself, a letter is a shortcut: "d" goes to the due date.
+		// With the focus on the panel itself, a letter is a shortcut: "d" opens the dates on the due date.
 		panel.focus();
 		await user.keyboard("d");
-		expect(within(panel).getByLabelText(/^Fecha límite/)).toHaveFocus();
+		expect(await screen.findByLabelText("Fecha límite")).toHaveFocus();
 	});
 
 	it("s, a and l in the panel open their pickers", async () => {
@@ -369,10 +369,9 @@ describe("single-key shortcuts", () => {
 		expect(
 			within(panel).getByRole("combobox", { name: "Prioridad" }),
 		).toHaveAttribute("aria-keyshortcuts", "P");
-		expect(within(panel).getByLabelText(/^Fecha límite/)).toHaveAttribute(
-			"aria-keyshortcuts",
-			"D",
-		);
+		expect(
+			within(panel).getByRole("button", { name: "Fechas" }),
+		).toHaveAttribute("aria-keyshortcuts", "D");
 		const props = panel.querySelector("[data-property=labels]") as HTMLElement;
 		expect(props.querySelector("button")).toHaveAttribute(
 			"aria-keyshortcuts",

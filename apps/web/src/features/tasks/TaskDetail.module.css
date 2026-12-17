@@ -368,11 +368,6 @@
 	flex-direction: column;
 	gap: var(--space-4);
 }
-.dates {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-}
 .assignees {
 	display: flex;
 	flex-direction: column;
