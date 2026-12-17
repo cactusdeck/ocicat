@@ -180,5 +180,7 @@ export type ActivityPageDTO = z.infer<typeof ActivityPageDTO>;
 export const ActivityQuery = z.object({
 	cursor: z.string().optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(50),
+	/** Only comments or only history; both when absent. */
+	type: z.enum(["comment", "event"]).optional(),
 });
 export type ActivityQuery = z.infer<typeof ActivityQuery>;

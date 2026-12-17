@@ -202,6 +202,69 @@ describe("listActivity", () => {
 		);
 	});
 
+	async function interleaved() {
+		const s = await setup();
+		const { ctx, ana, task } = s;
+		const kinds = [
+			"created",
+			"deleted",
+			"restored",
+			"deleted",
+			"restored",
+		] as const;
+		for (const [i, kind] of kinds.entries()) {
+			await ctx.db.transaction((tx) =>
+				recordEvents(ctx, tx, as(ana.id), task.id, [{ kind, data: {} }]),
+			);
+			ctx.advance(10);
+			await createComment(ctx, as(ana.id), task.id, { body: `c${i + 1}` });
+			ctx.advance(10);
+		}
+		return s;
+	}
+
+	async function walk(
+		s: Awaited<ReturnType<typeof setup>>,
+		type?: "comment" | "event",
+	) {
+		const seen: string[] = [];
+		let cursor: string | undefined;
+		do {
+			const page = await listActivity(s.ctx, as(s.ana.id), s.task.id, {
+				limit: 2,
+				cursor,
+				type,
+			});
+			expect(page.items.length).toBeLessThanOrEqual(2);
+			seen.push(...page.items.map(label));
+			cursor = page.nextCursor ?? undefined;
+		} while (cursor);
+		return seen;
+	}
+
+	it("type=comment returns only comments and pages them by its own cursor", async () => {
+		const s = await interleaved();
+		expect(await walk(s, "comment")).toEqual(["c5", "c4", "c3", "c2", "c1"]);
+	});
+
+	it("type=event returns only events", async () => {
+		const s = await interleaved();
+		expect(await walk(s, "event")).toEqual([
+			"restored",
+			"deleted",
+			"restored",
+			"deleted",
+			"created",
+		]);
+	});
+
+	it("no type returns both, as before", async () => {
+		const s = await interleaved();
+		const seen = await walk(s);
+		expect(seen).toHaveLength(10);
+		expect(seen.slice(0, 4)).toEqual(["c5", "restored", "c4", "deleted"]);
+	});
+
 	it("clamps the limit to 100, like the shared query schema", async () => {
 		const { ctx, ana, task } = await setup();
 		await ctx.db.insert(comments).values(

@@ -260,6 +260,17 @@ describe("work journey", () => {
 			`/tasks/${made.body.id}/activity?cursor=zzz`,
 		);
 		expect(actCursor.status).toBe(422);
+		const actType = await ana.get<ErrorBody>(
+			`/tasks/${made.body.id}/activity?type=bogus`,
+		);
+		expect(actType.status).toBe(422);
+		const onlyComments = await ana.get<ActivityPageDTO>(
+			`/tasks/${made.body.id}/activity?type=comment`,
+		);
+		expect(onlyComments.status).toBe(200);
+		expect(onlyComments.body.items.every((i) => i.type === "comment")).toBe(
+			true,
+		);
 	});
 
 	it("reactions: %2B1 works and an unknown reaction is 422 with the valid list", async () => {

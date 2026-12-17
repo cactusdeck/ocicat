@@ -46,13 +46,14 @@ const newerFirst = (
 
 /**
  * Comments and history of a task as one timeline. Reads `limit + 1` rows of
- * each table before the cursor, merges them and cuts at `limit`.
+ * each table before the cursor, merges them and cuts at `limit`. `type`
+ * narrows it to one table; the cursor works the same way.
  */
 export async function listActivity(
 	ctx: Ctx,
 	actor: Actor,
 	taskId: string,
-	opts: { cursor?: string; limit?: number } = {},
+	opts: { cursor?: string; limit?: number; type?: "comment" | "event" } = {},
 ): Promise<ActivityPageDTO> {
 	const { task, project } = await loadTaskFor(
 		ctx,
@@ -91,18 +92,22 @@ export async function listActivity(
 			: undefined,
 	);
 	const [eventRows, commentRows] = await Promise.all([
-		ctx.db
-			.select()
-			.from(taskEvents)
-			.where(eventWhere)
-			.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
-			.limit(limit + 1),
-		ctx.db
-			.select()
-			.from(comments)
-			.where(commentWhere)
-			.orderBy(desc(comments.createdAt), desc(comments.id))
-			.limit(limit + 1),
+		opts.type === "comment"
+			? []
+			: ctx.db
+					.select()
+					.from(taskEvents)
+					.where(eventWhere)
+					.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
+					.limit(limit + 1),
+		opts.type === "event"
+			? []
+			: ctx.db
+					.select()
+					.from(comments)
+					.where(commentWhere)
+					.orderBy(desc(comments.createdAt), desc(comments.id))
+					.limit(limit + 1),
 	]);
 	const merged = [
 		...eventRows.map((row) => ({ row, kind: "event" as const })),
