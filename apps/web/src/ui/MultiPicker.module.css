@@ -49,7 +49,7 @@
 	flex: none;
 }
 .mark:has(> [data-size]) + .mark:has(> [data-size]) {
-	margin-left: -10px;
+	margin-left: -8px;
 }
 .mark > [data-size] {
 	box-shadow: 0 0 0 2px var(--bg);

@@ -2,7 +2,7 @@ import type { ProjectDetailDTO } from "@ocicat/shared";
 import { useCycles } from "../../api/cycles";
 import { useT } from "../../i18n";
 import { Field, Select, type SelectOption } from "../../ui";
-import { CircleIcon } from "../../ui/icons";
+import { BlankIcon, CircleIcon } from "../../ui/icons";
 import { currentCycle, cycleLabel, openCycles } from "../cycles/cycleModel";
 
 const NONE = "none";
@@ -43,7 +43,7 @@ export function CycleField({
 		...open
 			.filter((c) => c.id !== current?.id)
 			.map((c) => ({ value: c.id, label: cycleLabel(c, t), icon })),
-		{ value: NONE, label: t("task.cycle.none") },
+		{ value: NONE, label: t("task.cycle.none"), icon: <BlankIcon size={14} /> },
 	];
 	// What the task has now is always in the list, or the control would show nothing.
 	if (value !== null && !options.some((o) => o.value === value)) {

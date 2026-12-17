@@ -23,6 +23,9 @@ function Icon({ size = 16, children, ...rest }: IconProps) {
 	);
 }
 
+/** Nothing drawn: keeps a row without an icon lined up with the rows that have one. */
+export const BlankIcon = (p: IconProps) => <Icon {...p} />;
+
 export const CheckIcon = (p: IconProps) => (
 	<Icon {...p}>
 		<path d="M3.5 8.5l3 3 6-7" />

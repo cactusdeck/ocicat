@@ -1,7 +1,7 @@
 import { useMilestones } from "../../api/milestones";
 import { useT } from "../../i18n";
 import { Field, Select, type SelectOption } from "../../ui";
-import { FlagIcon } from "../../ui/icons";
+import { BlankIcon, FlagIcon } from "../../ui/icons";
 import { openMilestones } from "../milestones/milestoneModel";
 
 const NONE = "none";
@@ -29,7 +29,11 @@ export function MilestoneField({
 	const all = milestones.data ?? [];
 	const options: SelectOption[] = [
 		...openMilestones(all).map((m) => ({ value: m.id, label: m.name, icon })),
-		{ value: NONE, label: t("task.milestone.none") },
+		{
+			value: NONE,
+			label: t("task.milestone.none"),
+			icon: <BlankIcon size={14} />,
+		},
 	];
 	// What the task has now is always in the list, or the control would show nothing.
 	if (value !== null && !options.some((o) => o.value === value)) {
