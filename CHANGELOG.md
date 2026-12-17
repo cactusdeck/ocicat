@@ -216,6 +216,14 @@ only add columns. After updating:
   was opened, or to the project's board with the task open. The status, priority, cycle and
   milestone selects show their icons, the people and label pickers show the chosen avatars and
   colors, and the start and due dates share one Dates control.
+- Tasks: a task reads as a document with a column of properties beside it, the same in the side
+  panel, the centered window and the full page. Status, priority, assignees and dates are always
+  in view; type, epic, parent, cycle, milestone, estimate, labels and custom fields wait under
+  «Más detalles», which stays open or closed as each person last left it (a shortcut to one of
+  them opens it). Below 840 px the properties become a row of compact controls under the title.
+  Comments and the whole activity are two tabs (the box to comment is under Comments), and files
+  can be dropped on the task to attach them. `GET /tasks/:id/activity` takes an optional `type`
+  (`comment` or `event`) to list only one of them.
 - Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
   page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
   do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;

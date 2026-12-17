@@ -68,7 +68,7 @@ export function AttachmentDropZone({
 			onDrop={onDrop}
 		>
 			<UploadIcon className={styles.icon} aria-hidden="true" />
-			<span>{t("task.attachments.drop")}</span>
+			<span className={styles.text}>{t("task.attachments.drop")}</span>
 			<Button
 				ref={buttonRef}
 				size="sm"

@@ -38,7 +38,7 @@ export default function TaskDetailPage() {
 			return <NotFound />;
 		}
 		return (
-			<div className={styles.page}>
+			<div className={styles.pageState}>
 				<ErrorState
 					message={t("task.loadError")}
 					onRetry={() => query.refetch()}
@@ -48,7 +48,7 @@ export default function TaskDetailPage() {
 	}
 	if (!query.data) {
 		return (
-			<div className={styles.page} aria-busy="true">
+			<div className={styles.pageState} aria-busy="true">
 				<Skeleton width="50%" height={32} />
 			</div>
 		);

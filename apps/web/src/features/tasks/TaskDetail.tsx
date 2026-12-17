@@ -1,7 +1,6 @@
 import type { TaskClaimDTO, TaskDetailDTO } from "@ocicat/shared";
-import * as RadixDialog from "@radix-ui/react-dialog";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useLabels } from "../../api/labels";
 import { useProject, useProjectPeople } from "../../api/projects";
 import {
@@ -16,17 +15,14 @@ import { useLocale, useT } from "../../i18n";
 import { lastTaskChange } from "../../realtime/lastChange";
 import { useAnnounceHere } from "../../realtime/usePresence";
 import { Button, Menu, useMenuDialog, useToast } from "../../ui";
-import { CloseIcon, MoreIcon } from "../../ui/icons";
+import { MoreIcon } from "../../ui/icons";
 import { ActivityTabs } from "../activity/ActivityTabs";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Notice } from "../common/Notice";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
-import { PresenceAvatars } from "../presence/PresenceAvatars";
-import { ProjectBadge } from "../projects/ProjectBadge";
 import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
-import { BackLink } from "./BackLink";
 import { DescriptionEditor } from "./DescriptionEditor";
 import { DevelopmentSection } from "./DevelopmentSection";
 import { useDraftGuard } from "./DraftChanged";
@@ -36,18 +32,12 @@ import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
 import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
 import { SubtasksSection } from "./SubtasksSection";
-import { SurfaceSwitch } from "./SurfaceSwitch";
-import { ExpandIcon } from "./sheetIcons";
-import { FROM_SHEET } from "./sheetNavigation";
 import styles from "./TaskDetail.module.css";
+import { TaskHeader } from "./TaskHeader";
+import { TaskLayout } from "./TaskLayout";
 import { TaskProperties } from "./TaskProperties";
 import { TitleEditor } from "./TitleEditor";
 
-/**
- * One task, whole: the same editing on the full page and in the side panel. In the panel
- * (`variant="peek"`) the title is an `h2` (the page behind keeps its `h1`), the top row gains the
- * way to the full page and the way to close it, and the properties come right after the description.
- */
 /** The longest a timer may wait (setTimeout overflows above 2^31 ms). */
 const MAX_WAIT_MS = 2_000_000_000;
 
@@ -76,23 +66,26 @@ function ClaimNotice({ claim }: { claim: TaskClaimDTO }) {
 	}).format(end);
 	const today = end.toDateString() === new Date(now).toDateString();
 	return (
-		<div className={styles.notice}>
-			<Notice>
-				{today
-					? t("task.claim", { name: claim.name, time })
-					: t("task.claim.day", {
-							name: claim.name,
-							time,
-							day: new Intl.DateTimeFormat(locale, {
-								day: "numeric",
-								month: "short",
-							}).format(end),
-						})}
-			</Notice>
-		</div>
+		<Notice>
+			{today
+				? t("task.claim", { name: claim.name, time })
+				: t("task.claim.day", {
+						name: claim.name,
+						time,
+						day: new Intl.DateTimeFormat(locale, {
+							day: "numeric",
+							month: "short",
+						}).format(end),
+					})}
+		</Notice>
 	);
 }
 
+/**
+ * One task, whole, as a document with a column of properties (`TaskLayout`): the same on the full
+ * page and in the sheet. In the sheet (`variant="peek"`) the title is an `h2` (the page behind
+ * keeps its `h1`) and the header has the way to the full page and the way to close it.
+ */
 export function TaskDetail({
 	task,
 	variant,
@@ -264,35 +257,6 @@ export function TaskDetail({
 			)}
 		</section>
 	);
-	const rest: ReactNode = (
-		<>
-			<SubtasksSection
-				task={task}
-				project={project}
-				slug={slug}
-				readOnly={readOnly}
-			/>
-			<RelationsSection
-				task={task}
-				project={project}
-				workspaceId={workspaceId}
-				slug={slug}
-				readOnly={readOnly}
-			/>
-			<DevelopmentSection task={task} />
-			<ExtensionTaskSections taskId={task.id} projectId={task.projectId} />
-			<AttachmentsSection task={task} people={peopleById} readOnly={readOnly} />
-			<ActivityTabs
-				task={task}
-				project={project}
-				people={people ?? []}
-				peopleById={peopleById}
-				labels={labelsQuery.data ?? []}
-				slug={slug}
-				canComment={project !== undefined && !archived && rights.comment}
-			/>
-		</>
-	);
 	// Following is reading: a guest or an archived project can follow too.
 	const follow = (
 		<div className={styles.follow}>
@@ -309,123 +273,116 @@ export function TaskDetail({
 			/>
 		</div>
 	);
-
-	const properties = (
-		<aside className={styles.side} aria-label={t("task.properties")}>
-			<TaskProperties
-				task={task}
-				project={project}
-				people={people ?? []}
-				labels={labelsQuery.data ?? []}
-				workspaceId={workspaceId}
-				readOnly={readOnly}
-				onChange={(patch) => void save(patch)}
-				followSlot={follow}
-			/>
-		</aside>
+	const menu = (
+		<Menu
+			align="end"
+			trigger={
+				<Button size="sm" variant="ghost" aria-label={t("task.menu")}>
+					<MoreIcon />
+				</Button>
+			}
+			items={[
+				{
+					id: "copy",
+					label: t("task.copyLink"),
+					onSelect: () => void copyLink(),
+				},
+				{
+					id: "save-template",
+					label: t("templates.saveAs"),
+					disabled: readOnly,
+					onSelect: templateDialog.openFrom,
+				},
+				{ separator: true },
+				{
+					id: "delete",
+					label: t("task.delete"),
+					tone: "danger",
+					disabled: readOnly,
+					onSelect: removeDialog.openFrom,
+				},
+			]}
+		/>
 	);
+	const notices =
+		reason || task.claim ? (
+			<>
+				{reason ? <Notice>{t(`task.readonly.${reason}`)}</Notice> : null}
+				{task.claim ? <ClaimNotice claim={task.claim} /> : null}
+			</>
+		) : undefined;
 
 	return (
 		<div className={peek ? styles.peek : styles.page}>
-			<div className={styles.top}>
-				{peek ? null : <BackLink task={task} />}
-				<Link
-					to={`/w/${slug}/p/${task.project.key}`}
-					className={styles.projectLink}
-				>
-					<ProjectBadge project={task.project} />
-				</Link>
-				<span className={styles.ref}>{task.ref}</span>
-				<div className={styles.topActions}>
-					<PresenceAvatars
-						scope={{ taskId: task.id }}
-						projectId={task.projectId}
+			<TaskLayout
+				header={
+					<TaskHeader
+						task={task}
+						variant={variant}
+						menu={menu}
+						onCopyLink={() => void copyLink()}
 					/>
-					{peek ? (
-						<>
-							<SurfaceSwitch />
-							<Link
-								to={`/w/${slug}/t/${task.ref}`}
-								// The page's «Volver» can then go Back, to this sheet.
-								state={{ [FROM_SHEET]: true }}
-								className={styles.openFull}
-								aria-label={t("peek.openFull")}
-								title={t("peek.openFull")}
-							>
-								<ExpandIcon />
-							</Link>
-						</>
-					) : (
-						<Button size="sm" onClick={() => void copyLink()}>
-							{t("task.copyLink")}
-						</Button>
-					)}
-					<Menu
-						align="end"
-						trigger={
-							<Button size="sm" variant="ghost" aria-label={t("task.menu")}>
-								<MoreIcon />
-							</Button>
-						}
-						items={[
-							{
-								id: "copy",
-								label: t("task.copyLink"),
-								onSelect: () => void copyLink(),
-							},
-							{
-								id: "save-template",
-								label: t("templates.saveAs"),
-								disabled: readOnly,
-								onSelect: templateDialog.openFrom,
-							},
-							{ separator: true },
-							{
-								id: "delete",
-								label: t("task.delete"),
-								tone: "danger",
-								disabled: readOnly,
-								onSelect: removeDialog.openFrom,
-							},
-						]}
+				}
+				title={
+					<TitleEditor
+						level={peek ? 2 : 1}
+						title={task.title}
+						readOnly={readOnly}
+						guard={guard}
+						onSave={(title) => save({ title })}
 					/>
-					{peek ? (
-						<RadixDialog.Close asChild>
-							<Button size="sm" variant="ghost" aria-label={t("peek.close")}>
-								<CloseIcon />
-							</Button>
-						</RadixDialog.Close>
-					) : null}
-				</div>
-			</div>
-			<TitleEditor
-				level={peek ? 2 : 1}
-				title={task.title}
-				readOnly={readOnly}
-				guard={guard}
-				onSave={(title) => save({ title })}
-			/>
-			{reason ? (
-				<div className={styles.notice}>
-					<Notice>{t(`task.readonly.${reason}`)}</Notice>
-				</div>
-			) : null}
-			{task.claim ? <ClaimNotice claim={task.claim} /> : null}
-			{peek ? (
-				<div className={styles.stack}>
-					{description}
-					{properties}
-					{rest}
-				</div>
-			) : (
-				<div className={styles.grid}>
-					<div className={styles.main}>
+				}
+				notices={notices}
+				column={
+					<TaskProperties
+						task={task}
+						project={project}
+						people={people ?? []}
+						labels={labelsQuery.data ?? []}
+						workspaceId={workspaceId}
+						readOnly={readOnly}
+						onChange={(patch) => void save(patch)}
+						followSlot={follow}
+					/>
+				}
+				document={
+					<>
 						{description}
-						{rest}
-					</div>
-					<div className={styles.sideColumn}>{properties}</div>
-				</div>
-			)}
+						<SubtasksSection
+							task={task}
+							project={project}
+							slug={slug}
+							readOnly={readOnly}
+						/>
+						<RelationsSection
+							task={task}
+							project={project}
+							workspaceId={workspaceId}
+							slug={slug}
+							readOnly={readOnly}
+						/>
+						<AttachmentsSection
+							task={task}
+							people={peopleById}
+							readOnly={readOnly}
+						/>
+						<DevelopmentSection task={task} />
+						<ExtensionTaskSections
+							taskId={task.id}
+							projectId={task.projectId}
+						/>
+						<ActivityTabs
+							task={task}
+							project={project}
+							people={people ?? []}
+							peopleById={peopleById}
+							labels={labelsQuery.data ?? []}
+							slug={slug}
+							canComment={project !== undefined && !archived && rights.comment}
+						/>
+					</>
+				}
+			/>
 			<SaveAsTemplateDialog task={task} {...templateDialog.dialogProps} />
 			<ConfirmDialog
 				{...removeDialog.dialogProps}

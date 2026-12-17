@@ -34,3 +34,10 @@
 .choose {
 	margin-left: var(--space-2);
 }
+/* A touch screen has nothing to drag: the button alone says it. */
+@media (pointer: coarse) {
+	.icon,
+	.text {
+		display: none;
+	}
+}

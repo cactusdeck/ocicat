@@ -1,17 +1,32 @@
+/* The full page: the task as a sheet laid on the page, framed like the side panel. */
 .page {
+	width: calc(100% - 2 * var(--space-6));
+	max-width: var(--page-max-wide);
+	margin: var(--space-5) auto var(--space-7);
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	background: var(--bg-elevated);
+	--presence-ring: var(--bg-elevated);
+}
+/* On a phone the task takes the whole width, with no frame. */
+@media (max-width: 599px) {
+	.page {
+		width: auto;
+		margin: 0;
+		border: 0;
+		border-radius: 0;
+	}
+}
+/* The full page while the task loads or fails to. */
+.pageState {
 	max-width: var(--page-max-wide);
 	margin: 0 auto;
-	padding: var(--space-6) var(--space-7) var(--space-8);
+	padding: var(--space-6) var(--space-7);
 }
-/* The side panel: one column; the description first, then the properties, then the rest. */
+/* The sheet: the layout fills it, so the column of properties reaches the bottom. */
 .peek {
-	padding: var(--space-5) var(--space-5) var(--space-7);
-}
-.stack {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-6);
-	min-width: 0;
+	min-height: 100%;
 }
 /* "Abrir página completa": an icon the size of the small buttons next to it. */
 .openFull {
@@ -38,13 +53,22 @@
 }
 .top {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-3);
-	margin-bottom: var(--space-3);
+	gap: var(--space-2) var(--space-3);
+	min-height: var(--control-h-sm);
 	min-width: 0;
 }
-.peek .top {
-	flex-wrap: wrap;
+/* Where the task lives: project / reference. */
+.crumbs {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.crumbSep::before {
+	content: "/";
+	color: var(--border-control);
 }
 /* «← Volver», first in the page's top row. */
 .back {
@@ -90,7 +114,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-3);
-	margin-bottom: var(--space-4);
 }
 .title {
 	flex: 1 1 200px;
@@ -114,34 +137,6 @@
 	margin: 0;
 	color: var(--danger);
 	font-size: var(--text-sm);
-}
-.notice {
-	margin-bottom: var(--space-4);
-}
-.grid {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 280px;
-	gap: var(--space-7);
-	align-items: start;
-}
-.main {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-6);
-	min-width: 0;
-}
-.side {
-	padding: var(--space-4);
-	border: 1px solid var(--border);
-	border-radius: var(--radius-3);
-	background: var(--surface);
-}
-/* The right column of the page: the properties, then following. */
-.sideColumn {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	min-width: 0;
 }
 /* "Seguir" and the line on what it brings. */
 .follow {
@@ -475,23 +470,31 @@
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: var(--space-1);
+	gap: var(--field-gap);
 }
 .propLabel {
 	font-size: var(--text-sm);
 	font-weight: 500;
 }
+/* As tall and as round as the selects next to it; a chip inside may make it grow. */
 .parentTrigger {
+	display: flex;
+	align-items: center;
 	width: 100%;
-	min-height: 36px;
-	padding: var(--space-1) var(--space-3);
+	min-height: var(--control-h);
+	padding: 2px var(--space-2) 2px 10px;
 	border: 1px solid var(--border-control);
-	border-radius: var(--radius-2);
+	border-radius: var(--radius-1);
 	background: var(--bg);
 	color: var(--text);
 	font: inherit;
+	font-size: var(--text-base);
 	text-align: left;
 	cursor: pointer;
+	transition: border-color var(--duration) ease;
+}
+.parentTrigger:hover:not(:disabled) {
+	border-color: var(--text-2);
 }
 .parentTrigger:disabled {
 	cursor: default;
@@ -502,6 +505,11 @@
 	min-width: 0;
 	overflow: hidden;
 }
+/* «Sin épica», «Sin tarea padre»: the size of the other values, in the muted color. */
+.parentValue .muted,
+.parentValue .inheritedEpic {
+	font-size: inherit;
+}
 .epicLink {
 	align-self: flex-start;
 	color: var(--accent);
@@ -511,16 +519,6 @@
 	margin: 0;
 	color: var(--text-2);
 	font-size: var(--text-xs);
-}
-
-@media (max-width: 839px) {
-	.page {
-		padding: var(--space-4) var(--space-4) var(--space-7);
-	}
-	.grid {
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-5);
-	}
 }
 
 /* One property of the column (and the mark the shortcuts look for). */

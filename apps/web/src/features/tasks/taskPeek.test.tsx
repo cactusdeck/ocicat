@@ -380,12 +380,16 @@ describe.each([
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
-	it("puts the description before the properties and has no accessibility violations", async () => {
+	it("puts the properties right after the title, then the description, and has no accessibility violations", async () => {
 		const { user } = await open();
 		await user.click(
 			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
+		const title = await within(dialog).findByRole("heading", {
+			level: 2,
+			name: "Prepare the launch",
+		});
 		const description = await within(dialog).findByRole("heading", {
 			level: 2,
 			name: "Descripción",
@@ -394,7 +398,11 @@ describe.each([
 			name: "Propiedades",
 		});
 		expect(
-			description.compareDocumentPosition(properties) &
+			title.compareDocumentPosition(properties) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(
+			properties.compareDocumentPosition(description) &
 				Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
 		await expectNoA11yViolations();
