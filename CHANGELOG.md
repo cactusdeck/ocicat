@@ -2,7 +2,7 @@
 
 All notable changes to Ocicat. The format is one section per version, newest first.
 
-## 1.0.1 — 2026-12-16
+## 1.0.1 — 2026-12-17
 
 A security release of Ocicat 1.0. It fixes the problems listed below, and updating is recommended
 for every installation. The database migrations it brings run on their own when Ocicat starts and
