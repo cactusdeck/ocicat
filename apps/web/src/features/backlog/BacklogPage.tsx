@@ -41,9 +41,14 @@ import { useKeepRowFocus } from "./useKeepRowFocus";
 
 /**
  * How far below the screen the end of the loaded rows may be when the next page is asked for: about
- * 60 rows, so a fast scroll does not reach the end (and see it pushed down) before the page arrives.
+ * 60 rows, so a fast scroll seldom reaches the room of the rows still to come before the page arrives.
  */
 const LOOK_AHEAD_PX = 2400;
+/**
+ * And how far above it: past the end of the loaded rows (a fast scroll, or a jump to the end, into
+ * the room kept for the rest) the next page is asked for too, until the screen is reached.
+ */
+const BEHIND_PX = 10_000_000;
 
 /** The "Backlog" tab: the open tasks that are in no running or next cycle, in the project's order. */
 export default function BacklogPage() {
@@ -82,23 +87,29 @@ function Backlog({
 		[],
 	);
 	const listRef = useRef<HTMLElement>(null);
-	const moreRef = useRef<HTMLButtonElement>(null);
+	const endRef = useRef<HTMLDivElement>(null);
 	useListShortcuts(listRef);
 	useKeepRowFocus(listRef, tasks.map((task) => task.id).join(","));
 	useDocumentTitle(`${t("backlog.title")} · ${project.name}`, workspace.name);
 
-	// The next page is asked for as the end of the list comes near; the button is for whoever cannot scroll.
+	// The next page is asked for as the end of the loaded rows comes near; the button is for whoever
+	// cannot scroll. The rows still to come keep their room below the loaded ones, so a page that
+	// arrives while the end is on screen fills that room and nothing on screen moves.
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
 	const loaded = pages.data?.pages.length ?? 0;
+	const coming = hasNextPage ? Math.max(0, total - tasks.length) : 0;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new page re-arms the observer
 	useEffect(() => {
-		const node = moreRef.current;
+		const node = endRef.current;
 		if (!node || !hasNextPage || isFetchingNextPage) return;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
 			},
-			{ root: observerRoot(node), rootMargin: `${LOOK_AHEAD_PX}px` },
+			{
+				root: observerRoot(node),
+				rootMargin: `${BEHIND_PX}px 0px ${LOOK_AHEAD_PX}px 0px`,
+			},
 		);
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -138,11 +149,12 @@ function Backlog({
 					canMove={actions.canMove}
 					pendingIds={actions.pendingIds}
 					onCycle={onCycle}
+					coming={coming}
+					endRef={hasNextPage ? endRef : undefined}
 				/>
 				{hasNextPage ? (
 					<div className={styles.more}>
 						<Button
-							ref={moreRef}
 							size="sm"
 							loading={isFetchingNextPage}
 							onClick={() => {
@@ -205,6 +217,8 @@ function BacklogList({
 	canMove,
 	pendingIds,
 	onCycle,
+	coming,
+	endRef,
 }: {
 	tasks: readonly TaskSummaryDTO[];
 	lookups: TaskLookups;
@@ -212,6 +226,10 @@ function BacklogList({
 	canMove: boolean;
 	pendingIds: ReadonlySet<string>;
 	onCycle(task: TaskSummaryDTO, cycle: CycleDTO): void;
+	/** Rows not loaded yet: their room is kept below the loaded ones. */
+	coming: number;
+	/** Marks the end of the loaded rows, for the observer that asks for the next page. */
+	endRef?: React.RefObject<HTMLDivElement | null> | undefined;
 }) {
 	const t = useT();
 	const listRef = useRef<HTMLUListElement>(null);
@@ -228,33 +246,43 @@ function BacklogList({
 				: tasks.findIndex((task) => task.id === dragging),
 		[tasks, dragging],
 	);
-	const win = useRowWindow(listRef, tasks.length, keep);
+	const win = useRowWindow(listRef, tasks.length, keep, coming);
 	// Rows left out make the list longer than what is drawn: each drawn one says its place.
 	const windowed = win.end - win.start < tasks.length;
 	return (
-		<ul
-			ref={listRef}
-			className={styles.list}
-			aria-label={t("backlog.list")}
-			style={
-				win.before > 0 || win.after > 0
-					? { paddingTop: win.before, paddingBottom: win.after }
-					: undefined
-			}
-		>
-			{tasks.slice(win.start, win.end).map((task, index) => (
-				<BacklogRow
-					key={task.id}
-					task={task}
-					lookups={lookups}
-					cycles={cycles}
-					canMove={canMove}
-					pending={pendingIds.has(task.id)}
-					onCycle={onCycle}
-					position={windowed ? win.start + index + 1 : undefined}
-					size={windowed ? tasks.length : undefined}
+		<div className={styles.listBox}>
+			<ul
+				ref={listRef}
+				className={styles.list}
+				aria-label={t("backlog.list")}
+				style={
+					win.before > 0 || win.after > 0
+						? { paddingTop: win.before, paddingBottom: win.after }
+						: undefined
+				}
+			>
+				{tasks.slice(win.start, win.end).map((task, index) => (
+					<BacklogRow
+						key={task.id}
+						task={task}
+						lookups={lookups}
+						cycles={cycles}
+						canMove={canMove}
+						pending={pendingIds.has(task.id)}
+						onCycle={onCycle}
+						position={windowed ? win.start + index + 1 : undefined}
+						size={windowed ? tasks.length : undefined}
+					/>
+				))}
+			</ul>
+			{endRef ? (
+				<div
+					ref={endRef}
+					className={styles.loadedEnd}
+					style={{ bottom: coming * win.stride }}
+					aria-hidden="true"
 				/>
-			))}
-		</ul>
+			) : null}
+		</div>
 	);
 }

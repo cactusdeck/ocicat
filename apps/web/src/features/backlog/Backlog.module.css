@@ -59,6 +59,17 @@
 	z-index: 1;
 	margin-left: auto;
 }
+/* The end of the loaded rows (above the room kept for the rest): watched to ask for the next page. */
+.listBox {
+	position: relative;
+}
+.loadedEnd {
+	position: absolute;
+	right: 0;
+	left: 0;
+	height: 0;
+	pointer-events: none;
+}
 .more {
 	display: flex;
 	justify-content: center;

@@ -57,14 +57,16 @@ function stubLayout() {
 function List({
 	count,
 	keep = null,
+	coming = 0,
 	seen,
 }: {
 	count: number;
 	keep?: number | null;
+	coming?: number;
 	seen(w: RowWindow): void;
 }) {
 	const ref = useRef<HTMLUListElement>(null);
-	const w = useRowWindow(ref, count, keep);
+	const w = useRowWindow(ref, count, keep, coming);
 	seen(w);
 	return (
 		<ul
@@ -109,7 +111,29 @@ describe("useRowWindow", () => {
 		stubLayout();
 		let last: RowWindow | undefined;
 		render(<List count={WINDOW_FROM} seen={(w) => (last = w)} />);
-		expect(last).toEqual({ start: 0, end: WINDOW_FROM, before: 0, after: 0 });
+		expect(last).toEqual({
+			start: 0,
+			end: WINDOW_FROM,
+			before: 0,
+			after: 0,
+			stride: 40,
+		});
+	});
+
+	it("keeps the room of the rows still to come below the loaded ones, short list or long", async () => {
+		stubLayout();
+		let last: RowWindow | undefined;
+		const { rerender } = render(
+			<List count={50} coming={950} seen={(w) => (last = w)} />,
+		);
+		expect(last).toMatchObject({ start: 0, end: 50, before: 0 });
+		expect(last?.after).toBe(950 * 40);
+		// Loaded and still to come together always take the room of the thousand.
+		rerender(<List count={300} coming={700} seen={(w) => (last = w)} />);
+		await scrollTo(-100 * 40);
+		const w = last as RowWindow;
+		expect(w.end).toBeLessThan(300);
+		expect(w.before + (w.end - w.start) * 40 + w.after).toBe(1000 * 40);
 	});
 
 	it("draws only the rows near the screen of a long list, and keeps its full height", () => {
@@ -192,7 +216,13 @@ describe("useRowWindow", () => {
 			/>,
 		);
 		await scrollTo(-5000);
-		expect(last).toEqual({ start: 0, end: 1000, before: 0, after: 0 });
+		expect(last).toEqual({
+			start: 0,
+			end: 1000,
+			before: 0,
+			after: 0,
+			stride: 40,
+		});
 		expect(container.querySelectorAll("li")).toHaveLength(1000);
 		expect(renders).toBeLessThan(10);
 		expect(errors).not.toHaveBeenCalled();

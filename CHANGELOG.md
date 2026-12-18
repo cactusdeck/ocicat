@@ -239,10 +239,11 @@ only add columns. After updating:
   in the sheet and upload once the task exists; one that fails is named in a notice with a retry,
   and the task stays. «Abrir» in the notice opens the new task in the sheet.
 - Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
-  page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
-  do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;
-  the MCP delete switch no longer touches the workspace form's Save button; and the What's new
-  and Source code links in Administration use the accent color.
+  page ahead of the scroll inside that area, and the backlog keeps the room of the tasks not yet
+  loaded, so a page that arrives no longer pushes down what is on screen; a long tab label stays
+  on one line and the tabs that do not fit flow onto another row; the logo preview fits a square
+  logo instead of cropping it; the MCP delete switch no longer touches the workspace form's Save
+  button; and the What's new and Source code links in Administration use the accent color.
 
 ## 1.0.0 — 2026-12-14
 

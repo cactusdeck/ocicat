@@ -14,9 +14,14 @@ export interface RowWindow {
 	start: number;
 	/** First row after the drawn ones. */
 	end: number;
-	/** Room (px) of the rows not drawn above and below: the list's padding, so its height never changes. */
+	/**
+	 * Room (px) of the rows not drawn above and below, and below that of the rows still to come: the
+	 * list's padding, so its height never changes.
+	 */
 	before: number;
 	after: number;
+	/** How far apart rows sit (px), measured, or 40 until two rows are. */
+	stride: number;
 }
 
 /**
@@ -24,12 +29,15 @@ export interface RowWindow {
  * to draw (all of them while their heights differ): those on screen and some ahead, in steps. `keep` (a row being dragged) is always drawn,
  * with every row between it and the screen, so the range stays one piece. Rows sit `before` px
  * below the list's top, and the visible ones never move when the range changes. Plain rows of a list
- * drawn this way cost nothing to a drag: there are only some sixty of them.
+ * drawn this way cost nothing to a drag: there are only some sixty of them. `coming` rows that are
+ * not loaded yet keep their room below the last one (at the same height), so a page that comes
+ * in fills room that is already there and nothing below it moves.
  */
 export function useRowWindow(
 	list: RefObject<HTMLElement | null>,
 	count: number,
 	keep: number | null,
+	coming = 0,
 ): RowWindow {
 	const [stride, setStride] = useState(STRIDE);
 	const [uneven, setUneven] = useState(false);
@@ -99,8 +107,9 @@ export function useRowWindow(
 		};
 	}, [on, list, stride]);
 
+	const reserved = Math.max(0, coming) * stride;
 	if (!on || span === null)
-		return { start: 0, end: count, before: 0, after: 0 };
+		return { start: 0, end: count, before: 0, after: reserved, stride };
 	let start = Math.min(span.start, count);
 	let end = Math.min(span.end, count);
 	if (keep !== null && keep >= 0 && keep < count) {
@@ -111,6 +120,7 @@ export function useRowWindow(
 		start,
 		end,
 		before: start * stride,
-		after: (count - end) * stride,
+		after: (count - end) * stride + reserved,
+		stride,
 	};
 }
