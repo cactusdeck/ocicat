@@ -1,7 +1,8 @@
 import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
 import { http } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { makeTask, makeUser } from "../../testing/fixtures";
 import {
 	expectNoA11yViolations,
@@ -27,6 +28,17 @@ const panel = () => screen.findByRole("dialog");
 /** The dimmed area around the panel: a click there is a click outside it. */
 const outside = () =>
 	document.querySelector<HTMLElement>('[class*="overlay"]') as HTMLElement;
+
+/** The description's visual editor (a contenteditable), once its chunk has loaded. */
+const richBox = () =>
+	waitFor(() => {
+		const box = document.querySelector(".ProseMirror");
+		if (!box) throw new Error("the visual editor is not there yet");
+		return box as HTMLElement & { editor: Editor };
+	});
+
+// The description editor's chunk loads on demand; once, before the tests.
+beforeAll(() => import("./editor/RichEditor"), 30_000);
 
 describe.each([
 	["list", "/w/acme/p/PUL/list"],
@@ -550,6 +562,52 @@ describe("task sheet surface", () => {
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
 		reportDraft("t1", "description", null);
 		await user.click(outside());
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("a click outside is blocked while the visual editor holds unsaved text", async () => {
+		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: tasks() },
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const dialog = await panel();
+		await user.click(
+			await within(dialog).findByRole("button", { name: /^Editar$/ }),
+		);
+		const box = await richBox();
+		box.editor.commands.insertContent("Half a thought");
+		await user.click(outside());
+		expect(
+			await screen.findByText("Hay texto sin guardar en el panel"),
+		).toBeInTheDocument();
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(box.textContent).toContain("Half a thought");
+		expect(query(path()).get("peek")).toBe("PUL-1");
+	});
+
+	it("Escape in the visual editor cancels the edit, not the sheet", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: tasks() },
+		});
+		await user.click(
+			await screen.findByRole("link", { name: "Prepare the launch" }),
+		);
+		const dialog = await panel();
+		await user.click(
+			await within(dialog).findByRole("button", { name: /^Editar$/ }),
+		);
+		const box = await richBox();
+		box.editor.commands.insertContent("Not kept");
+		box.focus();
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(document.querySelector(".ProseMirror")).toBeNull(),
+		);
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(within(dialog).queryByText("Not kept")).toBeNull();
+		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 });
