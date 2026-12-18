@@ -55,7 +55,10 @@ const DOWNLOADS = 40;
 const ATTACHMENT_BYTES = 25 * 1000 * 1000;
 // A slow reader: pauses after each chunk so the server must hold back (backpressure).
 const READER_PAUSE_MS = 4;
-// Uploads at once: the server's limit (MAX_CONCURRENT_UPLOADS).
+// Uploads at once: the server's limit (MAX_CONCURRENT_UPLOADS). A person may hold 2 of them and a
+// workspace 3 (MAX_UPLOADS_PER_USER, MAX_UPLOADS_PER_WORKSPACE), so they come from two people, each
+// into a workspace of its own: the first person invited into the check's workspace, and the
+// administrator into a second workspace.
 const UPLOADS = 4;
 // Upload bodies go out in chunks of this size, with this pause between them, and without
 // Content-Length: the server has to take them as they come.
@@ -411,15 +414,54 @@ async function run() {
 			await sleep(100);
 		}
 	})();
-	const uploadUrl = `${origin}/api/v1/tasks/${task.id}/attachments?name=more.bin`;
+	// The second workspace, with a task of its own, for the administrator's uploads.
+	const otherWorkspace = await (
+		await api(
+			"/workspaces",
+			{ method: "POST", body: JSON.stringify({ name: "RSS uploads" }) },
+			cookie,
+		)
+	).json();
+	const otherProject = await (
+		await api(
+			`/workspaces/${otherWorkspace.id}/projects`,
+			{ method: "POST", body: JSON.stringify({ name: "Files", key: "FIL" }) },
+			cookie,
+		)
+	).json();
+	const otherTask = await (
+		await api(
+			"/tasks",
+			{
+				method: "POST",
+				body: JSON.stringify({
+					projectId: otherProject.id,
+					title: "More files",
+				}),
+			},
+			cookie,
+		)
+	).json();
+	// Two uploads each: within a person's share and a workspace's.
+	const uploaders = [
+		{ taskId: task.id, cookie: cookies[0] },
+		{ taskId: otherTask.id, cookie },
+	];
+	const uploadTo = (i) => {
+		const who = uploaders[i % uploaders.length];
+		return slowUpload(
+			`${origin}/api/v1/tasks/${who.taskId}/attachments?name=more.bin`,
+			who.cookie,
+			origin,
+			ATTACHMENT_BYTES,
+		);
+	};
 	try {
 		await Promise.all([
 			...Array.from({ length: DOWNLOADS }, () =>
 				slowDownload(url, cookie, ATTACHMENT_BYTES),
 			),
-			...Array.from({ length: UPLOADS }, () =>
-				slowUpload(uploadUrl, cookie, origin, ATTACHMENT_BYTES),
-			),
+			...Array.from({ length: UPLOADS }, (_, i) => uploadTo(i)),
 		]);
 	} finally {
 		downloading = false;
