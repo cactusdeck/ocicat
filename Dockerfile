@@ -5,8 +5,11 @@
 # Base images by digest (the multi-platform index): a tag can move, a digest cannot.
 ARG NODE_IMAGE=node:22.22.2-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e
 
-# ---- build: install everything, build every package, keep the server's runtime dependencies
-FROM ${NODE_IMAGE} AS build
+# ---- assets: install everything and build every package, on the builder's own platform. What
+# it makes is plain JavaScript (the server bundle, the web app), the same for every platform, so
+# a multi-platform build makes it once instead of once per platform under emulation (QEMU), where
+# the web bundle alone took over an hour.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS assets
 ENV CI=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /src
 # pnpm at the version of `packageManager` in package.json.
@@ -21,8 +24,26 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm -r build && find apps/server/dist -name '*.map' -delete
+
+# ---- build: on the image's platform, the dependencies the server runs with (some are native,
+# built or downloaded for this platform), the built assets beside them, and the notices
+FROM ${NODE_IMAGE} AS build
+ENV CI=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+WORKDIR /src
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/core/package.json packages/core/
+COPY packages/shared/package.json packages/shared/
+COPY packages/mcp-bridge/package.json packages/mcp-bridge/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile
+COPY . .
+COPY --from=assets /src/apps/server/dist apps/server/dist
+COPY --from=assets /src/apps/web/dist apps/web/dist
 # The notices of every third-party package that ships; the build fails on a license that is
-# not on the list or a package with no license text.
+# not on the list or a package with no license text. Here, not in assets: the server's
+# dependencies are the ones installed for this platform.
 RUN node scripts/third-party.mjs --web apps/web/dist --server apps/server/node_modules
 # Only node_modules is taken from here: dist/ is git-ignored and a deploy may leave it out.
 # Then what the bundle never loads goes: core and shared are inlined in dist/,

@@ -131,6 +131,37 @@ test("release.yml checks the whole history before it builds anything", () => {
 	assert.ok(release.indexOf("release-meta.mjs") < check);
 });
 
+test("the image builds its JavaScript once, on the builder's platform, and the native modules for each target", () => {
+	// Under emulation (the arm64 half of a release on an amd64 runner) the web bundle alone ran
+	// past the job's hour. Everything `pnpm -r build` makes is plain JavaScript.
+	const stages = [...dockerfile.matchAll(/^FROM (.*)$/gm)].map((m) => m[1]);
+	assert.deepEqual(stages, [
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a Dockerfile variable, not a template
+		"--platform=$BUILDPLATFORM ${NODE_IMAGE} AS assets",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a Dockerfile variable, not a template
+		"${NODE_IMAGE} AS build",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a Dockerfile variable, not a template
+		"${NODE_IMAGE}",
+	]);
+	const at = (text) => {
+		const i = dockerfile.indexOf(text);
+		assert.notEqual(i, -1, text);
+		return i;
+	};
+	const build = at("AS build\n");
+	assert.ok(at("RUN pnpm -r build") < build, "the packages build in assets");
+	assert.ok(
+		at("COPY --from=assets /src/apps/web/dist apps/web/dist\n") > build &&
+			at("COPY --from=assets /src/apps/server/dist apps/server/dist\n") > build,
+	);
+	// The server's dependencies (some native), their notices and the deploy: for the target.
+	assert.ok(
+		dockerfile.lastIndexOf("RUN pnpm install --frozen-lockfile") > build,
+	);
+	assert.ok(at("RUN node scripts/third-party.mjs") > build);
+	assert.ok(at("RUN pnpm --filter @ocicat/server deploy") > build);
+});
+
 test("release.yml builds both platforms, labeled with the commit, with an SBOM and no buildx provenance", () => {
 	for (const line of [
 		"context: .",
