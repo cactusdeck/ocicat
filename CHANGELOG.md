@@ -224,6 +224,12 @@ only add columns. After updating:
   Comments and the whole activity are two tabs (the box to comment is under Comments), and files
   can be dropped on the task to attach them. `GET /tasks/:id/activity` takes an optional `type`
   (`comment` or `event`) to list only one of them.
+- Tasks: the description is edited as it looks, with a toolbar for bold, italic, code, links,
+  headings, lists, task lists, quotes, code blocks and files, and it is still stored as Markdown.
+  The «Markdown» toggle shows the source at any time. A description that the visual editor would
+  write back differently (`*` bullets, reference links, raw HTML…) opens as Markdown with a note,
+  so it is never rewritten without the person seeing it. Images can be pasted or dropped in both
+  modes. The editor loads only when a description is edited.
 - Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
   page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
   do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;
