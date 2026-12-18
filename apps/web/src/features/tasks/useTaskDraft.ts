@@ -100,6 +100,8 @@ export interface TaskDraftState {
 	template: TemplateDTO | null;
 	/** Fills the values from `template` (blank when null); the person can change them all afterwards. */
 	applyTemplate(template: TemplateDTO | null): void;
+	/** The values with every change made so far, even one not rendered yet. */
+	current(): DraftValues;
 	/** The values differ from what they were last filled with (blank or a template). */
 	dirty: boolean;
 	/** Custom fields holding something typed that cannot be saved: the task waits. */
@@ -133,6 +135,9 @@ export function useTaskDraft(project: ProjectDetailDTO): TaskDraftState {
 		cycleId: null,
 		milestoneId: null,
 	}));
+	// The values with every change made so far, rendered or not (a key pressed right after typing
+	// sends what was typed).
+	const latest = useRef(values);
 	const [template, setTemplate] = useState<TemplateDTO | null>(null);
 	const [pending, setPending] = useState(false);
 	const baseline = useRef(fingerprint(blankTemplateValues()));
@@ -144,21 +149,21 @@ export function useTaskDraft(project: ProjectDetailDTO): TaskDraftState {
 			| Partial<DraftValues>
 			| ((values: DraftValues) => Partial<DraftValues>),
 	) {
-		setValues((old) => {
-			const next = {
-				...old,
-				...(typeof patch === "function" ? patch(old) : patch),
-			};
-			// The main assignee is one of the assignees: unassigned, it is not the main one any more.
-			if (
-				next.primaryAssigneeId !== null &&
-				!next.assigneeIds.includes(next.primaryAssigneeId)
-			)
-				next.primaryAssigneeId = null;
-			// An epic has no epic of its own.
-			if (next.type === "epic") next.epicId = null;
-			return next;
-		});
+		const old = latest.current;
+		const next = {
+			...old,
+			...(typeof patch === "function" ? patch(old) : patch),
+		};
+		// The main assignee is one of the assignees: unassigned, it is not the main one any more.
+		if (
+			next.primaryAssigneeId !== null &&
+			!next.assigneeIds.includes(next.primaryAssigneeId)
+		)
+			next.primaryAssigneeId = null;
+		// An epic has no epic of its own.
+		if (next.type === "epic") next.epicId = null;
+		latest.current = next;
+		setValues(next);
 	}
 
 	function applyTemplate(chosen: TemplateDTO | null) {
@@ -183,6 +188,7 @@ export function useTaskDraft(project: ProjectDetailDTO): TaskDraftState {
 		overrides: { description?: string } = {},
 	): Promise<TaskDetailDTO | null> {
 		if (busy.current) return null;
+		const values = latest.current;
 		const title = values.title.trim();
 		if (title === "") {
 			errors.fail({ title: t("validation.required") });
@@ -264,6 +270,7 @@ export function useTaskDraft(project: ProjectDetailDTO): TaskDraftState {
 		set,
 		template,
 		applyTemplate,
+		current: () => latest.current,
 		dirty: fingerprint(values) !== baseline.current,
 		invalidFields,
 		submit,

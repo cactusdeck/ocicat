@@ -313,8 +313,9 @@ describe("a fields event from another tab", () => {
 	});
 });
 
-describe("custom fields in the create dialog", () => {
+describe("custom fields in the create sheet", () => {
 	const openDialog = async (fields = all) => {
+		keepMoreDetailsOpen();
 		const result = await renderApp("/w/acme/p/PUL/list", {
 			db: { ...people, tasks: tasks(), customFields: structuredClone(fields) },
 		});
@@ -325,7 +326,7 @@ describe("custom fields in the create dialog", () => {
 		return { ...result, dialog };
 	};
 
-	it("shows up to three fields and folds the rest under 'Más campos'", async () => {
+	it("shows every field under «Más detalles», and none while it is closed", async () => {
 		const { user, dialog } = await openDialog();
 		await within(dialog).findByRole("combobox", { name: "Client" });
 		expect(
@@ -334,30 +335,24 @@ describe("custom fields in the create dialog", () => {
 		expect(
 			within(dialog).getByRole("spinbutton", { name: "Hours" }),
 		).toBeInTheDocument();
-		expect(within(dialog).queryByLabelText("Delivery")).toBeNull();
-		const more = within(dialog).getByRole("button", { name: "Más campos (2)" });
-		expect(more).toHaveAttribute("aria-expanded", "false");
-		await user.click(more);
 		expect(within(dialog).getByLabelText("Delivery")).toBeInTheDocument();
 		expect(
 			within(dialog).getByRole("combobox", { name: "QA" }),
 		).toBeInTheDocument();
+		await user.click(
+			within(dialog).getByRole("button", { name: "Más detalles" }),
+		);
 		expect(
-			within(dialog).getByRole("button", { name: "Menos campos" }),
-		).toHaveAttribute("aria-expanded", "true");
-	});
-
-	it("shows no fold with three fields or fewer", async () => {
-		const { dialog } = await openDialog([client, notes, hours]);
-		await within(dialog).findByRole("combobox", { name: "Client" });
-		expect(
-			within(dialog).queryByRole("button", { name: /Más campos/ }),
+			within(dialog).queryByRole("combobox", { name: "Client" }),
 		).toBeNull();
 	});
 
 	it("creates the task with the values, sending Enter from a text field too", async () => {
 		const { user, db, dialog } = await openDialog();
-		await user.type(within(dialog).getByLabelText(/Título/), "With fields");
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"With fields",
+		);
 		await user.click(
 			await within(dialog).findByRole("combobox", { name: "Client" }),
 		);
@@ -384,7 +379,10 @@ describe("custom fields in the create dialog", () => {
 
 	it("does not create the task while a number is not valid, and says why", async () => {
 		const { user, db, dialog } = await openDialog();
-		await user.type(within(dialog).getByLabelText(/Título/), "With hours");
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"With hours",
+		);
 		const hoursBox = within(dialog).getByRole("spinbutton", { name: "Hours" });
 		await user.type(hoursBox, "1e13{Enter}");
 		expect(
@@ -392,10 +390,10 @@ describe("custom fields in the create dialog", () => {
 		).toBeInTheDocument();
 		// What was typed stays, and neither Enter nor the buttons send the task without it.
 		expect(hoursBox).toHaveValue(1e13);
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await user.click(
-			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
 		);
+		await user.keyboard("{Control>}{Enter}{/Control}");
 		expect(db.calls.filter((c) => c.path === "/tasks")).toEqual([]);
 		await user.clear(hoursBox);
 		await user.type(hoursBox, "12{Enter}");
@@ -410,28 +408,25 @@ describe("custom fields in the create dialog", () => {
 		);
 	});
 
-	it("does not hold the task for a number folded away under 'Más campos'", async () => {
-		const { user, db, dialog } = await openDialog([
-			client,
-			notes,
-			due,
-			{ ...hours, position: "a9" },
-		]);
-		await user.type(within(dialog).getByLabelText(/Título/), "Plegada");
-		await user.click(
-			within(dialog).getByRole("button", { name: "Más campos (1)" }),
+	it("does not hold the task for a number folded away under «Más detalles»", async () => {
+		const { user, db, dialog } = await openDialog();
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"Plegada",
 		);
 		await user.type(
 			within(dialog).getByRole("spinbutton", { name: "Hours" }),
 			"1e13",
 		);
 		await user.click(
-			within(dialog).getByRole("button", { name: "Menos campos" }),
+			within(dialog).getByRole("button", { name: "Más detalles" }),
 		);
 		expect(
 			within(dialog).queryByRole("spinbutton", { name: "Hours" }),
 		).toBeNull();
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() =>
 			expect(db.tasks.some((x) => x.title === "Plegada")).toBe(true),
 		);
@@ -439,8 +434,13 @@ describe("custom fields in the create dialog", () => {
 
 	it("sends no fields when none was filled", async () => {
 		const { user, db, dialog } = await openDialog();
-		await user.type(within(dialog).getByLabelText(/Título/), "No fields");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"No fields",
+		);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() =>
 			expect(db.tasks.some((x) => x.title === "No fields")).toBe(true),
 		);
@@ -633,8 +633,9 @@ describe("the t shortcut in a list", () => {
 	});
 });
 
-describe("create dialog and fields deleted while it is open", () => {
+describe("create sheet and fields deleted while it is open", () => {
 	it("sends no value of a field or option that was deleted in another tab", async () => {
+		keepMoreDetailsOpen();
 		const rt = installRealtime();
 		const { user, db } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
@@ -647,7 +648,10 @@ describe("create dialog and fields deleted while it is open", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "With leftovers");
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"With leftovers",
+		);
 		await user.click(
 			await within(dialog).findByRole("combobox", { name: "Client" }),
 		);
@@ -678,7 +682,9 @@ describe("create dialog and fields deleted while it is open", () => {
 				within(dialog).queryByRole("textbox", { name: "Notes" }),
 			).toBeNull(),
 		);
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() =>
 			expect(db.tasks.some((x) => x.title === "With leftovers")).toBe(true),
 		);

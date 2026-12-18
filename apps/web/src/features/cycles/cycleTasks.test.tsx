@@ -132,8 +132,10 @@ describe("the Ciclo field of a task", () => {
 	});
 });
 
-describe("the Ciclo field of the new task dialog", () => {
+describe("the Ciclo field of the new task sheet", () => {
 	const open = async (db: Record<string, unknown>) => {
+		// The field waits under «Más detalles».
+		keepMoreDetailsOpen();
 		const view = await renderApp("/w/acme/p/PUL/list", { db });
 		await view.user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
@@ -152,7 +154,9 @@ describe("the Ciclo field of the new task dialog", () => {
 		);
 		await user.click(field);
 		await user.click(await screen.findByRole("option", { name: "Ciclo 3" }));
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
 		expect(calls(db, "POST", "/tasks")[0]?.body).toMatchObject({
 			title: "New with a cycle",
@@ -169,7 +173,9 @@ describe("the Ciclo field of the new task dialog", () => {
 			within(dialog).getByRole("textbox", { name: "Título" }),
 			"Loose",
 		);
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
 		expect(calls(db, "POST", "/tasks")[0]?.body).not.toHaveProperty("cycleId");
 	});

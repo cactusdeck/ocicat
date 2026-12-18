@@ -4,11 +4,13 @@ import {
 	type ReactNode,
 	useCallback,
 	useContext,
+	useEffect,
 	useRef,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { focusHeading } from "../common/focusHeading";
 import { useShell } from "../shell/ShellContext";
+import { registerPeekHost } from "./peekHost";
 import { PEEK_PARAM } from "./sheetNavigation";
 import { TaskPeek } from "./TaskPeek";
 import { ROW_LINK } from "./useRowKeys";
@@ -81,6 +83,17 @@ export function PeekProvider({ children }: { children: ReactNode }) {
 		next.set(PEEK_PARAM, ref);
 		latest.current.setParams(next, { state: { peeked: true } });
 	}, []);
+
+	// Opened from elsewhere (the toast of a new task): no row to go back to; on close the focus
+	// goes where it can (the heading, as after a delete).
+	const openRef = useCallback((ref: string) => {
+		opener.current = null;
+		afterDelete.current = false;
+		const next = new URLSearchParams(latest.current.params);
+		next.set(PEEK_PARAM, ref);
+		latest.current.setParams(next, { state: { peeked: true } });
+	}, []);
+	useEffect(() => registerPeekHost(openRef), [openRef]);
 
 	const close = useCallback(() => {
 		if ((location.state as { peeked?: boolean } | null)?.peeked) {

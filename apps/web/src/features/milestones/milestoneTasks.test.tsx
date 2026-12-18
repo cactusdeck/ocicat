@@ -97,8 +97,10 @@ describe("the Hito field of a task", () => {
 	});
 });
 
-describe("the Hito field of the new task dialog", () => {
+describe("the Hito field of the new task sheet", () => {
 	const open = async (db: Record<string, unknown>) => {
+		// The field waits under «Más detalles».
+		keepMoreDetailsOpen();
 		const view = await renderApp("/w/acme/p/PUL/list", { db });
 		await view.user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
@@ -117,7 +119,9 @@ describe("the Hito field of the new task dialog", () => {
 		);
 		await user.click(field);
 		await user.click(await screen.findByRole("option", { name: "Launch" }));
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
 		expect(calls(db, "POST", "/tasks")[0]?.body).toMatchObject({
 			title: "With a milestone",
@@ -134,7 +138,9 @@ describe("the Hito field of the new task dialog", () => {
 			within(dialog).getByRole("textbox", { name: "Título" }),
 			"Loose",
 		);
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
 		expect(calls(db, "POST", "/tasks")[0]?.body).not.toHaveProperty(
 			"milestoneId",

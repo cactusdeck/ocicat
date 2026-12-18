@@ -1,6 +1,6 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	makeField,
 	makeLabel,
@@ -9,6 +9,7 @@ import {
 	makeTemplate,
 	makeUser,
 } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import { renderApp } from "../../testing/render";
 import { installRealtime } from "../../testing/server";
 
@@ -61,6 +62,9 @@ const calls = (db: {
 afterEach(() => {
 	document.getElementById("ocicat-live")?.remove();
 });
+
+// The description editor's chunk loads on demand; once, before the tests.
+beforeAll(() => import("./editor/RichEditor"), 30_000);
 
 describe("save a task as a template", () => {
 	const open = (db: Record<string, unknown> = {}) =>
@@ -164,8 +168,10 @@ describe("save a task as a template", () => {
 	});
 });
 
-describe("templates in the create dialog", () => {
+describe("templates in the create sheet", () => {
 	const openDialog = async (db: Record<string, unknown> = {}) => {
+		// The custom fields wait under «Más detalles».
+		keepMoreDetailsOpen();
 		const result = await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				...people,
@@ -202,7 +208,7 @@ describe("templates in the create dialog", () => {
 		);
 		expect(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),
-		).toHaveValue("Steps to reproduce");
+		).toHaveTextContent("Steps to reproduce");
 		expect(
 			within(dialog).getByRole("combobox", { name: "Prioridad" }),
 		).toHaveTextContent("Alta");
@@ -215,7 +221,9 @@ describe("templates in the create dialog", () => {
 		// The person changes whatever they like.
 		const title = within(dialog).getByRole("textbox", { name: "Título" });
 		await user.type(title, "it crashes on open");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(calls(db)).toHaveLength(1));
 		expect(calls(db)[0]?.body).toMatchObject({
 			projectId: "p1",
@@ -236,7 +244,7 @@ describe("templates in the create dialog", () => {
 		);
 	});
 
-	it("'Crear y seguir' lets the template go, so the next task gets no second set of sub-tasks", async () => {
+	it("«Crear otra» lets the template go, so the next task gets no second set of sub-tasks", async () => {
 		const { user, db, dialog } = await openDialog();
 		await user.click(
 			await within(dialog).findByRole("combobox", { name: "Plantilla" }),
@@ -245,7 +253,10 @@ describe("templates in the create dialog", () => {
 		const title = within(dialog).getByRole("textbox", { name: "Título" });
 		await user.type(title, "one");
 		await user.click(
-			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+			within(dialog).getByRole("checkbox", { name: "Crear otra" }),
+		);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
 		);
 		await waitFor(() => expect(calls(db)).toHaveLength(1));
 		await waitFor(() => expect(title).toHaveValue(""));
@@ -259,7 +270,9 @@ describe("templates in the create dialog", () => {
 			within(dialog).getByRole("combobox", { name: "Client" }),
 		).toHaveTextContent("Globex");
 		await user.type(title, "Error: two");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(calls(db)).toHaveLength(2));
 		const second = calls(db)[1]?.body as Record<string, unknown>;
 		expect(second).toMatchObject({

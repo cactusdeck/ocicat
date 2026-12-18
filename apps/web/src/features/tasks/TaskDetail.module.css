@@ -521,6 +521,16 @@
 	font-size: var(--text-xs);
 }
 
+/* Why a property of a task being created cannot be sent (dates the wrong way round). */
+.propError {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin: var(--space-1) 0 0;
+	color: var(--danger);
+	font-size: var(--text-sm);
+}
+
 /* One property of the column (and the mark the shortcuts look for). */
 .property {
 	min-width: 0;

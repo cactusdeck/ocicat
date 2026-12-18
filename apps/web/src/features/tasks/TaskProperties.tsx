@@ -13,16 +13,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { TaskPatch } from "../../api/tasks";
 import { type MessageKey, useLocale, useT } from "../../i18n";
-import {
-	Avatar,
-	Button,
-	colorVars,
-	Field,
-	Input,
-	MultiPicker,
-	Popover,
-	Select,
-} from "../../ui";
+import { Avatar, colorVars, Field, MultiPicker, Select } from "../../ui";
 import { ChevronDownIcon, StarIcon } from "../../ui/icons";
 import { formatDate } from "../common/dates";
 import { openControl } from "../palette/openControl";
@@ -33,16 +24,14 @@ import { CustomFieldsSection } from "./CustomFieldsSection";
 import { CycleField } from "./CycleField";
 import { DatesField } from "./DatesField";
 import { EpicField } from "./EpicField";
+import { EstimateField } from "./EstimateField";
 import { MilestoneField } from "./MilestoneField";
 import { HIDDEN_PROPERTIES, useMoreDetailsOpen } from "./moreDetails";
+import { ParentField } from "./ParentField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { priorityOptions, statusOptions } from "./selectOptions";
-import { TaskChip } from "./TaskChip";
 import styles from "./TaskDetail.module.css";
-import { type PickedTask, TaskPicker } from "./TaskPicker";
 import { TypeIcon } from "./TypeIcon";
-
-const MAX_ESTIMATE = 100;
 
 /**
  * The column of properties of a task, each one changing it at once: status, priority, assignees
@@ -253,19 +242,34 @@ export function TaskProperties({
 						<EpicTasks task={task} />
 					) : (
 						<EpicField
-							task={task}
+							projectId={task.projectId}
 							project={project}
 							workspaceId={workspaceId}
 							readOnly={readOnly}
-							onChange={onChange}
+							epic={task.epic}
+							inheritedId={task.parentEpicId}
+							onChange={(epic) =>
+								onChange(
+									epic
+										? { epicId: epic.id, optimisticEpic: epic }
+										: { epicId: null },
+								)
+							}
 						/>
 					)}
 					<ParentField
-						task={task}
 						project={project}
 						workspaceId={workspaceId}
 						readOnly={readOnly}
-						onChange={onChange}
+						parent={task.parent}
+						excludeId={task.id}
+						onChange={(parent) =>
+							onChange(
+								parent
+									? { parentId: parent.id, optimisticParent: parent }
+									: { parentId: null },
+							)
+						}
 					/>
 					{/* With cycles off a task left in a cycle still shows it, so it can be taken out. */}
 					{project && (project.cyclesEnabled || task.cycleId !== null) ? (
@@ -388,145 +392,5 @@ function EpicTasks({ task }: { task: TaskDetailDTO }) {
 		>
 			{text}
 		</Link>
-	);
-}
-
-function EstimateField({
-	value,
-	readOnly,
-	onChange,
-}: {
-	value: number | null;
-	readOnly: boolean;
-	onChange(value: number | null): void;
-}) {
-	const t = useT();
-	const [draft, setDraft] = useState<string | null>(null);
-	const [error, setError] = useState<string | undefined>();
-
-	function commit() {
-		if (draft === null) return;
-		const text = draft.trim();
-		setDraft(null);
-		if (text === "") {
-			setError(undefined);
-			if (value !== null) onChange(null);
-			return;
-		}
-		const n = Number(text);
-		if (!Number.isInteger(n) || n < 0 || n > MAX_ESTIMATE) {
-			return setError(t("task.estimate.invalid", { max: MAX_ESTIMATE }));
-		}
-		setError(undefined);
-		if (n !== value) onChange(n);
-	}
-
-	return (
-		<Field label={t("task.estimate")} error={error}>
-			<Input
-				type="number"
-				inputMode="numeric"
-				min={0}
-				max={MAX_ESTIMATE}
-				step={1}
-				value={draft ?? (value === null ? "" : String(value))}
-				disabled={readOnly}
-				onChange={(e) => setDraft(e.target.value)}
-				onBlur={commit}
-				onKeyDown={(e) => {
-					if (e.key === "Enter") {
-						e.preventDefault();
-						commit();
-					}
-				}}
-			/>
-		</Field>
-	);
-}
-
-function ParentField({
-	task,
-	project,
-	workspaceId,
-	readOnly,
-	onChange,
-}: {
-	task: TaskDetailDTO;
-	project: ProjectDetailDTO | undefined;
-	workspaceId: string;
-	readOnly: boolean;
-	onChange(patch: TaskPatch): void;
-}) {
-	const t = useT();
-	const labelId = useId();
-	const valueId = useId();
-	const [open, setOpen] = useState(false);
-
-	function pick(picked: PickedTask) {
-		const status = project?.statuses.find((s) => s.id === picked.statusId);
-		setOpen(false);
-		onChange({
-			parentId: picked.id,
-			optimisticParent: project
-				? {
-						id: picked.id,
-						ref: picked.ref,
-						title: picked.title,
-						statusCategory: status?.category ?? "unstarted",
-						project,
-					}
-				: null,
-		});
-	}
-
-	return (
-		<div className={styles.parentField}>
-			<span id={labelId} className={styles.propLabel}>
-				{t("task.parent")}
-			</span>
-			<Popover
-				aria-label={t("task.parent")}
-				open={open}
-				onOpenChange={setOpen}
-				trigger={
-					<button
-						type="button"
-						className={styles.parentTrigger}
-						disabled={readOnly || project === undefined}
-						aria-labelledby={`${labelId} ${valueId}`}
-					>
-						<span id={valueId} className={styles.parentValue}>
-							{task.parent ? (
-								<TaskChip task={task.parent} />
-							) : (
-								<span className={styles.muted}>{t("task.parent.none")}</span>
-							)}
-						</span>
-					</button>
-				}
-			>
-				{project ? (
-					<div className={styles.parentPanel}>
-						<TaskPicker
-							autoFocus
-							workspaceId={workspaceId}
-							project={project}
-							excludeId={task.id}
-							label={t("task.picker.label")}
-							onPick={pick}
-						/>
-					</div>
-				) : null}
-			</Popover>
-			{task.parent && !readOnly ? (
-				<Button
-					size="sm"
-					variant="ghost"
-					onClick={() => onChange({ parentId: null })}
-				>
-					{t("task.parent.clear")}
-				</Button>
-			) : null}
-		</div>
 	);
 }

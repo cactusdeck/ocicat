@@ -1,7 +1,7 @@
 import type { TemplateDTO } from "@ocicat/shared";
 import { useState } from "react";
 import { useT } from "../../i18n";
-import { Field, Select } from "../../ui";
+import { Select } from "../../ui";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { DroppedNotice } from "./DroppedNotice";
 import styles from "./Tasks.module.css";
@@ -10,19 +10,17 @@ import styles from "./Tasks.module.css";
 const NONE = "__none__";
 
 /**
- * The templates of the project as a choice above the create form. Choosing one hands it to
- * `onApply` (null = no template); when the person already changed the form, the change waits for
- * their yes, so typing is never replaced by surprise. Says what the template removed and what
- * sub-tasks it will add.
+ * The templates of the project as a choice at the foot of a task being created (the select alone;
+ * `TemplateNotes` says what the chosen one removed and adds). Choosing one hands it to `onApply`
+ * (null = no template); when the person already changed the task, the change waits for their yes,
+ * so typing is never replaced by surprise.
  */
 export function TemplatePicker({
-	projectId,
 	templates,
 	selected,
 	dirty,
 	onApply,
 }: {
-	projectId: string;
 	templates: readonly TemplateDTO[];
 	selected: TemplateDTO | null;
 	/** True when the form holds changes the template (or the blank form) did not put there. */
@@ -40,36 +38,17 @@ export function TemplatePicker({
 		else onApply(to);
 	}
 
-	const subtasks = selected?.body.subtasks ?? [];
 	return (
 		<>
-			<Field label={t("templates.picker.label")}>
-				<Select
-					value={selected?.id ?? NONE}
-					onValueChange={choose}
-					options={[
-						{ value: NONE, label: t("templates.picker.none") },
-						...templates.map((x) => ({ value: x.id, label: x.name })),
-					]}
-				/>
-			</Field>
-			{selected ? (
-				<div className={styles.templateNotes}>
-					<DroppedNotice projectId={projectId} dropped={selected.dropped} />
-					{subtasks.length > 0 ? (
-						<p className={styles.templateSubtasks}>
-							{subtasks.length === 1
-								? t("templates.picker.subtasksOne", {
-										titles: subtasks.join(", "),
-									})
-								: t("templates.picker.subtasks", {
-										count: subtasks.length,
-										titles: subtasks.join(", "),
-									})}
-						</p>
-					) : null}
-				</div>
-			) : null}
+			<Select
+				value={selected?.id ?? NONE}
+				onValueChange={choose}
+				aria-label={t("templates.picker.label")}
+				options={[
+					{ value: NONE, label: t("templates.picker.none") },
+					...templates.map((x) => ({ value: x.id, label: x.name })),
+				]}
+			/>
 			<ConfirmDialog
 				open={asking !== null}
 				onOpenChange={(open) => {
@@ -87,5 +66,35 @@ export function TemplatePicker({
 				}}
 			/>
 		</>
+	);
+}
+
+/** What the chosen template removed (things that no longer exist) and the sub-tasks it will add. */
+export function TemplateNotes({
+	projectId,
+	selected,
+}: {
+	projectId: string;
+	selected: TemplateDTO | null;
+}) {
+	const t = useT();
+	if (!selected) return null;
+	const subtasks = selected.body.subtasks;
+	return (
+		<div className={styles.templateNotes}>
+			<DroppedNotice projectId={projectId} dropped={selected.dropped} />
+			{subtasks.length > 0 ? (
+				<p className={styles.templateSubtasks}>
+					{subtasks.length === 1
+						? t("templates.picker.subtasksOne", {
+								titles: subtasks.join(", "),
+							})
+						: t("templates.picker.subtasks", {
+								count: subtasks.length,
+								titles: subtasks.join(", "),
+							})}
+				</p>
+			) : null}
+		</div>
 	);
 }

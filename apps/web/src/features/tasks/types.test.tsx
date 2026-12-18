@@ -196,8 +196,9 @@ describe("epic in the properties panel", () => {
 	});
 });
 
-describe("create dialog", () => {
-	it("has a type and sends it", async () => {
+describe("create sheet", () => {
+	it("has a type under «Más detalles» and sends it", async () => {
+		keepMoreDetailsOpen();
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: tasks() },
 		});
@@ -205,12 +206,17 @@ describe("create dialog", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "A story");
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"A story",
+		);
 		const select = within(dialog).getByRole("combobox", { name: "Tipo" });
 		expect(select).toHaveTextContent("Tarea");
 		await user.click(select);
 		await user.click(await screen.findByRole("option", { name: "Historia" }));
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() =>
 			expect(db.tasks.some((x) => x.title === "A story")).toBe(true),
 		);

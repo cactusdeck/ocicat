@@ -93,10 +93,12 @@ export function DescriptionEditor({
 		begin();
 		return end;
 	}, [begin, end]);
-	// The text takes the focus when it can be typed in (the visual editor focuses itself).
+	// The text takes the focus when it can be typed in (the visual editor focuses itself). A task
+	// being created keeps it on its title until the person turns to the description.
+	const takeFocus = use === "edit" || chosen !== null;
 	useEffect(() => {
-		if (mode === "markdown") area.current?.focus();
-	}, [mode]);
+		if (mode === "markdown" && takeFocus) area.current?.focus();
+	}, [mode, takeFocus]);
 
 	function change(next: string | ((text: string) => string)) {
 		const text = typeof next === "function" ? next(latestDraft.current) : next;
@@ -232,7 +234,7 @@ export function DescriptionEditor({
 				onUpload={(file, name) => upload(file, name)}
 				unnamed={t("task.description.pastedImage")}
 				uploadingText={(name) => t("task.description.uploading", { name })}
-				autoFocus
+				autoFocus={takeFocus}
 				end={modeSwitch}
 			/>
 		);

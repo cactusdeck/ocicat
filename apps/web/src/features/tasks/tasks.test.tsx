@@ -1,7 +1,7 @@
 import type { TaskSummaryDTO } from "@ocicat/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
 	makeLabel,
 	makeMember,
@@ -9,6 +9,7 @@ import {
 	makeTask,
 	makeUser,
 } from "../../testing/fixtures";
+import { keepMoreDetailsOpen } from "../../testing/moreDetails";
 import {
 	expectNoA11yViolations,
 	renderApp,
@@ -17,6 +18,13 @@ import {
 import { ProjectEditorOnly } from "../projects/ProjectEditorOnly";
 import { ShellContext, type ShellValue } from "../shell/ShellContext";
 import { TaskChip } from "./TaskChip";
+
+/** The title of the task being created (the description's toolbar has a «Título» too). */
+const titleBox = (dialog: HTMLElement) =>
+	within(dialog).getByRole("textbox", { name: "Título" });
+
+// The description editor's chunk loads on demand; once, before the tests.
+beforeAll(() => import("./editor/RichEditor"), 30_000);
 
 const ana = makeUser();
 const beto = makeUser({
@@ -291,12 +299,14 @@ describe("project list with a view in the address", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "Another high");
+		await user.type(titleBox(dialog), "Another high");
 		await user.click(
 			within(dialog).getByRole("combobox", { name: "Prioridad" }),
 		);
 		await user.click(await screen.findByRole("option", { name: "Alta" }));
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		expect(await within(todo).findByText("Another high")).toBeInTheDocument();
 		await screen.findByText("Mostrando 3 de 5");
 	});
@@ -346,7 +356,7 @@ describe("guests", () => {
 });
 
 describe("create task", () => {
-	it("sends the chosen values and announces the new task with a link to it", async () => {
+	it("sends the chosen values and announces the new task, «Abrir» opening it in the sheet", async () => {
 		const { db, user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { labels: [makeLabel()] },
 		});
@@ -354,10 +364,11 @@ describe("create task", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		expect(within(dialog).getByLabelText(/Título/)).toHaveFocus();
-		await user.type(within(dialog).getByLabelText(/Título/), "Try the flow");
+		expect(titleBox(dialog)).toHaveFocus();
+		await user.type(titleBox(dialog), "Try the flow");
+		await user.click(within(dialog).getByRole("button", { name: "Markdown" }));
 		await user.type(
-			within(dialog).getByLabelText("Descripción"),
+			within(dialog).getByRole("textbox", { name: "Descripción" }),
 			"With **detail**",
 		);
 		// The first "unstarted" status is the default.
@@ -374,7 +385,9 @@ describe("create task", () => {
 			within(people).getByRole("checkbox", { name: "Ana Perez" }),
 		);
 		await user.keyboard("{Escape}");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -399,19 +412,26 @@ describe("create task", () => {
 		const toast = await screen.findByText("PUL-1 creada");
 		expect(toast).toBeInTheDocument();
 		await user.click(await toastAction("Abrir"));
-		expect(path()).toBe("/w/acme/t/PUL-1");
+		expect(path()).toBe("/w/acme/p/PUL/list?peek=PUL-1");
+		expect(
+			await screen.findByRole("heading", { level: 2, name: "Try the flow" }),
+		).toBeInTheDocument();
 	});
 
-	it("'Crear y seguir' keeps the dialog open with an empty title that has the focus", async () => {
+	it("«Crear otra» keeps the sheet open with an empty title that has the focus", async () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/list");
 		await user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		const title = within(dialog).getByLabelText(/Título/);
+		const title = titleBox(dialog);
 		await user.type(title, "First");
+		const another = within(dialog).getByRole("checkbox", {
+			name: "Crear otra",
+		});
+		await user.click(another);
 		await user.click(
-			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
 		);
 		await waitFor(() =>
 			expect(db.calls.filter((c) => c.path === "/tasks")).toHaveLength(1),
@@ -421,6 +441,8 @@ describe("create task", () => {
 		expect(
 			screen.getByRole("dialog", { name: "Nueva tarea" }),
 		).toBeInTheDocument();
+		// Unchecked, the next one closes the sheet.
+		await user.click(another);
 		await user.type(title, "Second{Enter}");
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -434,10 +456,13 @@ describe("create task", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		expect(
 			await within(dialog).findByText("Este campo es obligatorio"),
 		).toBeInTheDocument();
+		expect(titleBox(dialog)).toHaveFocus();
 		expect(db.calls.filter((c) => c.path === "/tasks")).toHaveLength(0);
 
 		db.failures["POST /tasks"] = {
@@ -445,8 +470,10 @@ describe("create task", () => {
 			code: "conflict",
 			message: "El proyecto está archivado",
 		};
-		await user.type(within(dialog).getByLabelText(/Título/), "Algo");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.type(titleBox(dialog), "Algo");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		expect(
 			await within(dialog).findByText("El proyecto está archivado"),
 		).toBeInTheDocument();
@@ -524,8 +551,8 @@ describe("create task", () => {
 	});
 });
 
-describe("create dialog fixes of the final wave", () => {
-	it("locks the title while 'Crear y seguir' is on its way, so typing is never erased", async () => {
+describe("create: fixes of the final wave", () => {
+	it("locks the title while «Crear otra» is on its way, so typing is never erased", async () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { latency: 300 },
 		});
@@ -533,10 +560,13 @@ describe("create dialog fixes of the final wave", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		const title = within(dialog).getByLabelText(/Título/);
+		const title = titleBox(dialog);
 		await user.type(title, "First");
 		await user.click(
-			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+			within(dialog).getByRole("checkbox", { name: "Crear otra" }),
+		);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
 		);
 		expect(title).toHaveAttribute("readonly");
 		await user.type(title, "extra");
@@ -553,6 +583,7 @@ describe("create dialog fixes of the final wave", () => {
 				name: `Etiqueta ${String(i).padStart(2, "0")}`,
 			}),
 		);
+		keepMoreDetailsOpen();
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { labels: many },
 		});

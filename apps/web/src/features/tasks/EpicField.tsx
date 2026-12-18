@@ -1,7 +1,6 @@
-import type { ProjectDetailDTO, TaskDetailDTO } from "@ocicat/shared";
+import type { ProjectDetailDTO, TaskRefDTO } from "@ocicat/shared";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { type EpicInfo, useProjectEpics } from "../../api/search";
-import type { TaskPatch } from "../../api/tasks";
 import { useT } from "../../i18n";
 import { Input, Popover } from "../../ui";
 import { TaskChip } from "./TaskChip";
@@ -12,21 +11,28 @@ const plain = (s: string) =>
 
 /**
  * The epic of a task: a search over the epics of its project (nothing else can be chosen) and
- * "Sin épica". Picking changes the task at once, like every other property. A sub-task without an
- * epic of its own shows its parent's, marked "de la tarea padre" (shown, not stored; picking sets its own).
+ * "Sin épica". The choice goes to `onChange` (a task changes at once; a new one keeps it). A
+ * sub-task without an epic of its own shows its parent's, marked "de la tarea padre" (shown, not
+ * stored; picking sets its own).
  */
 export function EpicField({
-	task,
+	projectId,
 	project,
 	workspaceId,
 	readOnly,
+	epic: current,
+	inheritedId = null,
 	onChange,
 }: {
-	task: TaskDetailDTO;
+	projectId: string;
 	project: ProjectDetailDTO | undefined;
 	workspaceId: string;
 	readOnly: boolean;
-	onChange(patch: TaskPatch): void;
+	/** The epic now, or null. */
+	epic: TaskRefDTO | null;
+	/** Without an epic of its own: the parent's, shown and not stored. */
+	inheritedId?: string | null;
+	onChange(epic: TaskRefDTO | null): void;
 }) {
 	const t = useT();
 	const labelId = useId();
@@ -34,13 +40,13 @@ export function EpicField({
 	const list = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
-	const inheritedId = task.epic ? null : task.parentEpicId;
+	const inheritFrom = current ? null : inheritedId;
 	const epics = useProjectEpics(
 		workspaceId,
-		task.projectId,
-		open || inheritedId !== null,
+		projectId,
+		open || inheritFrom !== null,
 	);
-	const inherited = epics.data?.find((e) => e.id === inheritedId);
+	const inherited = epics.data?.find((e) => e.id === inheritFrom);
 	const needle = plain(query.trim());
 	const shown = (epics.data ?? []).filter(
 		(e) => needle === "" || plain(`${e.ref} ${e.title}`).includes(needle),
@@ -49,19 +55,15 @@ export function EpicField({
 	function choose(epic: EpicInfo | null) {
 		setOpen(false);
 		setQuery("");
-		if (epic === null) return onChange({ epicId: null });
-		const status = project?.statuses.find((s) => s.id === epic.statusId);
+		if (epic === null) return onChange(null);
+		if (!project) return;
+		const status = project.statuses.find((s) => s.id === epic.statusId);
 		onChange({
-			epicId: epic.id,
-			optimisticEpic: project
-				? {
-						id: epic.id,
-						ref: epic.ref,
-						title: epic.title,
-						statusCategory: status?.category ?? "unstarted",
-						project,
-					}
-				: null,
+			id: epic.id,
+			ref: epic.ref,
+			title: epic.title,
+			statusCategory: status?.category ?? "unstarted",
+			project,
 		});
 	}
 
@@ -96,8 +98,8 @@ export function EpicField({
 						aria-labelledby={`${labelId} ${valueId}`}
 					>
 						<span id={valueId} className={styles.parentValue}>
-							{task.epic ? (
-								<TaskChip task={task.epic} />
+							{current ? (
+								<TaskChip task={current} />
 							) : inherited ? (
 								<span className={styles.inheritedEpic}>
 									<span className={styles.ref}>{inherited.ref}</span>{" "}

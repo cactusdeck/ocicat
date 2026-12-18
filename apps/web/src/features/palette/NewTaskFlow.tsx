@@ -5,7 +5,7 @@ import { Dialog } from "../../ui";
 import { Notice } from "../common/Notice";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import { useShell } from "../shell/ShellContext";
-import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
+import { TaskDraft } from "../tasks/TaskDraft";
 import styles from "./Shortcuts.module.css";
 
 /**
@@ -39,7 +39,7 @@ export default function NewTaskFlow({
 
 	if (key && usable) {
 		return (
-			<CreateTaskDialog
+			<TaskDraft
 				open
 				onOpenChange={(next) => {
 					if (!next) onClose();

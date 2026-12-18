@@ -1,5 +1,10 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { type KeyboardEvent, type ReactNode, useRef } from "react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	type RefObject,
+	useRef,
+} from "react";
 import { useTaskView } from "../../app/taskView";
 import { useT } from "../../i18n";
 import { useToast } from "../../ui";
@@ -15,6 +20,9 @@ export function TaskSurface({
 	onClose,
 	restoreFocus,
 	hasUnsaved,
+	unsavedMessage,
+	guardEscape = false,
+	initialFocus,
 	chunk,
 	children,
 }: {
@@ -24,6 +32,12 @@ export function TaskSurface({
 	restoreFocus(): void;
 	/** Something typed and not saved yet: a click outside must not close it. */
 	hasUnsaved(): boolean;
+	/** What the person is told when a click outside (or a guarded Escape) does not close it. */
+	unsavedMessage?: string;
+	/** Escape does not close it either while something is unsaved (a task being created). */
+	guardEscape?: boolean;
+	/** What takes the focus when it opens (else the sheet itself, so the reader starts at the top). */
+	initialFocus?: RefObject<HTMLElement | null>;
 	/** Tells the code of the screen that holds it apart in the build (`data-chunk`). */
 	chunk?: string;
 	children: ReactNode;
@@ -35,6 +49,10 @@ export function TaskSurface({
 	// Set while an Escape that reaches the surface (and no menu or list above it) is on its way.
 	const escaping = useRef(false);
 
+	function warnUnsaved() {
+		toast.show({ title: unsavedMessage ?? t("peek.unsaved"), tone: "info" });
+	}
+
 	function onKeyDown(event: KeyboardEvent) {
 		if (event.key !== "Escape" || !escaping.current) return;
 		// A field that has something typed in it keeps the Escape (nothing is lost by accident).
@@ -45,6 +63,13 @@ export function TaskSurface({
 			field.value.trim() !== ""
 		)
 			return;
+		if (
+			field instanceof HTMLElement &&
+			field.isContentEditable &&
+			(field.textContent ?? "").trim() !== ""
+		)
+			return;
+		if (guardEscape && hasUnsaved()) return warnUnsaved();
 		onClose();
 	}
 
@@ -67,7 +92,7 @@ export function TaskSurface({
 					onOpenAutoFocus={(event) => {
 						// The reader starts at the top (the title), not on a button.
 						event.preventDefault();
-						content.current?.focus();
+						(initialFocus?.current ?? content.current)?.focus();
 					}}
 					onCloseAutoFocus={(event) => {
 						event.preventDefault();
@@ -86,7 +111,7 @@ export function TaskSurface({
 						// A click outside would drop a title, description or comment that is not saved yet.
 						if (!hasUnsaved()) return;
 						event.preventDefault();
-						toast.show({ title: t("peek.unsaved"), tone: "info" });
+						warnUnsaved();
 					}}
 				>
 					{children}

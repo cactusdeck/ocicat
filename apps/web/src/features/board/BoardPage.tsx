@@ -15,8 +15,8 @@ import { EmptyState, ErrorState } from "../common/states";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
-import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
 import { PeekProvider } from "../tasks/PeekProvider";
+import { TaskDraft } from "../tasks/TaskDraft";
 import taskStyles from "../tasks/Tasks.module.css";
 import { useListShortcuts } from "../tasks/useListShortcuts";
 import { PROJECT_DEFAULTS } from "../views/defaults";
@@ -236,7 +236,7 @@ function Board({
 					{body}
 				</div>
 				{canCreate ? (
-					<CreateTaskDialog
+					<TaskDraft
 						open={creating}
 						onOpenChange={setCreating}
 						project={project}

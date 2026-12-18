@@ -17,8 +17,8 @@ import { useProjectScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
 import { ViewPicker } from "../views/ViewPicker";
 import { layoutSegment, useViewState } from "../views/viewState";
-import { CreateTaskDialog } from "./CreateTaskDialog";
 import { PeekProvider } from "./PeekProvider";
+import { TaskDraft } from "./TaskDraft";
 import { TaskList } from "./TaskList";
 import styles from "./Tasks.module.css";
 
@@ -108,7 +108,7 @@ function ProjectTasks({
 					<TaskList scope={scope} config={config} onClear={view.clear} />
 				) : null}
 				{canCreate ? (
-					<CreateTaskDialog
+					<TaskDraft
 						open={creating}
 						onOpenChange={setCreating}
 						project={project}

@@ -24,28 +24,38 @@ const seed = (limit: number) => ({
 beforeEach(() => localStorage.clear());
 
 describe("the WIP warning when a task is created or changes status", () => {
-	it("create dialog: creating into a full column warns", async () => {
+	it("create sheet: creating into a full column warns", async () => {
 		const { user, db } = await renderApp("/w/acme/p/PUL/list", { db: seed(1) });
 		await user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "Gamma");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"Gamma",
+		);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		expect(
 			await screen.findByText("«Por hacer» pasó su límite: 2 / 1"),
 		).toBeInTheDocument();
 		expect(db.tasks.some((t) => t.title === "Gamma")).toBe(true);
 	});
 
-	it("create dialog: a column under its limit does not warn", async () => {
+	it("create sheet: a column under its limit does not warn", async () => {
 		const { user, db } = await renderApp("/w/acme/p/PUL/list", { db: seed(5) });
 		await user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "Gamma");
-		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Título" }),
+			"Gamma",
+		);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear tarea" }),
+		);
 		await waitFor(() => expect(db.tasks).toHaveLength(3));
 		await wait(150);
 		expect(screen.queryByText(/pasó su límite/)).toBeNull();

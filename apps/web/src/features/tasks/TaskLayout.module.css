@@ -33,9 +33,15 @@
 	min-width: 0;
 	padding: var(--space-6) var(--space-5) var(--space-7);
 }
+/* The foot of a task being created: at the bottom of the sheet, and in view while it scrolls. */
 .footer {
+	position: sticky;
+	bottom: 0;
+	z-index: 1;
+	margin-top: auto;
 	padding: var(--space-3) var(--space-5);
 	border-top: 1px solid var(--border);
+	background: var(--bg-elevated);
 }
 
 /* Wide: the document on the left, the column of properties on the right, the full height. */
