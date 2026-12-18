@@ -793,6 +793,7 @@ const es = {
 	"task.description.uploading": "Subiendo {name}…",
 	"task.description.pastedImage": "imagen.png",
 	"task.upload.tooBig": "{name} pesa más de 25 MB y no se subió",
+	"tasks.upload.failed": "No se pudo subir {name}",
 	"task.status": "Estado",
 	"task.priority": "Prioridad",
 	"task.assignees": "Asignados",

@@ -509,6 +509,48 @@ export function useUploadAttachment(taskId: string) {
 	});
 }
 
+/**
+ * Uploads a file to a task outside any screen (a task just created, whose sheet may be gone by
+ * then): the cached copies of the task get the file, as with `useUploadAttachment`.
+ */
+export async function uploadTaskAttachment(
+	qc: QueryClient,
+	taskId: string,
+	file: Blob,
+	name: string,
+): Promise<AttachmentDTO> {
+	const attachment = await checked(
+		await upload<AttachmentDTO>(`/tasks/${taskId}/attachments`, file, name),
+		(s) => s.AttachmentDTO,
+	);
+	patchCopies(qc, taskId, (old) =>
+		old.attachments.some((a) => a.id === attachment.id)
+			? old
+			: { ...old, attachments: [...old.attachments, attachment] },
+	);
+	void qc.invalidateQueries({ queryKey: taskKeys.activity(taskId) });
+	return attachment;
+}
+
+/** Writes a task's description outside any screen; the cached copies of the task take the answer. */
+export async function patchTaskDescription(
+	qc: QueryClient,
+	taskId: string,
+	description: string,
+): Promise<TaskDetailDTO> {
+	const task = await checked(
+		await api<TaskDetailDTO>("PATCH", `/tasks/${taskId}`, { description }),
+		(s) => s.TaskDetailDTO,
+	);
+	patchCopies(qc, taskId, (old) => ({
+		...old,
+		description: task.description,
+		updatedAt: task.updatedAt,
+	}));
+	void qc.invalidateQueries({ queryKey: taskKeys.activity(taskId) });
+	return task;
+}
+
 export function useDeleteAttachment(taskId: string) {
 	const qc = useQueryClient();
 	return useMutation({

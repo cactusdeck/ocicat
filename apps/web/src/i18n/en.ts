@@ -782,6 +782,7 @@ const en: Record<keyof typeof es, string> = {
 	"task.description.uploading": "Uploading {name}…",
 	"task.description.pastedImage": "image.png",
 	"task.upload.tooBig": "{name} is over 25 MB and was not uploaded",
+	"tasks.upload.failed": "Could not upload {name}",
 	"task.status": "Status",
 	"task.priority": "Priority",
 	"task.assignees": "Assignees",

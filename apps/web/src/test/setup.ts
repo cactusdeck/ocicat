@@ -78,3 +78,7 @@ if (!window.matchMedia) {
 			dispatchEvent: () => false,
 		}) as MediaQueryList;
 }
+// jsdom has no object URLs; a task being created shows its pasted images from one.
+let objectUrls = 0;
+URL.createObjectURL ??= () => `blob:http://localhost/test-${++objectUrls}`;
+URL.revokeObjectURL ??= () => {};
