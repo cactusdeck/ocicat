@@ -574,3 +574,72 @@ test("f. the full page's «Volver» returns to the sheet; from a deep link it op
 		await beto.context.close();
 	}
 });
+
+test("g. the visual editor saves Markdown: a heading, a task list and a link typed in it come back in the API as Markdown", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { locale, t } = setup(testInfo);
+	const admin = await openApi(playwright, String(testInfo.project.use.baseURL));
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	const page = beto.page;
+	try {
+		await signInAsAdmin(admin, locale);
+		const title = "Write the release notes";
+		const task = await admin.post<{ id: string; ref: string }>("/tasks", {
+			projectId,
+			title,
+		});
+		await page.goto(`/w/${slug}/p/EXT/list?peek=${task.ref}`);
+		const sheet = page
+			.getByRole("dialog")
+			.filter({ has: page.getByRole("heading", { level: 2, name: title }) });
+		await sheet
+			.getByRole("button", { name: t("task.description.edit"), exact: true })
+			.click();
+		const editor = sheet.getByRole("textbox", {
+			name: t("task.description"),
+			exact: true,
+		});
+		await expect(editor).toHaveAttribute("contenteditable", "true");
+		await editor.click();
+		// Typed the way a person types: Markdown shortcuts turn into a heading and a task list.
+		await page.keyboard.type("## Plan");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("[ ] Write the docs");
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("Docs");
+		for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft");
+		await sheet
+			.getByRole("button", { name: t("editor.link"), exact: true })
+			.click();
+		const address = page
+			.getByRole("dialog", { name: t("editor.link") })
+			.getByRole("textbox", { name: t("editor.link.url") });
+		await address.fill("example.com/docs");
+		await address.press("Enter");
+		await expect(editor.getByRole("heading", { name: "Plan" })).toBeVisible();
+		await expect(editor.getByRole("checkbox")).toHaveCount(1);
+		await expect(editor.getByRole("link", { name: "Docs" })).toBeVisible();
+		await editor.press("Control+Enter");
+		await expect(editor).toBeHidden();
+		await expect
+			.poll(
+				async () =>
+					(await admin.get<{ description: string }>(`/tasks/${task.id}`))
+						.description,
+			)
+			.toBe(
+				"## Plan\n\n- [ ] Write the docs\n\n[Docs](https://example.com/docs)",
+			);
+		// Read back as the description it is.
+		await expect(sheet.getByRole("link", { name: "Docs" })).toHaveAttribute(
+			"href",
+			"https://example.com/docs",
+		);
+	} finally {
+		await beto.context.close();
+		await admin.dispose();
+	}
+});
