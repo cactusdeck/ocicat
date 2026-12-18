@@ -1,5 +1,6 @@
 import { MENTION_SOURCE } from "@ocicat/shared";
 import {
+	Extension,
 	type Extensions,
 	type JSONContent,
 	type MarkdownRendererHelpers,
@@ -229,6 +230,18 @@ function renderTable(node: JSONContent, h: MarkdownRendererHelpers): string {
 
 const CompactTable = Table.extend({
 	renderMarkdown: (node, h) => renderTable(node, h),
+});
+
+/**
+ * Ctrl/⌘+Enter belongs to the description (it saves): the editor does nothing with it (TipTap would
+ * leave a code block), and the key goes on to the description's own handler.
+ */
+export const SubmitKeys = Extension.create({
+	name: "submitKeys",
+	priority: 1000,
+	addKeyboardShortcuts() {
+		return { "Mod-Enter": () => true };
+	},
 });
 
 /** What the description editor understands: the Markdown dialect of `features/tasks/markdown.ts`. */

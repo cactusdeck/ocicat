@@ -56,6 +56,13 @@ if (!("ResizeObserver" in globalThis)) {
 }
 installIntersectionObserverStub();
 Element.prototype.scrollIntoView ??= () => {};
+// ProseMirror (the description editor) measures ranges to scroll the selection into view.
+const noRects = () => {
+	const rects: DOMRect[] = [];
+	return Object.assign(rects, { item: () => null }) as unknown as DOMRectList;
+};
+Range.prototype.getClientRects ??= noRects;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
 if (!window.matchMedia) {

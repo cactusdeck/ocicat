@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
+import { getSchema } from "@tiptap/core";
+import { Node } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
 import corpus from "./corpus.json";
+import { editorExtensions } from "./extensions";
 import {
 	docToMarkdown,
 	markdownToDoc,
@@ -14,13 +17,23 @@ import {
 const back = (md: string) =>
 	normalizeMarkdown(docToMarkdown(markdownToDoc(md)));
 
+const schema = getSchema(editorExtensions({ personName: () => null }));
+/** The editor refuses (or breaks on) a document its schema does not allow. */
+const fitsSchema = (md: string) =>
+	expect(() => Node.fromJSON(schema, markdownToDoc(md)).check()).not.toThrow();
+
 describe("committed corpus", () => {
 	it.each(corpus.map((entry) => [entry._source, entry.md]))(
 		"round-trips %s: %j",
 		(_source, md) => {
 			expect(back(md)).toBe(normalizeMarkdown(md));
+			fitsSchema(md);
 		},
 	);
+
+	it("keeps an image alone on its line inside a paragraph", () => {
+		fitsSchema("Text\n\n![c.png](/api/v1/attachments/a/content)\n\n- ![d](/x)");
+	});
 });
 
 const ownerCorpus = process.env.OCICAT_MD_CORPUS;
@@ -33,6 +46,7 @@ describe.skipIf(!ownerCorpus)("owner corpus", () => {
 		"round-trips #%i %j",
 		(_index, _head, md) => {
 			expect(back(md)).toBe(normalizeMarkdown(md));
+			fitsSchema(md);
 		},
 	);
 });

@@ -64,8 +64,42 @@ function withoutEmptyParagraphs(doc: JSONContent): JSONContent {
 	};
 }
 
+/** Nodes that live inside a paragraph (images are inline here: `Text ![a](…)` keeps its line). */
+const INLINE = new Set(["text", "image", "mention", "hardBreak"]);
+/** Nodes whose children are blocks. */
+const HOLDS_BLOCKS = new Set([
+	"doc",
+	"blockquote",
+	"listItem",
+	"taskItem",
+	"tableCell",
+	"tableHeader",
+]);
+
+/**
+ * TipTap lifts an image that is alone on its line out of its paragraph; with inline images that
+ * would leave an image where a block must be. Inline nodes among blocks go back into a paragraph.
+ */
+function wrapStrayInline(node: JSONContent): JSONContent {
+	if (!node.content) return node;
+	const content = node.content.map(wrapStrayInline);
+	if (!HOLDS_BLOCKS.has(node.type ?? "")) return { ...node, content };
+	const blocks: JSONContent[] = [];
+	for (const child of content) {
+		const last = blocks.at(-1);
+		if (!INLINE.has(child.type ?? "")) blocks.push(child);
+		else if (last?.type === "paragraph" && last.wrapped)
+			last.content = [...(last.content ?? []), child];
+		else blocks.push({ type: "paragraph", wrapped: true, content: [child] });
+	}
+	return {
+		...node,
+		content: blocks.map(({ wrapped: _, ...block }) => block),
+	};
+}
+
 export function markdownToDoc(md: string): JSONContent {
-	const doc = getManager().parse(md);
+	const doc = wrapStrayInline(getManager().parse(md));
 	return doc.content && doc.content.length > 0
 		? doc
 		: { type: "doc", content: [{ type: "paragraph" }] };

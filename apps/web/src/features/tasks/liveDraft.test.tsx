@@ -1,6 +1,6 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { renderApp } from "../../testing/render";
@@ -70,11 +70,20 @@ const patches = (db: {
 
 afterEach(() => document.getElementById("ocicat-live")?.remove());
 
+// The description editor's chunk loads on demand; once, before the tests.
+beforeAll(() => import("./editor/RichEditor"), 30_000);
+
+/** Clicks «Editar» and opens the description's Markdown source (the visual editor is the default). */
+async function editAsMarkdown(user: { click(e: Element): Promise<void> }) {
+	await user.click(await screen.findByRole("button", { name: "Editar" }));
+	await user.click(await screen.findByRole("button", { name: "Markdown" }));
+}
+
 describe("a description draft", () => {
 	it("is never overwritten by someone else's change: it stays, a notice says so, and saving still works", async () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
-		await user.click(await screen.findByRole("button", { name: "Editar" }));
+		await editAsMarkdown(user);
 		const area = screen.getByRole("textbox", { name: "Descripción" });
 		await user.clear(area);
 		await user.type(area, "My draft");
@@ -120,7 +129,7 @@ describe("a description draft", () => {
 	it("shows the notice for your own change in another tab, and for nothing that is not a change", async () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
-		await user.click(await screen.findByRole("button", { name: "Editar" }));
+		await editAsMarkdown(user);
 		await user.type(screen.getByRole("textbox", { name: "Descripción" }), "!");
 		// Events that change nothing on the task (a comment, an old echo) bring no notice.
 		await fire(rt, event("updated"));
@@ -141,7 +150,7 @@ describe("a description draft", () => {
 	it("does not say the task changed because of what you saved yourself while editing", async () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
-		await user.click(await screen.findByRole("button", { name: "Editar" }));
+		await editAsMarkdown(user);
 		await user.type(screen.getByRole("textbox", { name: "Descripción" }), "!");
 		await user.click(screen.getByRole("button", { name: "Editar título" }));
 		const input = screen.getByRole("textbox", { name: "Título" });

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
 	makeLabel,
 	makeMember,
@@ -44,6 +44,15 @@ const open = (db: Record<string, unknown> = {}, ref = "PUL-1") =>
 	renderApp(`/w/acme/t/${ref}`, {
 		db: { tasks: tasks(), descriptions: { t1: "Text **initial**" }, ...db },
 	});
+
+/** Opens the description's Markdown source (the visual editor is the default). */
+async function markdownMode(user: { click(e: Element): Promise<void> }) {
+	await user.click(await screen.findByRole("button", { name: "Markdown" }));
+	return screen.getByRole("textbox", { name: /^(Descripción|Description)$/ });
+}
+
+// The description editor's chunk loads on demand; once, before the tests.
+beforeAll(() => import("./editor/RichEditor"), 30_000);
 
 describe("task detail", () => {
 	it("shows the project, the reference, the title and the description", async () => {
@@ -219,15 +228,16 @@ describe("task detail", () => {
 		);
 	});
 
-	it("edits the description, previews it and saves it with Ctrl+Enter", async () => {
+	it("edits the description as Markdown, sees it in the editor and saves it with Ctrl+Enter", async () => {
 		const { db, user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
-		const area = screen.getByRole("textbox", { name: "Descripción" });
+		const area = await markdownMode(user);
 		await user.clear(area);
 		await user.type(area, "New **text**");
-		await user.click(screen.getByRole("tab", { name: "Vista previa" }));
+		await user.click(screen.getByRole("button", { name: "Markdown" }));
 		expect((await screen.findByText("text")).tagName).toBe("STRONG");
-		await user.click(screen.getByRole("tab", { name: "Escribir" }));
+		await user.click(screen.getByRole("button", { name: "Markdown" }));
+		await user.click(screen.getByRole("textbox", { name: "Descripción" }));
 		await user.keyboard("{Control>}{Enter}{/Control}");
 		await waitFor(() =>
 			expect(patches(db)[0]?.body).toEqual({ description: "New **text**" }),
@@ -241,7 +251,7 @@ describe("task detail", () => {
 	it("uploads a pasted image and writes its Markdown at the cursor", async () => {
 		const { db, user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
-		const area = screen.getByRole("textbox", { name: "Descripción" });
+		const area = await markdownMode(user);
 		const file = new File(["png"], "screenshot.png", { type: "image/png" });
 		fireEvent.paste(area, {
 			clipboardData: { files: [file], types: ["Files"] },
@@ -274,7 +284,8 @@ describe("task detail", () => {
 				},
 			});
 			await user.click(await screen.findByRole("button", { name: edit }));
-			const area = screen.getByRole("textbox", { name: description });
+			const area = await markdownMode(user);
+			expect(area).toHaveAccessibleName(description);
 			fireEvent.paste(area, {
 				clipboardData: {
 					files: [new File(["png"], "", { type: "image/png" })],
@@ -295,7 +306,7 @@ describe("task detail", () => {
 	it("warns about an image over 25 MB and sends nothing", async () => {
 		const { db, user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
-		const area = screen.getByRole("textbox", { name: "Descripción" });
+		const area = await markdownMode(user);
 		const big = new File(["x"], "huge.png", { type: "image/png" });
 		Object.defineProperty(big, "size", { value: 26 * 1024 * 1024 });
 		fireEvent.paste(area, {
@@ -727,7 +738,7 @@ describe("task detail", () => {
 	it("does not let a file name break the Markdown link or its replacement pattern", async () => {
 		const { user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
-		const area = screen.getByRole("textbox", { name: "Descripción" });
+		const area = await markdownMode(user);
 		const file = new File(["png"], "a$&b](x).png", { type: "image/png" });
 		fireEvent.paste(area, {
 			clipboardData: { files: [file], types: ["Files"] },

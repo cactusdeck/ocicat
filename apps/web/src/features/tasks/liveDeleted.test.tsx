@@ -1,6 +1,6 @@
 import type { LiveEvent } from "@ocicat/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { renderApp } from "../../testing/render";
@@ -47,6 +47,9 @@ afterEach(() => {
 	document.getElementById("ocicat-live")?.remove();
 	forgetDrafts("t1");
 });
+
+// The description editor's chunk loads on demand; once, before the tests.
+beforeAll(() => import("./editor/RichEditor"), 30_000);
 
 describe("the task you have open is deleted by someone else", () => {
 	it("in the side panel: says who, takes the focus to Cerrar, and closes with the focus somewhere real", async () => {
@@ -123,6 +126,10 @@ describe("the task you have open is deleted by someone else", () => {
 		await user.click(
 			await within(dialog).findByRole("button", { name: "Editar" }),
 		);
+		// Typed in the Markdown source (the visual editor is the default).
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Markdown" }),
+		);
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),
 			"A long unsaved text",
@@ -188,6 +195,10 @@ describe("the task you have open is deleted by someone else", () => {
 		const dialog = await screen.findByRole("dialog");
 		await user.click(
 			await within(dialog).findByRole("button", { name: "Editar" }),
+		);
+		// Typed in the Markdown source (the visual editor is the default).
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Markdown" }),
 		);
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),

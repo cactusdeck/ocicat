@@ -61,6 +61,12 @@ const LAZY_ONLY = [
 		markers: ["ocicat-public-board"],
 	},
 	{
+		// TipTap and the Markdown codec load when a description is edited (features/tasks/editor/load.ts).
+		// The chunk marker is in RichEditor.tsx; "ProseMirror" is a string TipTap's code keeps.
+		name: "the description editor (TipTap belongs to its own chunk, loaded when a description is edited)",
+		markers: ["ocicat-description-editor", "ProseMirror"],
+	},
+	{
 		// Fetched only when /instance names an extension's chunk: without one, nothing of it loads.
 		name: "the extensions loader (loaded only when an extension brings a web chunk)",
 		markers: ["ocicat-extensions-loader"],

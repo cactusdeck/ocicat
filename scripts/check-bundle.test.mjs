@@ -13,7 +13,7 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board";',
+		board = 'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board"; const d = "ocicat-description-editor";',
 		views = 'const v = "ocicat-extension-views"; const f = "ocicat-filter-bar"; const k = "ocicat-task-peek";',
 	} = {},
 ) {
@@ -116,6 +116,41 @@ test("fails when the palette marker went stale in every chunk", () => {
 	}
 });
 
+test("flags the editor in an initial chunk", () => {
+	for (const marker of ["ocicat-description-editor", "ProseMirror"]) {
+		const dir = makeDist({
+			"index.js": "console.log(1)",
+			"vendor.js": `const editor = "${marker}";`,
+		});
+		try {
+			const r = run(dir);
+			assert.equal(r.status, 1);
+			assert.match(r.stderr, /description editor/);
+			assert.match(r.stderr, /\/assets\/vendor\.js/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+});
+
+test("fails when the description editor's markers went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{
+			board:
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board";',
+		},
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /description editor/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("fails and names the inbox when its page leaked into the entry chunk", () => {
 	const dir = makeDist({ "index.js": 'const a = "ocicat-inbox-page";' });
 	try {
@@ -183,7 +218,7 @@ test("accepts a lazy chunk that carries the theme engine", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board";',
+				'const x = "DndLiveRegion"; const y = "ocicat-command-palette"; const z = "ocicat-inbox-page"; const e = "ocicat-theme-engine"; const l = "ocicat-extensions-loader"; const p = "ocicat-license-page"; const c = "ocicat-calendar-page"; const b = "ocicat-public-board"; const d = "ocicat-description-editor";',
 		},
 	);
 	try {

@@ -1,0 +1,129 @@
+/* The description while it is edited: one frame with a bar on top (tools, then the mode switch) and
+   the text below, the same in the visual editor, in Markdown and while the editor loads. */
+.frame {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius-2);
+	background: var(--bg);
+	transition: border-color var(--duration) ease;
+}
+.frame:focus-within {
+	border-color: var(--accent);
+}
+
+.bar {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	min-height: 37px;
+	padding: 4px 6px 4px 4px;
+	border-bottom: 1px solid var(--border);
+	border-radius: calc(var(--radius-2) - 1px) calc(var(--radius-2) - 1px) 0 0;
+	background: var(--surface);
+}
+.tools {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+.tool {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-1);
+	background: transparent;
+	color: var(--text-2);
+	cursor: pointer;
+	transition:
+		background-color var(--duration) ease,
+		color var(--duration) ease;
+}
+.tool:hover:not(:disabled) {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.tool[aria-pressed="true"],
+.tool[aria-pressed="true"]:hover:not(:disabled) {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.tool:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+.divider {
+	flex: none;
+	width: 1px;
+	height: 18px;
+	margin: 0 var(--space-1);
+	background: var(--border);
+}
+
+/* «Markdown»: the source of the text, on and off. */
+.modeToggle {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	height: 28px;
+	padding: 0 var(--space-2);
+	border: 0;
+	border-radius: var(--radius-1);
+	background: transparent;
+	color: var(--text-2);
+	font: inherit;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--duration) ease,
+		color var(--duration) ease;
+}
+.modeToggle:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.modeToggle[aria-pressed="true"],
+.modeToggle[aria-pressed="true"]:hover {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+/* Markdown source, and the text shown while the visual editor loads. */
+.source {
+	display: block;
+	width: 100%;
+	min-height: 200px;
+	padding: 12px 14px;
+	border: 0;
+	border-radius: 0 0 calc(var(--radius-2) - 1px) calc(var(--radius-2) - 1px);
+	outline: none;
+	background: transparent;
+	color: var(--text);
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	line-height: 1.6;
+	resize: vertical;
+	/* As tall as its text (where the browser can), like the visual editor: no jump between modes. */
+	field-sizing: content;
+	max-height: min(60vh, 560px);
+}
+.source[readonly] {
+	cursor: progress;
+}
+
+.note {
+	margin-bottom: var(--space-2);
+}

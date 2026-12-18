@@ -64,6 +64,18 @@
 	padding: var(--space-1) var(--space-2);
 	border: 1px solid var(--border);
 }
+/* A task list (`- [ ]`): the box in place of the bullet, as the editor draws it. */
+.md ul:has(> li > input[type="checkbox"]) {
+	padding-left: 0.25em;
+	list-style: none;
+}
+.md li > input[type="checkbox"] {
+	width: 14px;
+	height: 14px;
+	margin: 0 var(--space-2) 0 0;
+	vertical-align: -2px;
+	accent-color: var(--accent);
+}
 .md :global(.mention) {
 	padding: 0 4px;
 	border-radius: var(--radius-1);

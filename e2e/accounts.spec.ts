@@ -318,6 +318,13 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await page
 				.getByRole("button", { name: t("task.description.edit"), exact: true })
 				.click();
+			// The visual editor opens first; Markdown is typed in its source mode.
+			await page
+				.getByRole("button", {
+					name: t("task.description.markdown"),
+					exact: true,
+				})
+				.click();
 			await page
 				.getByRole("textbox", { name: t("task.description") })
 				.fill("**hello**");

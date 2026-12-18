@@ -27,6 +27,7 @@ import { DescriptionEditor } from "./DescriptionEditor";
 import { DevelopmentSection } from "./DevelopmentSection";
 import { useDraftGuard } from "./DraftChanged";
 import { forgetDrafts } from "./drafts";
+import { preloadEditor } from "./editor/load";
 import { FollowButton, FollowHint } from "./FollowButton";
 import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
@@ -219,6 +220,9 @@ export function TaskDetail({
 					<Button
 						size="sm"
 						disabled={readOnly}
+						// The editor is fetched on the way to the button, so it is there by the click.
+						onPointerEnter={preloadEditor}
+						onFocus={preloadEditor}
 						onClick={() => setEditingDescription(true)}
 					>
 						{t("task.description.edit")}
