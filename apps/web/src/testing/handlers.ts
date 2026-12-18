@@ -1768,6 +1768,9 @@ export function handlersFor(db: FakeDb) {
 				cycleId?: string | null;
 				milestoneId?: string | null;
 				estimate?: number | null;
+				startDate?: string | null;
+				dueDate?: string | null;
+				primaryAssigneeId?: string | null;
 				templateId?: string;
 			};
 			if (!me()) return unauth();
@@ -1882,11 +1885,11 @@ export function handlersFor(db: FakeDb) {
 				statusId: status.id,
 				priority: b.priority ?? "none",
 				assigneeIds: b.assigneeIds ?? [],
-				primaryAssigneeId: null,
+				primaryAssigneeId: b.primaryAssigneeId ?? null,
 				labelIds: b.labelIds ?? [],
 				estimate: b.estimate ?? null,
-				startDate: null,
-				dueDate: null,
+				startDate: b.startDate ?? null,
+				dueDate: b.dueDate ?? null,
 				parentId: parent?.id ?? null,
 				type,
 				epicId,
@@ -1920,8 +1923,11 @@ export function handlersFor(db: FakeDb) {
 						status.id,
 					priority: "none",
 					assigneeIds: [],
+					primaryAssigneeId: null,
 					labelIds: [],
 					estimate: null,
+					startDate: null,
+					dueDate: null,
 					parentId: task.id,
 					type: "task",
 					epicId: null,

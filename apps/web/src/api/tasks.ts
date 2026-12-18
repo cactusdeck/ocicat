@@ -43,6 +43,13 @@ export type CreateTaskBody = Pick<CreateTaskInput, "projectId" | "title"> &
 			| "type"
 			| "epicId"
 			| "fields"
+			| "primaryAssigneeId"
+			| "estimate"
+			| "startDate"
+			| "dueDate"
+			| "cycleId"
+			| "milestoneId"
+			| "templateId"
 		>
 	> & { statusId?: string; parentId?: string };
 
