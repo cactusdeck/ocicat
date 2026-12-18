@@ -230,6 +230,14 @@ only add columns. After updating:
   write back differently (`*` bullets, reference links, raw HTML…) opens as Markdown with a note,
   so it is never rewritten without the person seeing it. Images can be pasted or dropped in both
   modes. The editor loads only when a description is edited.
+- Tasks: a new task is created in the same sheet and layout as a task is viewed (side panel or
+  centered window, as each person chose): a big title, the visual description, files to drop,
+  and the column with status, priority, assignees (with the main one) and dates, the rest under
+  «Más detalles», now with dates, estimate, epic, parent and main assignee too. The foot has the
+  template, «Crear otra» (keeps the sheet open for the next task, as «Crear y seguir» did) and
+  «Crear tarea»; Ctrl/⌘+Enter creates it from anywhere in the sheet. Files and pasted images wait
+  in the sheet and upload once the task exists; one that fails is named in a notice with a retry,
+  and the task stays. «Abrir» in the notice opens the new task in the sheet.
 - Layout: the sidebar stays fixed and the main area is the one that scrolls; lists load the next
   page ahead of the scroll inside that area; a long tab label stays on one line and the tabs that
   do not fit flow onto another row; the logo preview fits a square logo instead of cropping it;
