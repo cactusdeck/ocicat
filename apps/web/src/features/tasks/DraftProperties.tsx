@@ -170,6 +170,7 @@ export function DraftProperties({
 						start={values.startDate}
 						due={values.dueDate}
 						readOnly={false}
+						shortcut={false}
 						onChange={(patch) => set(patch)}
 					/>
 					{datesError ? (

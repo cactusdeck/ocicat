@@ -78,7 +78,7 @@ export function TaskDraft({
 	const t = useT();
 	const opener = useRef<HTMLElement | null>(null);
 	const unsaved = useRef(false);
-	const title = useRef<HTMLInputElement>(null);
+	const title = useRef<HTMLTextAreaElement>(null);
 	// Before the sheet takes the focus: whoever had it gets it back on close.
 	useLayoutEffect(() => {
 		if (open)
@@ -121,7 +121,7 @@ function DraftSheet({
 	onClose,
 }: {
 	project: ProjectDetailDTO;
-	titleRef: RefObject<HTMLInputElement | null>;
+	titleRef: RefObject<HTMLTextAreaElement | null>;
 	/** Kept up to date for the sheet: something here would be lost by a click outside. */
 	unsaved: { current: boolean };
 	onClose(): void;
@@ -238,6 +238,15 @@ function DraftSheet({
 		void create();
 	}
 
+	// The title grows with what it holds, line by line (it wraps instead of scrolling sideways).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: measured again whenever the title changes
+	useLayoutEffect(() => {
+		const box = titleRef.current;
+		if (!box) return;
+		box.style.height = "auto";
+		box.style.height = `${box.scrollHeight}px`;
+	}, [values.title, titleRef]);
+
 	const titleError = errors.fieldErrors.title;
 	return (
 		<form
@@ -271,12 +280,27 @@ function DraftSheet({
 				}
 				title={
 					<div className={styles.titleBox}>
-						<input
+						<textarea
 							ref={titleRef}
 							name="title"
+							rows={1}
 							className={styles.title}
 							value={values.title}
-							onChange={(e) => set({ title: e.target.value })}
+							// A title is one line: what is pasted on several becomes one.
+							onChange={(e) =>
+								set({ title: e.target.value.replace(/\s*\n\s*/g, " ") })
+							}
+							onKeyDown={(e) => {
+								// Enter creates the task, as in any one-line field of a form.
+								if (
+									e.key !== "Enter" ||
+									e.shiftKey ||
+									e.nativeEvent.isComposing
+								)
+									return;
+								e.preventDefault();
+								if (!(e.ctrlKey || e.metaKey)) void create();
+							}}
 							aria-label={t("tasks.dialog.title")}
 							placeholder={t("tasks.draft.titlePlaceholder")}
 							autoComplete="off"

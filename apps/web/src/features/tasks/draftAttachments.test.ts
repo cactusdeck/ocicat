@@ -109,6 +109,7 @@ describe("files queued while a task is created", () => {
 		expect(shown).toHaveLength(1);
 		expect(shown[0]).toMatchObject({
 			title: "No se pudo subir shot.png",
+			description: "Boom",
 			tone: "error",
 			action: { label: "Reintentar" },
 		});

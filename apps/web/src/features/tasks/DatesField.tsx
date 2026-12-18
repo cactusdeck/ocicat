@@ -27,11 +27,14 @@ export function DatesField({
 	due,
 	readOnly,
 	onChange,
+	shortcut = true,
 }: {
 	start: string | null;
 	due: string | null;
 	readOnly: boolean;
 	onChange(patch: DatesPatch): void;
+	/** Shows and declares the `d` key (false where it does not reach the control: a task being created). */
+	shortcut?: boolean;
 }) {
 	const t = useT();
 	const { locale } = useLocale();
@@ -82,7 +85,10 @@ export function DatesField({
 
 	return (
 		<div data-property="due">
-			<Field label={t("task.dates")} shortcut={keysOf("due")}>
+			<Field
+				label={t("task.dates")}
+				{...(shortcut ? { shortcut: keysOf("due") } : {})}
+			>
 				<DatesTrigger
 					valueId={valueId}
 					summary={summary}

@@ -151,9 +151,13 @@ export async function uploadQueued({
 		}
 	}
 
-	function failed(index: number, q: QueuedFile) {
+	function failed(index: number, q: QueuedFile, error: unknown) {
 		toast.show({
 			title: t("tasks.upload.failed", { name: q.name }),
+			// The server's reason, when it gave one (too big, the limit of files per task...).
+			...(error instanceof Error && error.message
+				? { description: error.message }
+				: {}),
 			tone: "error",
 			action: {
 				label: t("common.retry"),
@@ -166,8 +170,8 @@ export async function uploadQueued({
 		try {
 			const attachment = await upload(taskId, q.file, q.name);
 			if (link(index, q, attachment)) await saveDescription();
-		} catch {
-			failed(index, q);
+		} catch (error) {
+			failed(index, q, error);
 		}
 	}
 
@@ -176,8 +180,8 @@ export async function uploadQueued({
 		try {
 			const attachment = await upload(taskId, q.file, q.name);
 			if (link(index, q, attachment)) changed = true;
-		} catch {
-			failed(index, q);
+		} catch (error) {
+			failed(index, q, error);
 		}
 	}
 	if (changed) await saveDescription();
