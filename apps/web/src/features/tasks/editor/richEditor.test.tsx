@@ -166,6 +166,31 @@ describe("the visual description editor", () => {
 		);
 	});
 
+	it("a typed web address becomes a link and is saved as typed; a bare domain stays text", async () => {
+		const { db, user } = await open("Notes");
+		await user.click(await screen.findByRole("button", { name: "Editar" }));
+		const box = await richBox();
+		box.editor.commands.focus("end");
+		// Typed one character at a time, the way the keyboard reaches the editor.
+		for (const char of " see https://example.com/a_b and example.com ok") {
+			const { view } = box.editor;
+			view.dispatch(view.state.tr.insertText(char));
+		}
+		await waitFor(() =>
+			expect(box.querySelector("a")).toHaveAttribute(
+				"href",
+				"https://example.com/a_b",
+			),
+		);
+		expect(box.querySelectorAll("a")).toHaveLength(1);
+		fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+		await waitFor(() =>
+			expect(patches(db)[0]?.body).toEqual({
+				description: "Notes see https://example.com/a_b and example.com ok",
+			}),
+		);
+	});
+
 	it("Escape cancels the edit and keeps the description as it was", async () => {
 		const { db, user } = await open("hello");
 		await user.click(await screen.findByRole("button", { name: "Editar" }));

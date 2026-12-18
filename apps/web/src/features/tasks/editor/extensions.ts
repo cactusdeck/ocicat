@@ -260,6 +260,9 @@ export function editorExtensions(opts: EditorExtensionOptions): Extensions {
 		KeptLink.configure({
 			openOnClick: false,
 			autolink: true,
+			// Only a typed `https://…` becomes a link on its own: Markdown links it the same way, so
+			// the text is written back as typed (`example.com` stays text, as it reads).
+			shouldAutoLink: (url) => /^https?:\/\//i.test(url),
 			linkOnPaste: true,
 			defaultProtocol: "https",
 			HTMLAttributes: { rel: "noopener noreferrer", target: null },
