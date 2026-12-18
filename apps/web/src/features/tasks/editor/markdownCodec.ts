@@ -76,6 +76,8 @@ const HOLDS_BLOCKS = new Set([
 	"tableHeader",
 ]);
 
+const LIST_ITEMS = new Set(["listItem", "taskItem"]);
+
 /**
  * TipTap lifts an image that is alone on its line out of its paragraph; with inline images that
  * would leave an image where a block must be. Inline nodes among blocks go back into a paragraph.
@@ -92,6 +94,10 @@ function wrapStrayInline(node: JSONContent): JSONContent {
 			last.content = [...(last.content ?? []), child];
 		else blocks.push({ type: "paragraph", wrapped: true, content: [child] });
 	}
+	// An empty list item (`1. ` with nothing after it) still holds a paragraph, as the editor's
+	// schema wants: without one the item can be neither shown nor written back.
+	if (blocks.length === 0 && LIST_ITEMS.has(node.type ?? ""))
+		blocks.push({ type: "paragraph" });
 	return {
 		...node,
 		content: blocks.map(({ wrapped: _, ...block }) => block),

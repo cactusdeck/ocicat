@@ -111,6 +111,16 @@ describe("roundTrips", () => {
 		};
 		expect(docToMarkdown(doc)).toBe("a\n\nb");
 	});
+
+	it("keeps empty list items (a template's «1. » waiting to be filled) without breaking", () => {
+		for (const md of ["Steps:\n\n1. \n2. ", "1. a\n2. ", "- a\n- "]) {
+			fitsSchema(md);
+			expect(() => back(md)).not.toThrow();
+		}
+		expect(back("Steps:\n\n1. \n2. ")).toBe(
+			normalizeMarkdown("Steps:\n\n1. \n2. "),
+		);
+	});
 });
 
 describe("normalizeMarkdown", () => {
