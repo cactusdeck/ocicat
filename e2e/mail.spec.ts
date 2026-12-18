@@ -6,6 +6,7 @@ import {
 	ensurePerson,
 	expect,
 	expectNoSeriousViolations,
+	keepMoreDetailsOpen,
 	MEMBER,
 	openApi,
 	openSession,
@@ -225,6 +226,8 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 			await expect(comments).toBeChecked();
 			await expectNoSeriousViolations(pia);
 
+			// Epic and parent are under «Más detalles»: open, as someone who left it open sees them.
+			await keepMoreDetailsOpen(pia.context());
 			await pia.goto(`/w/${slug}/t/${followed.ref}`);
 			const follow = pia.getByRole("button", {
 				name: t("follow.task.follow"),
