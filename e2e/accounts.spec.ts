@@ -265,7 +265,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 		await test.step("a task is created with priority and assignee", async () => {
 			await page.getByRole("button", { name: t("tasks.new") }).click();
 			const dialog = page.getByRole("dialog", { name: t("tasks.new") });
-			await dialog.getByLabel(t("tasks.dialog.title")).fill("Prepare the demo");
+			await dialog
+				.getByRole("textbox", { name: t("tasks.dialog.title"), exact: true })
+				.fill("Prepare the demo");
 			await dialog
 				.getByRole("combobox", { name: t("tasks.dialog.priority") })
 				.click();

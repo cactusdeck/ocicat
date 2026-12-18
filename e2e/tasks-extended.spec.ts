@@ -224,15 +224,24 @@ test("b. Beto makes a bug from the template, Ada's other tab follows his changes
 			await expect(
 				dialog.getByRole("combobox", { name: FIELD_SELECT }),
 			).toContainText(HIGH);
-			await dialog.getByLabel(t("tasks.dialog.title")).fill(`Bug: ${BETO_BUG}`);
+			await dialog
+				.getByRole("textbox", { name: t("tasks.dialog.title"), exact: true })
+				.fill(`Bug: ${BETO_BUG}`);
 			await expectNoSeriousViolations(page);
 			await dialog
 				.getByRole("button", { name: t("tasks.dialog.create"), exact: true })
 				.click();
 			await expect(dialog).toBeHidden();
+			// «Abrir» opens the new task in the sheet over the list; its page has the rest.
 			await page.getByRole("button", { name: t("tasks.open") }).click();
-			await expect(page).toHaveURL(/\/t\/EXT-\d+$/);
-			betoBugRef = page.url().split("/").pop() ?? "";
+			await expect(page).toHaveURL(/[?&]peek=EXT-\d+$/);
+			betoBugRef = new URL(page.url()).searchParams.get("peek") ?? "";
+			await expect(
+				page
+					.getByRole("dialog")
+					.getByRole("heading", { level: 2, name: `Bug: ${BETO_BUG}` }),
+			).toBeVisible();
+			await page.goto(`/w/${slug}/t/${betoBugRef}`);
 			await expect(
 				page.getByRole("heading", { name: `Bug: ${BETO_BUG}` }),
 			).toBeVisible();
@@ -641,5 +650,79 @@ test("g. the visual editor saves Markdown: a heading, a task list and a link typ
 	} finally {
 		await beto.context.close();
 		await admin.dispose();
+	}
+});
+
+test("h. creates a task with a file and dates: the file is attached and the dates are on the task", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { locale, t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	const page = beto.page;
+	const rest = await openApi(playwright, origin);
+	const title = `Sheet with a file (${locale})`;
+	try {
+		await rest.post("/auth/login", { email: MEMBER.email, password: PASSWORD });
+		await page.goto(`/w/${slug}/p/EXT/list`);
+		await page
+			.getByRole("button", { name: t("tasks.new") })
+			.first()
+			.click();
+		const sheet = page.getByRole("dialog", { name: t("tasks.new") });
+		const box = sheet.getByRole("textbox", {
+			name: t("tasks.dialog.title"),
+			exact: true,
+		});
+		await expect(box).toBeFocused();
+		await box.fill(title);
+		// A file waits in the sheet until the task exists.
+		await sheet.getByTestId("attachment-input").setInputFiles({
+			name: "pixel.png",
+			mimeType: "image/png",
+			buffer: Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+				"base64",
+			),
+		});
+		await expect(sheet.getByText("pixel.png", { exact: true })).toBeVisible();
+		// Both dates in one control.
+		await sheet.getByRole("button", { name: t("task.dates") }).click();
+		const dates = page.getByRole("dialog", { name: t("task.dates") });
+		await dates.getByLabel(t("task.startDate")).fill("2027-03-02");
+		await dates.getByLabel(t("task.dueDate")).fill("2027-03-12");
+		await page.keyboard.press("Escape");
+		await expect(dates).toBeHidden();
+		const range = sheet.getByRole("button", { name: t("task.dates") });
+		await expect(range).not.toHaveText(t("task.dates.none"));
+		const shown = (await range.textContent())?.trim() ?? "";
+		await expectNoSeriousViolations(page);
+		// Ctrl+Enter (⌘+Enter on a Mac works the same) creates it from anywhere in the sheet.
+		await page.keyboard.press("Control+Enter");
+		await expect(sheet).toBeHidden();
+
+		// «Abrir» shows the task in the sheet, with the file and the dates.
+		await page.getByRole("button", { name: t("tasks.open") }).click();
+		const opened = page.getByRole("dialog");
+		await expect(
+			opened.getByRole("heading", { level: 2, name: title }),
+		).toBeVisible();
+		await expect(opened.getByRole("link", { name: "pixel.png" })).toBeVisible();
+		await expect(
+			opened.getByRole("button", { name: t("task.dates") }),
+		).toHaveText(shown);
+		const ref = new URL(page.url()).searchParams.get("peek") ?? "";
+		const task = await rest.get<{
+			startDate: string | null;
+			dueDate: string | null;
+			attachments: { name: string }[];
+		}>(`/workspaces/${slug}/tasks/${ref}`);
+		expect(task.startDate).toBe("2027-03-02");
+		expect(task.dueDate).toBe("2027-03-12");
+		expect(task.attachments.map((a) => a.name)).toEqual(["pixel.png"]);
+	} finally {
+		await rest.dispose();
+		await beto.context.close();
 	}
 });
