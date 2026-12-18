@@ -106,11 +106,12 @@
 .another:hover {
 	color: var(--text);
 }
+/* In the button's own colors (the contrast of its label), only framed apart. */
 .keys {
 	margin-left: var(--space-1);
 	padding: 0 var(--space-1);
+	border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
 	border-radius: var(--radius-1);
-	background: color-mix(in srgb, var(--accent-contrast) 18%, transparent);
 	font-family: var(--font-sans);
 	font-size: var(--text-xs);
 	font-weight: 500;
